@@ -1,0 +1,739 @@
+import React, { useState, useMemo } from 'react';
+import {
+  CalendarPlus,
+  Clock,
+  Check,
+  X,
+  CalendarDays,
+  AlertTriangle,
+  Plus,
+  Edit3,
+  Trash2,
+  UserX,
+} from 'lucide-react';
+import { api } from '../api/client';
+import { useHrms } from '../context/HrmsContext';
+import {
+  Card,
+  SectionHeader,
+  Badge,
+  Button,
+  Avatar,
+  Modal,
+  InputField,
+  SelectField,
+} from '../components/UI';
+
+const LOG_FILTERS = ['All', 'Absent', 'On Leave', 'Late', 'Present (Grace)', 'Present'];
+
+export default function AttendanceLeaveModule() {
+  const {
+    currentUser,
+    isAdminOrHr,
+    isPrivileged,
+    canViewTeamRecord,
+    employees,
+    attendanceLogs,
+    leaveRequests,
+    holidays,
+    can,
+    notify,
+    refreshData,
+    clockedInToday,
+    clockInTime,
+    theme,
+  } = useHrms();
+
+  const isLight = theme === 'light';
+  const visibleLogs = attendanceLogs.filter((l) => canViewTeamRecord(l.employeeId));
+  const visibleLeaves = leaveRequests.filter((l) => canViewTeamRecord(l.employeeId));
+  const visibleEmployees = employees.filter((e) => canViewTeamRecord(e.id));
+
+  const [tab, setTab] = useState('attendance');
+  const [statusFilter, setStatusFilter] = useState('All');
+  const [leaveModal, setLeaveModal] = useState(false);
+  const [regModal, setRegModal] = useState(false);
+  const [markModal, setMarkModal] = useState(false);
+  const [holidayModal, setHolidayModal] = useState(false);
+  const [editingHolidayId, setEditingHolidayId] = useState(null);
+
+  const [leaveForm, setLeaveForm] = useState({
+    type: 'Casual Leave',
+    from: '2026-12-16',
+    to: '2026-12-17',
+    reason: '',
+  });
+
+  const [regForm, setRegForm] = useState({
+    date: '2026-12-09',
+    clockIn: '09:30',
+    clockOut: '18:45',
+    note: '',
+  });
+
+  const [markForm, setMarkForm] = useState({
+    employeeId: visibleEmployees[0]?.id || currentUser.id,
+    date: '2026-12-10',
+    status: 'Absent',
+    note: '',
+  });
+
+  const [holidayForm, setHolidayForm] = useState({
+    date: '2026-12-26',
+    name: '',
+    type: 'Declared Holiday',
+  });
+
+  const filteredLogs = useMemo(() => {
+    if (statusFilter === 'All') return visibleLogs;
+    return visibleLogs.filter((l) => l.status === statusFilter);
+  }, [visibleLogs, statusFilter]);
+
+  const employeeSummary = useMemo(() => {
+    return visibleEmployees.map((emp) => {
+      const logs = visibleLogs.filter((l) => l.employeeId === emp.id);
+      const present = logs.filter((l) => l.status === 'Present' || l.status === 'Regularized' || l.status === 'WFH').length;
+      const grace = logs.filter((l) => l.status === 'Present (Grace)').length;
+      const late = logs.filter((l) => l.status === 'Late').length;
+      const onLeave = logs.filter((l) => l.status === 'On Leave').length;
+      const absent = logs.filter((l) => l.status === 'Absent').length;
+      return { emp, present, grace, late, onLeave, absent, total: logs.length };
+    });
+  }, [visibleEmployees, visibleLogs]);
+
+  const totalAbsentCount = visibleLogs.filter((l) => l.status === 'Absent').length;
+
+  const handleApplyLeave = async (e) => {
+    e.preventDefault();
+    const d1 = new Date(leaveForm.from);
+    const d2 = new Date(leaveForm.to);
+    const diffDays = Math.max(1, Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1);
+    try {
+      const res = await api('/api/leaves', {
+        method: 'POST',
+        body: JSON.stringify({ ...leaveForm, days: diffDays }),
+      });
+      await refreshData();
+      notify(`Leave request ${res.id} submitted (${diffDays} days)`);
+      setLeaveModal(false);
+      setLeaveForm({ type: 'Casual Leave', from: '2026-12-16', to: '2026-12-17', reason: '' });
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleLeaveAction = async (id, status) => {
+    try {
+      await api(`/api/leaves/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      await refreshData();
+      notify(`Leave request ${id} ${status.toLowerCase()}`);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleRegularize = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/attendance/regularize', {
+        method: 'POST',
+        body: JSON.stringify(regForm),
+      });
+      await refreshData();
+      notify(`Attendance regularized for ${regForm.date}`);
+      setRegModal(false);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleMarkAttendance = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/attendance/mark', {
+        method: 'POST',
+        body: JSON.stringify(markForm),
+      });
+      await refreshData();
+      notify(`Marked ${markForm.status} for ${markForm.employeeId} on ${markForm.date}`);
+      setMarkModal(false);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const openAddHoliday = () => {
+    setEditingHolidayId(null);
+    setHolidayForm({ date: '2026-12-26', name: '', type: 'Declared Holiday' });
+    setHolidayModal(true);
+  };
+
+  const openEditHoliday = (h) => {
+    setEditingHolidayId(h.id);
+    setHolidayForm({ date: h.date, name: h.name, type: h.type });
+    setHolidayModal(true);
+  };
+
+  const handleSaveHoliday = async (e) => {
+    e.preventDefault();
+    if (!holidayForm.name.trim()) return;
+    try {
+      if (editingHolidayId) {
+        await api(`/api/holidays/${editingHolidayId}`, {
+          method: 'PUT',
+          body: JSON.stringify(holidayForm),
+        });
+        notify(`Updated holiday "${holidayForm.name}"`);
+      } else {
+        await api('/api/holidays', {
+          method: 'POST',
+          body: JSON.stringify(holidayForm),
+        });
+        notify(`Declared holiday "${holidayForm.name}"`);
+      }
+      await refreshData();
+      setHolidayModal(false);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleDeleteHoliday = async (h) => {
+    try {
+      await api(`/api/holidays/${h.id}`, { method: 'DELETE' });
+      await refreshData();
+      notify(`Removed holiday "${h.name}"`);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const toggleShift = async () => {
+    try {
+      const res = await api('/api/attendance/clock', {
+        method: 'POST',
+        body: JSON.stringify({ action: clockedInToday ? 'out' : 'in' }),
+      });
+      await refreshData();
+      notify(
+        clockedInToday
+          ? `Clocked out at ${res.clockOutTime} IST`
+          : `Clocked in at ${res.clockInTime} IST (${res.status})`
+      );
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader
+        eyebrow="Time, Absence & Holidays"
+        title="Attendance, Absenteeism & Holidays"
+        subtitle="15-minute grace window (09:30–09:45 AM), absent day tracking, leave approvals, and declared holidays"
+        actions={
+          <>
+            {isPrivileged && (
+              <Button variant="secondary" onClick={() => setMarkModal(true)}>
+                <UserX className="w-4 h-4" /> Mark Absent / Status
+              </Button>
+            )}
+            <Button variant="secondary" onClick={() => setRegModal(true)}>
+              <AlertTriangle className="w-4 h-4" /> Regularize Punch
+            </Button>
+            <Button onClick={() => setLeaveModal(true)}>
+              <CalendarPlus className="w-4 h-4" /> Apply for Leave
+            </Button>
+          </>
+        }
+      />
+
+      {/* Shift Widget + Leave Wallet */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+        <Card className="p-5 lg:col-span-2 flex flex-col justify-between">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">
+                Today’s Shift • Dec 10, 2026
+              </p>
+              <h3 className="text-xl font-bold mt-1">
+                {clockedInToday ? `Active since ${clockInTime} IST` : 'Not Clocked In'}
+              </h3>
+              <p className="text-xs text-zinc-400 mt-1">
+                Shift: 09:30 AM – 06:30 PM IST • <strong>15-min Grace Period (until 09:45 AM)</strong>
+              </p>
+            </div>
+            <Clock className="w-6 h-6 text-[#fb923c]" />
+          </div>
+          <div className="mt-4 flex items-center gap-3">
+            <Button onClick={toggleShift} variant={clockedInToday ? 'danger' : 'success'} size="sm">
+              {clockedInToday ? 'Clock Out Now' : 'Clock In Now'}
+            </Button>
+            <Badge tone={clockedInToday ? 'emerald' : 'neutral'}>
+              {clockedInToday ? 'Shift Running' : 'Off Duty'}
+            </Badge>
+          </div>
+        </Card>
+
+        <Card className="p-5 lg:col-span-3">
+          <p className="text-xs text-zinc-500 uppercase tracking-wider font-semibold mb-3">
+            Your Leave Balances ({currentUser.name})
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { name: 'Casual Leave', count: currentUser.leaveBalance.casual, total: 12 },
+              { name: 'Sick Leave', count: currentUser.leaveBalance.sick, total: 10 },
+              { name: 'Earned Leave', count: currentUser.leaveBalance.earned, total: 20 },
+              { name: 'Comp-Off', count: currentUser.leaveBalance.compOff, total: 5 },
+            ].map((b) => (
+              <div
+                key={b.name}
+                className={`p-3 rounded-xl border ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#24262f]'}`}
+              >
+                <p className="text-[11px] text-zinc-500">{b.name}</p>
+                <p className="text-2xl font-bold mt-1">
+                  {b.count}
+                  <span className="text-xs font-normal text-zinc-500">/{b.total}</span>
+                </p>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      {/* Sub-navigation Tabs */}
+      <div className="flex flex-wrap gap-2 border-b border-zinc-800/40 pb-3">
+        {[
+          { id: 'attendance', label: 'Daily Attendance Log' },
+          { id: 'absent', label: `Absent & Attendance Summary (${totalAbsentCount} Absent)` },
+          { id: 'leaves', label: `Leave Requests (${visibleLeaves.length})` },
+          { id: 'holidays', label: `Holidays & Declared (${holidays.length})` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+              tab === t.id
+                ? 'bg-[#ea580c] text-white'
+                : isLight
+                ? 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                : 'bg-[#16181e] text-zinc-400 hover:text-white'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {/* Tab 1: Daily Attendance Log with Filter */}
+      {tab === 'attendance' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-2">
+            {LOG_FILTERS.map((f) => (
+              <button
+                key={f}
+                onClick={() => setStatusFilter(f)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border transition-all ${
+                  statusFilter === f
+                    ? 'bg-[#ea580c] border-[#ea580c] text-white'
+                    : isLight
+                    ? 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                    : 'bg-[#141519] border-[#25272e] text-zinc-400'
+                }`}
+              >
+                {f}
+                {f === 'Absent' && totalAbsentCount > 0 ? ` (${totalAbsentCount})` : ''}
+              </button>
+            ))}
+          </div>
+
+          <Card className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className={`border-b ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#25272e]'}`}>
+                <tr className="text-zinc-500 uppercase tracking-wider text-[10px]">
+                  <th className="px-4 py-3">Employee</th>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Clock In</th>
+                  <th className="px-4 py-3">Clock Out</th>
+                  <th className="px-4 py-3">Hours</th>
+                  <th className="px-4 py-3">Mode</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/40">
+                {filteredLogs.map((log) => {
+                  const emp = employees.find((e) => e.id === log.employeeId);
+                  return (
+                    <tr key={log.id} className="hover:bg-[#ea580c]/5">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <Avatar name={emp?.name} color={emp?.avatarColor} src={emp?.profileImage} size="sm" />
+                          <span className="font-medium">{emp?.name || log.employeeId}</span>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 font-mono">{log.date}</td>
+                      <td className="px-4 py-3 font-mono">{log.clockIn}</td>
+                      <td className="px-4 py-3 font-mono">{log.clockOut}</td>
+                      <td className="px-4 py-3">{log.hours}</td>
+                      <td className="px-4 py-3">{log.mode}</td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          tone={
+                            log.status === 'Present'
+                              ? 'emerald'
+                              : log.status === 'Present (Grace)'
+                              ? 'sky'
+                              : log.status === 'Late'
+                              ? 'amber'
+                              : log.status === 'Absent' || log.status === 'On Leave'
+                              ? 'rose'
+                              : 'purple'
+                          }
+                        >
+                          {log.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-zinc-400">{log.note || '—'}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Card>
+        </div>
+      )}
+
+      {/* Tab 2: Absent & Attendance Summary per Employee */}
+      {tab === 'absent' && (
+        <Card className="overflow-x-auto">
+          <div className="px-6 py-4 border-b border-zinc-800/40 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-base font-semibold">Employee Absent Days & Attendance Breakdown</h3>
+              <p className="text-xs text-zinc-500">
+                Click &ldquo;Mark Absent / Status&rdquo; above to record an unexcused absent day or filter logs by Absent
+              </p>
+            </div>
+            <Badge tone={totalAbsentCount > 0 ? 'rose' : 'emerald'}>
+              {totalAbsentCount} Total Absent Day(s)
+            </Badge>
+          </div>
+          <table className="w-full text-left text-xs">
+            <thead className={`border-b ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#25272e]'}`}>
+              <tr className="text-zinc-500 uppercase tracking-wider text-[10px]">
+                <th className="px-4 py-3">Employee</th>
+                <th className="px-4 py-3 text-center">Present</th>
+                <th className="px-4 py-3 text-center">Grace (≤15m)</th>
+                <th className="px-4 py-3 text-center">Late</th>
+                <th className="px-4 py-3 text-center">On Leave</th>
+                <th className="px-4 py-3 text-center">Absent Days</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/40">
+              {employeeSummary.map((row) => (
+                <tr key={row.emp.id} className="hover:bg-[#ea580c]/5">
+                  <td className="px-4 py-3">
+                    <div className="flex items-center gap-2.5">
+                      <Avatar name={row.emp.name} color={row.emp.avatarColor} src={row.emp.profileImage} size="sm" />
+                      <div>
+                        <p className="font-semibold">{row.emp.name}</p>
+                        <p className="text-[11px] text-zinc-500">{row.emp.id} • {row.emp.department}</p>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3 text-center font-semibold text-emerald-500">{row.present}</td>
+                  <td className="px-4 py-3 text-center font-semibold text-sky-500">{row.grace}</td>
+                  <td className="px-4 py-3 text-center font-semibold text-amber-500">{row.late}</td>
+                  <td className="px-4 py-3 text-center font-semibold text-purple-500">{row.onLeave}</td>
+                  <td className="px-4 py-3 text-center">
+                    <Badge tone={row.absent > 0 ? 'rose' : 'neutral'}>
+                      {row.absent} {row.absent === 1 ? 'day' : 'days'}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      {/* Tab 3: Leave Requests */}
+      {tab === 'leaves' && (
+        <div className="space-y-3">
+          {visibleLeaves.map((req) => {
+            const emp = employees.find((e) => e.id === req.employeeId);
+            return (
+              <Card key={req.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <Avatar name={emp?.name} color={emp?.avatarColor} src={emp?.profileImage} size="md" />
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-sm">{emp?.name || req.employeeId}</span>
+                      <Badge tone="terracotta">{req.type}</Badge>
+                      <Badge
+                        tone={
+                          req.status === 'Approved'
+                            ? 'emerald'
+                            : req.status === 'Rejected'
+                            ? 'rose'
+                            : 'amber'
+                        }
+                      >
+                        {req.status}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-zinc-400 mt-1">
+                      {req.from} to {req.to} • <strong>{req.days} day(s)</strong> • Applied {req.appliedOn}
+                    </p>
+                    <p className="text-xs text-zinc-500 mt-1">{req.reason}</p>
+                  </div>
+                </div>
+
+                {req.status === 'Pending' && can('attendance', 'approve') && req.employeeId !== currentUser.id && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button size="sm" variant="success" onClick={() => handleLeaveAction(req.id, 'Approved')}>
+                      <Check className="w-3.5 h-3.5" /> Approve
+                    </Button>
+                    <Button size="sm" variant="secondary" onClick={() => handleLeaveAction(req.id, 'Rejected')}>
+                      <X className="w-3.5 h-3.5" /> Reject
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Tab 4: Holiday Calendar & Declared Holidays */}
+      {tab === 'holidays' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-zinc-500">
+              Official studio holidays & management-declared holidays stored in Turso DB
+            </p>
+            {isAdminOrHr && (
+              <Button size="sm" onClick={openAddHoliday}>
+                <Plus className="w-3.5 h-3.5" /> Declare / Add Holiday
+              </Button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {holidays.map((h) => (
+              <Card key={h.id} className="p-5 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-center justify-between mb-3">
+                    <CalendarDays className="w-5 h-5 text-[#fb923c]" />
+                    <Badge tone={h.type === 'Declared Holiday' ? 'terracotta' : 'neutral'}>{h.date}</Badge>
+                  </div>
+                  <h4 className="font-semibold text-sm">{h.name}</h4>
+                  <p className="text-xs text-zinc-500 mt-1">{h.type}</p>
+                  {h.declaredBy && (
+                    <p className="text-[10px] text-zinc-400 mt-1">By {h.declaredBy}</p>
+                  )}
+                </div>
+
+                {isAdminOrHr && (
+                  <div className="flex items-center gap-1.5 pt-2 border-t border-stone-200/60">
+                    <Button size="sm" variant="secondary" onClick={() => openEditHoliday(h)}>
+                      <Edit3 className="w-3 h-3" /> Edit
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => handleDeleteHoliday(h)}>
+                      <Trash2 className="w-3 h-3 text-rose-500" />
+                    </Button>
+                  </div>
+                )}
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Apply Leave Modal */}
+      <Modal
+        open={leaveModal}
+        onClose={() => setLeaveModal(false)}
+        title="Apply for Leave"
+        subtitle={`Submitting as ${currentUser.name} (${currentUser.id})`}
+      >
+        <form onSubmit={handleApplyLeave} className="space-y-4">
+          <SelectField
+            label="Leave Type"
+            value={leaveForm.type}
+            onChange={(e) => setLeaveForm({ ...leaveForm, type: e.target.value })}
+            options={['Casual Leave', 'Sick Leave', 'Earned Leave', 'Comp-Off', 'Work From Home']}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <InputField
+              label="From Date"
+              type="date"
+              required
+              value={leaveForm.from}
+              onChange={(e) => setLeaveForm({ ...leaveForm, from: e.target.value })}
+            />
+            <InputField
+              label="To Date"
+              type="date"
+              required
+              value={leaveForm.to}
+              onChange={(e) => setLeaveForm({ ...leaveForm, to: e.target.value })}
+            />
+          </div>
+          <InputField
+            label="Handover & Reason"
+            required
+            placeholder="Brief note and backup engineer if applicable..."
+            value={leaveForm.reason}
+            onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setLeaveModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Submit Leave Request</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Regularize Attendance Modal */}
+      <Modal
+        open={regModal}
+        onClose={() => setRegModal(false)}
+        title="Regularize Attendance Punch"
+        subtitle="Submit missed or early-call shift timestamps for approval"
+      >
+        <form onSubmit={handleRegularize} className="space-y-4">
+          <InputField
+            label="Date"
+            type="date"
+            required
+            value={regForm.date}
+            onChange={(e) => setRegForm({ ...regForm, date: e.target.value })}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <InputField
+              label="Clock In"
+              type="time"
+              required
+              value={regForm.clockIn}
+              onChange={(e) => setRegForm({ ...regForm, clockIn: e.target.value })}
+            />
+            <InputField
+              label="Clock Out"
+              type="time"
+              required
+              value={regForm.clockOut}
+              onChange={(e) => setRegForm({ ...regForm, clockOut: e.target.value })}
+            />
+          </div>
+          <InputField
+            label="Reason"
+            required
+            placeholder="e.g., Client deployment call from home before commute"
+            value={regForm.note}
+            onChange={(e) => setRegForm({ ...regForm, note: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setRegModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Log Regularization</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Mark Absent / Attendance Status Modal (Owner / HR / Manager) */}
+      <Modal
+        open={markModal}
+        onClose={() => setMarkModal(false)}
+        title="Mark Employee Absent / Attendance"
+        subtitle="Record an absent day or manual attendance status in Turso DB"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleMarkAttendance} className="space-y-4">
+          <SelectField
+            label="Employee"
+            value={markForm.employeeId}
+            onChange={(e) => setMarkForm({ ...markForm, employeeId: e.target.value })}
+            options={visibleEmployees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <InputField
+              label="Date"
+              type="date"
+              required
+              value={markForm.date}
+              onChange={(e) => setMarkForm({ ...markForm, date: e.target.value })}
+            />
+            <SelectField
+              label="Status"
+              value={markForm.status}
+              onChange={(e) => setMarkForm({ ...markForm, status: e.target.value })}
+              options={['Absent', 'On Leave', 'Present', 'Present (Grace)', 'Late']}
+            />
+          </div>
+          <InputField
+            label="Note"
+            placeholder="e.g., Unplanned absence without notice"
+            value={markForm.note}
+            onChange={(e) => setMarkForm({ ...markForm, note: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setMarkModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save Attendance Entry</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Declare / Edit Holiday Modal (Owner / HR) */}
+      <Modal
+        open={holidayModal}
+        onClose={() => setHolidayModal(false)}
+        title={editingHolidayId ? 'Update Holiday' : 'Declare / Add New Holiday'}
+        subtitle="Saved to Turso DB and immediately visible to all Trilumina employees"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveHoliday} className="space-y-4">
+          <InputField
+            label="Holiday Name"
+            required
+            placeholder="e.g., Founder’s Day / Special Declared Holiday"
+            value={holidayForm.name}
+            onChange={(e) => setHolidayForm({ ...holidayForm, name: e.target.value })}
+          />
+          <InputField
+            label="Date"
+            type="date"
+            required
+            value={holidayForm.date}
+            onChange={(e) => setHolidayForm({ ...holidayForm, date: e.target.value })}
+          />
+          <SelectField
+            label="Holiday Type"
+            value={holidayForm.type}
+            onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value })}
+            options={[
+              'Declared Holiday',
+              'Company Holiday',
+              'Gazetted Holiday',
+              'Telangana Regional',
+              'National Holiday',
+            ]}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setHolidayModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">{editingHolidayId ? 'Update Holiday' : 'Declare Holiday'}</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

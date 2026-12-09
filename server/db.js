@@ -1,0 +1,59 @@
+import 'dotenv/config';
+import { createClient } from '@libsql/client';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const url = process.env.TURSO_DATABASE_URL || `file:${path.join(__dirname, 'trilumina_hrms.db')}`;
+const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
+
+export const db = createClient({
+  url,
+  ...(authToken ? { authToken } : {}),
+});
+
+export const DB_TARGET = url.startsWith('libsql://') ? `Turso Cloud (${url})` : `Local libSQL (${url})`;
+
+export async function queryAll(sql, args = []) {
+  const res = await db.execute({ sql, args });
+  return res.rows;
+}
+
+export async function queryOne(sql, args = []) {
+  const res = await db.execute({ sql, args });
+  return res.rows[0] || null;
+}
+
+export async function execSql(sql, args = []) {
+  return db.execute({ sql, args });
+}
+
+export async function initSchema() {
+  const schemaPath = path.join(__dirname, 'schema.sql');
+  const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
+  const statements = schemaSql
+    .split(';')
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+
+  for (const stmt of statements) {
+    await db.execute(stmt);
+  }
+
+  // Safe migrations if migrating from an older local DB
+  const info = await db.execute('PRAGMA table_info(employees)');
+  const cols = info.rows.map((c) => c.name);
+  const migrations = [
+    ['profile_image', 'ALTER TABLE employees ADD COLUMN profile_image TEXT'],
+    ['pan_image', 'ALTER TABLE employees ADD COLUMN pan_image TEXT'],
+    ['aadhaar_image', 'ALTER TABLE employees ADD COLUMN aadhaar_image TEXT'],
+    ['is_active', 'ALTER TABLE employees ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1'],
+    ['token_version', 'ALTER TABLE employees ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1'],
+  ];
+  for (const [col, alterSql] of migrations) {
+    if (!cols.includes(col)) {
+      await db.execute(alterSql);
+    }
+  }
+}

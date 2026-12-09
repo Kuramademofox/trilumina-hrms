@@ -1,0 +1,477 @@
+import React, { useState } from 'react';
+import {
+  Clock,
+  CheckSquare,
+  Laptop,
+  Plus,
+  Check,
+  Square,
+} from 'lucide-react';
+import { api } from '../api/client';
+import { useHrms } from '../context/HrmsContext';
+import {
+  Card,
+  SectionHeader,
+  Badge,
+  Button,
+  Modal,
+  InputField,
+  SelectField,
+  Avatar,
+} from '../components/UI';
+
+export default function TrackingModule() {
+  const {
+    timesheets,
+    attendanceLogs,
+    onboarding,
+    assets,
+    employees,
+    currentUser,
+    isPrivileged,
+    canViewTeamRecord,
+    canAccessPrivate,
+    can,
+    notify,
+    refreshData,
+    theme,
+  } = useHrms();
+
+  const isLight = theme === 'light';
+  const visibleTimesheets = timesheets.filter((t) => canViewTeamRecord(t.employeeId));
+  const visibleOnboarding = onboarding.filter((o) => canAccessPrivate(o.employeeId));
+  const visibleAssets = assets.filter((a) => canAccessPrivate(a.assignedTo));
+  const [tab, setTab] = useState('timesheets');
+
+  // Calculate how long the logged-in employee (or visible team) has worked from attendance logs
+  const parseHoursString = (str) => {
+    if (!str || !str.includes('h')) return 0;
+    const m = str.match(/(\d+)h\s*(\d+)m/);
+    return m ? Number(m[1]) + Number(m[2]) / 60 : 0;
+  };
+  const myAttLogs = attendanceLogs.filter((a) => a.employeeId === currentUser.id);
+  const myTotalAttHours = myAttLogs.reduce((acc, l) => acc + parseHoursString(l.hours), 0);
+  const myTodayLog = myAttLogs.find((l) => l.date === '2026-12-10');
+  const activeShiftElapsed = (() => {
+    if (!myTodayLog || myTodayLog.clockIn === '—') return '0h 00m';
+    if (myTodayLog.clockOut !== '—') return myTodayLog.hours;
+    const [sh, sm] = myTodayLog.clockIn.split(':').map(Number);
+    const now = new Date();
+    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const startMins = sh * 60 + sm;
+    const diff = Math.max(0, nowMins - startMins);
+    return `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m (live)`;
+  })();
+  const [logModal, setLogModal] = useState(false);
+  const [assetModal, setAssetModal] = useState(false);
+
+  const [tsForm, setTsForm] = useState({
+    project: 'Meridian FinTech Core v3',
+    task: '',
+    hours: 4.0,
+    date: '2026-12-10',
+    billable: true,
+  });
+
+  const [assetForm, setAssetForm] = useState({
+    name: '',
+    category: 'Laptop',
+    serial: '',
+    assignedTo: currentUser.id,
+    condition: 'New',
+  });
+
+  const billableHours = visibleTimesheets
+    .filter((t) => t.billable)
+    .reduce((a, b) => a + Number(b.hours || 0), 0);
+  const totalHours = visibleTimesheets.reduce((a, b) => a + Number(b.hours || 0), 0);
+
+  const handleAddTimesheet = async (e) => {
+    e.preventDefault();
+    if (!tsForm.task.trim()) return;
+    try {
+      await api('/api/timesheets', {
+        method: 'POST',
+        body: JSON.stringify(tsForm),
+      });
+      await refreshData();
+      notify(`Logged ${tsForm.hours}h timesheet entry`);
+      setLogModal(false);
+      setTsForm({ project: 'Meridian FinTech Core v3', task: '', hours: 4.0, date: '2026-12-10', billable: true });
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleApproveTimesheet = async (id) => {
+    try {
+      await api(`/api/timesheets/${id}/approve`, { method: 'PATCH' });
+      await refreshData();
+      notify(`Timesheet ${id} approved`);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const toggleOnboardingStep = async (trackId, stepId) => {
+    try {
+      await api(`/api/onboarding/${trackId}/steps/${stepId}`, { method: 'PATCH' });
+      await refreshData();
+      notify('Updated lifecycle milestone');
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleAddAsset = async (e) => {
+    e.preventDefault();
+    if (!assetForm.name.trim()) return;
+    try {
+      const res = await api('/api/assets', {
+        method: 'POST',
+        body: JSON.stringify(assetForm),
+      });
+      await refreshData();
+      notify(`Assigned ${assetForm.name} (${res.id})`);
+      setAssetModal(false);
+      setAssetForm({ name: '', category: 'Laptop', serial: '', assignedTo: currentUser.id, condition: 'New' });
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <SectionHeader
+        eyebrow={isPrivileged ? 'Operational Visibility' : 'Daily Work & Duration'}
+        title={isPrivileged ? 'Tracking Hub' : 'Daily Work Tracking'}
+        subtitle={
+          isPrivileged
+            ? 'Track billable project timesheets, employee onboarding/compliance checklists, and studio hardware assets'
+            : 'Track your daily tasks, hours logged, and total shift duration worked'
+        }
+        actions={
+          <>
+            {tab === 'timesheets' && can('tracking', 'create') && (
+              <Button onClick={() => setLogModal(true)}>
+                <Plus className="w-4 h-4" /> Log Daily Work
+              </Button>
+            )}
+            {isPrivileged && tab === 'assets' && can('tracking', 'approve') && (
+              <Button onClick={() => setAssetModal(true)}>
+                <Plus className="w-4 h-4" /> Assign Asset
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {/* Sub-tabs (Employees see ONLY Daily Work Tracking) */}
+      {isPrivileged && (
+        <div className="flex flex-wrap gap-2">
+          {[
+            { id: 'timesheets', label: `Time & Project Tracking (${totalHours.toFixed(1)}h)`, icon: Clock },
+            { id: 'onboarding', label: `Onboarding & Lifecycle (${visibleOnboarding.length})`, icon: CheckSquare },
+            { id: 'assets', label: `Hardware & Asset Tracker (${visibleAssets.length})`, icon: Laptop },
+          ].map((t) => {
+            const Icon = t.icon;
+            return (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                  tab === t.id
+                    ? 'bg-[#ea580c] text-white'
+                    : isLight
+                    ? 'bg-white border border-zinc-200 text-zinc-700'
+                    : 'bg-[#141519] border border-[#25272e] text-zinc-400 hover:text-white'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* 1. Daily Work / Timesheets */}
+      {(tab === 'timesheets' || !isPrivileged) && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <Card className="p-4">
+              <p className="text-xs text-zinc-500">{isPrivileged ? 'Total Logged Hours' : 'Today’s Shift Worked'}</p>
+              <p className="text-2xl font-bold mt-1">
+                {isPrivileged ? `${totalHours.toFixed(1)} hrs` : activeShiftElapsed}
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs text-zinc-500">{isPrivileged ? 'Billable Client Hours' : 'Completed Attendance Hours'}</p>
+              <p className="text-2xl font-bold mt-1 text-emerald-500">
+                {isPrivileged ? `${billableHours.toFixed(1)} hrs` : `${myTotalAttHours.toFixed(1)} hrs`}
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-xs text-zinc-500">{isPrivileged ? 'Billable Utilization' : 'Daily Tasks Logged'}</p>
+              <p className="text-2xl font-bold mt-1 text-[#ea580c]">
+                {isPrivileged
+                  ? `${totalHours > 0 ? Math.round((billableHours / totalHours) * 100) : 0}%`
+                  : `${totalHours.toFixed(1)} hrs`}
+              </p>
+            </Card>
+          </div>
+
+          <Card className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className={`border-b ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#25272e]'}`}>
+                <tr className="text-zinc-500 uppercase tracking-wider text-[10px]">
+                  <th className="px-4 py-3">Member</th>
+                  <th className="px-4 py-3">Date</th>
+                  <th className="px-4 py-3">Client / Project</th>
+                  <th className="px-4 py-3">Task</th>
+                  <th className="px-4 py-3">Hours</th>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/40">
+                {visibleTimesheets.map((ts) => {
+                  const emp = employees.find((e) => e.id === ts.employeeId);
+                  return (
+                    <tr key={ts.id} className="hover:bg-[#ea580c]/5">
+                      <td className="px-4 py-3 font-medium">{emp?.name || ts.employeeId}</td>
+                      <td className="px-4 py-3 font-mono">{ts.date}</td>
+                      <td className="px-4 py-3 font-medium">{ts.project}</td>
+                      <td className="px-4 py-3 text-zinc-400">{ts.task}</td>
+                      <td className="px-4 py-3 font-bold">{ts.hours}h</td>
+                      <td className="px-4 py-3">
+                        <Badge tone={ts.billable ? 'emerald' : 'neutral'}>
+                          {ts.billable ? 'Billable' : 'Internal'}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge tone={ts.status === 'Approved' ? 'emerald' : ts.status === 'Submitted' ? 'sky' : 'amber'}>
+                          {ts.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {ts.status !== 'Approved' && can('tracking', 'approve') && (
+                          <Button size="sm" variant="success" onClick={() => handleApproveTimesheet(ts.id)}>
+                            <Check className="w-3.5 h-3.5" /> Approve
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </Card>
+        </div>
+      )}
+
+      {/* 2. Onboarding & Lifecycle */}
+      {tab === 'onboarding' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {visibleOnboarding.length === 0 ? (
+            <Card className="p-8 text-center text-xs text-zinc-500 lg:col-span-2">
+              No active onboarding checklists assigned to your profile.
+            </Card>
+          ) : (
+            visibleOnboarding.map((track) => {
+            const emp = employees.find((e) => e.id === track.employeeId);
+            const doneCount = track.steps.filter((s) => s.done).length;
+            const pct = Math.round((doneCount / track.steps.length) * 100);
+            return (
+              <Card key={track.id} className="p-6 space-y-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <Avatar name={emp?.name} color={emp?.avatarColor} size="md" />
+                    <div>
+                      <h3 className="font-semibold text-base">{emp?.name}</h3>
+                      <p className="text-xs text-zinc-400">{track.trackName} • Target {track.targetDate}</p>
+                    </div>
+                  </div>
+                  <Badge tone={pct === 100 ? 'emerald' : 'terracotta'}>{pct}% Complete</Badge>
+                </div>
+
+                <div className={`h-2 rounded-full overflow-hidden ${isLight ? 'bg-zinc-100' : 'bg-[#22242c]'}`}>
+                  <div className="h-full bg-[#ea580c] transition-all" style={{ width: `${pct}%` }} />
+                </div>
+
+                <div className="space-y-2">
+                  {track.steps.map((step) => (
+                    <button
+                      key={step.id}
+                      onClick={() => toggleOnboardingStep(track.id, step.id)}
+                      className={`w-full text-left p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                        isLight
+                          ? 'bg-zinc-50 border-zinc-200 hover:border-zinc-300'
+                          : 'bg-[#101115] border-[#24262f] hover:border-[#373a46]'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        {step.done ? (
+                          <CheckSquare className="w-4 h-4 text-emerald-400 shrink-0" />
+                        ) : (
+                          <Square className="w-4 h-4 text-zinc-500 shrink-0" />
+                        )}
+                        <span className={`text-xs ${step.done ? 'line-through text-zinc-500' : 'font-medium'}`}>
+                          {step.title}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-zinc-500 shrink-0">{step.owner}</span>
+                    </button>
+                  ))}
+                </div>
+              </Card>
+            );
+          })
+          )}
+        </div>
+      )}
+
+      {/* 3. Hardware & Asset Tracker */}
+      {tab === 'assets' && (
+        <Card className="overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className={`border-b ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#25272e]'}`}>
+              <tr className="text-zinc-500 uppercase tracking-wider text-[10px]">
+                <th className="px-4 py-3">Asset ID & Device</th>
+                <th className="px-4 py-3">Category</th>
+                <th className="px-4 py-3">Serial Number</th>
+                <th className="px-4 py-3">Assigned To</th>
+                <th className="px-4 py-3">Assigned Date</th>
+                <th className="px-4 py-3">Condition</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-800/40">
+              {visibleAssets.map((ast) => {
+                const owner = employees.find((e) => e.id === ast.assignedTo);
+                return (
+                  <tr key={ast.id} className="hover:bg-[#ea580c]/5">
+                    <td className="px-4 py-3">
+                      <p className="font-semibold">{ast.name}</p>
+                      <p className="text-[11px] font-mono text-zinc-500">{ast.id}</p>
+                    </td>
+                    <td className="px-4 py-3"><Badge tone="neutral">{ast.category}</Badge></td>
+                    <td className="px-4 py-3 font-mono text-zinc-400">{ast.serial}</td>
+                    <td className="px-4 py-3 font-medium">{owner?.name || ast.assignedTo}</td>
+                    <td className="px-4 py-3 font-mono">{ast.assignedDate}</td>
+                    <td className="px-4 py-3"><Badge tone="emerald">{ast.condition}</Badge></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Card>
+      )}
+
+      {/* Log Hours Modal */}
+      <Modal
+        open={logModal}
+        onClose={() => setLogModal(false)}
+        title="Log Project Timesheet"
+        subtitle={`Recording work hours for ${currentUser.name}`}
+      >
+        <form onSubmit={handleAddTimesheet} className="space-y-4">
+          <SelectField
+            label="Project / Engagement"
+            value={tsForm.project}
+            onChange={(e) => setTsForm({ ...tsForm, project: e.target.value })}
+            options={[
+              'Meridian FinTech Core v3',
+              'HealthBridge Patient Portal',
+              'Trilumina Internal PeopleOS',
+              'Cloud FinOps Optimization',
+            ]}
+          />
+          <InputField
+            label="Task Description"
+            required
+            placeholder="e.g., Implemented RBAC middleware unit tests"
+            value={tsForm.task}
+            onChange={(e) => setTsForm({ ...tsForm, task: e.target.value })}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <InputField
+              label="Date"
+              type="date"
+              value={tsForm.date}
+              onChange={(e) => setTsForm({ ...tsForm, date: e.target.value })}
+            />
+            <InputField
+              label="Hours"
+              type="number"
+              step="0.5"
+              min="0.5"
+              max="16"
+              value={tsForm.hours}
+              onChange={(e) => setTsForm({ ...tsForm, hours: e.target.value })}
+            />
+          </div>
+          <label className="flex items-center gap-2 text-xs cursor-pointer">
+            <input
+              type="checkbox"
+              checked={tsForm.billable}
+              onChange={(e) => setTsForm({ ...tsForm, billable: e.target.checked })}
+              className="accent-[#ea580c]"
+            />
+            <span>Billable client hours</span>
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setLogModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Submit Hours</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Assign Asset Modal */}
+      <Modal
+        open={assetModal}
+        onClose={() => setAssetModal(false)}
+        title="Assign Studio Asset"
+        subtitle="Register laptop, monitor, security key, or studio badge"
+      >
+        <form onSubmit={handleAddAsset} className="space-y-4">
+          <InputField
+            label="Device / Asset Name"
+            required
+            placeholder="e.g., Dell UltraSharp 27 4K"
+            value={assetForm.name}
+            onChange={(e) => setAssetForm({ ...assetForm, name: e.target.value })}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <SelectField
+              label="Category"
+              value={assetForm.category}
+              onChange={(e) => setAssetForm({ ...assetForm, category: e.target.value })}
+              options={['Laptop', 'Monitor', 'Security Key', 'Access Badge', 'Mobile Device']}
+            />
+            <InputField
+              label="Serial Number"
+              placeholder="Auto-generated if blank"
+              value={assetForm.serial}
+              onChange={(e) => setAssetForm({ ...assetForm, serial: e.target.value })}
+            />
+          </div>
+          <SelectField
+            label="Assign To Employee"
+            value={assetForm.assignedTo}
+            onChange={(e) => setAssetForm({ ...assetForm, assignedTo: e.target.value })}
+            options={employees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setAssetModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Assign Asset</Button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
