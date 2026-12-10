@@ -17,10 +17,10 @@ export function Card({ children, className = '', onClick }) {
   return (
     <div
       onClick={onClick}
-      className={`rounded-2xl border transition-all ${
+      className={`rounded-2xl border transition-all duration-200 ${
         isDark
-          ? 'bg-[#141519] border-[#25272e]'
-          : 'bg-white border-stone-200/90 shadow-[0_1px_2px_rgba(0,0,0,0.03)]'
+          ? 'bg-[#121726]/90 backdrop-blur-xs border-[#252e45] shadow-[0_6px_24px_-6px_rgba(0,0,0,0.45)]'
+          : 'bg-white/92 backdrop-blur-xs border-slate-200/80 shadow-[0_6px_24px_-8px_rgba(99,102,241,0.10)]'
       } ${className}`}
     >
       {children}

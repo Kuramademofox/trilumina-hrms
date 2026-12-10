@@ -73,11 +73,17 @@ export default function LoginPage() {
           </div>
 
           <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r from-indigo-500/15 via-violet-500/15 to-pink-500/15 border border-indigo-400/30 text-[11px] font-semibold text-indigo-600 dark:text-indigo-300 mb-3">
+              ✨ Bright Teams • Clear Rhythm • Zero Clutter
+            </div>
             <h1 className="text-3xl sm:text-4xl font-serif font-medium tracking-tight leading-tight">
-              Sign in to your Trilumina workspace
+              Where brilliant people do their{' '}
+              <span className="italic bg-gradient-to-r from-indigo-600 via-violet-600 to-pink-600 bg-clip-text text-transparent">
+                best work.
+              </span>
             </h1>
             <p className="text-sm text-slate-500 mt-3 leading-relaxed">
-              Every team member logs in with their own credentials. Access to employee records and private statutory/bank information is strictly enforced by role (<strong>Owner</strong>, <strong>HR</strong>, <strong>Manager</strong>, or <strong>Self-Only Employee</strong>).
+              Sign in to your Trilumina PeopleOS studio workspace. Attendance, WFH rhythm, payslips, OKRs, and private records — thoughtfully organized and secured by role.
             </p>
           </div>
 
