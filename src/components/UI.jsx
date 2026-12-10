@@ -19,8 +19,8 @@ export function Card({ children, className = '', onClick }) {
       onClick={onClick}
       className={`rounded-2xl border transition-all duration-200 ${
         isDark
-          ? 'bg-[#121726]/90 backdrop-blur-xs border-[#252e45] shadow-[0_6px_24px_-6px_rgba(0,0,0,0.45)]'
-          : 'bg-white/92 backdrop-blur-xs border-slate-200/80 shadow-[0_6px_24px_-8px_rgba(99,102,241,0.10)]'
+          ? 'bg-[#121624] border-white/[0.08] shadow-[0_4px_20px_-4px_rgba(0,0,0,0.45)]'
+          : 'bg-white border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_24px_-12px_rgba(79,70,229,0.07)]'
       } ${className}`}
     >
       {children}

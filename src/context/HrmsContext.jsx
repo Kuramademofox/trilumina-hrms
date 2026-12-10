@@ -14,7 +14,6 @@ export function HrmsProvider({ children }) {
     security: 'rbac',
   });
   const [theme, setTheme] = useState(() => localStorage.getItem('trilumina_theme') || 'light');
-  const [vibe, setVibe] = useState(() => localStorage.getItem('trilumina_vibe') || 'aurora');
 
   const [rolesConfig, setRolesConfig] = useState({});
   const [securitySettings, setSecuritySettings] = useState({});
@@ -53,12 +52,6 @@ export function HrmsProvider({ children }) {
     document.body.classList.toggle('dark-mode', theme === 'dark');
     localStorage.setItem('trilumina_theme', theme);
   }, [theme]);
-
-  useEffect(() => {
-    document.body.classList.remove('vibe-aurora', 'vibe-sunset', 'vibe-ocean');
-    document.body.classList.add(`vibe-${vibe}`);
-    localStorage.setItem('trilumina_vibe', vibe);
-  }, [vibe]);
 
   const applyBootstrap = useCallback((data) => {
     setCurrentUser(data.user);
@@ -383,8 +376,6 @@ export function HrmsProvider({ children }) {
         canViewTeamRecord,
         theme,
         setTheme,
-        vibe,
-        setVibe,
         rolesConfig,
         setRolesConfig,
         securitySettings,

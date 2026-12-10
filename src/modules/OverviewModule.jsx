@@ -53,7 +53,6 @@ export default function OverviewModule() {
     clockedInToday,
     clockInTime,
     theme,
-    vibe,
   } = useHrms();
 
   const isDark = theme === 'dark';
@@ -169,34 +168,27 @@ export default function OverviewModule() {
     }
   };
 
-  const heroGradient =
-    vibe === 'sunset'
-      ? 'from-rose-600 via-orange-500 to-amber-500 shadow-rose-500/25'
-      : vibe === 'ocean'
-      ? 'from-cyan-600 via-teal-600 to-indigo-600 shadow-cyan-500/25'
-      : 'from-indigo-600 via-violet-600 to-fuchsia-600 shadow-indigo-500/25';
-
   return (
     <div className="space-y-7">
-      {/* Vibrant Good-Vibe Studio Hero Banner */}
-      <div className={`relative overflow-hidden rounded-3xl bg-gradient-to-r ${heroGradient} p-6 sm:p-7 text-white shadow-xl transition-all duration-300`}>
-        <div className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-white/15 blur-2xl" />
-        <div className="pointer-events-none absolute right-24 -bottom-16 w-48 h-48 rounded-full bg-amber-300/20 blur-2xl" />
+      {/* Aesthetic Studio Twilight Banner */}
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1e1b4b] via-[#312e81] to-[#4338ca] p-6 sm:p-8 text-white shadow-lg shadow-indigo-950/15 border border-white/10">
+        <div className="pointer-events-none absolute -right-14 -top-14 w-64 h-64 rounded-full bg-indigo-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute right-28 -bottom-20 w-52 h-52 rounded-full bg-cyan-400/15 blur-3xl" />
 
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-xs text-[11px] font-semibold tracking-wider uppercase">
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              Trilumina PeopleOS • Bright Teams, Clear Rhythm
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-xs text-[11px] font-medium tracking-wider uppercase text-indigo-100">
+              <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+              Trilumina PeopleOS • {activeRole}
             </div>
             <h1 className="text-2xl sm:text-3xl font-serif font-medium tracking-tight">
               Good day, {currentUser.name.split(' ')[0]}
             </h1>
-            <p className="text-sm font-serif italic text-white/95">
-              &ldquo;Where brilliant people do their best work.&rdquo;
+            <p className="text-sm font-serif italic text-indigo-100/95">
+              Where thoughtful teams do their best work.
             </p>
-            <p className="text-xs text-white/80">
-              {activeRole} • {currentUser.role} • {currentUser.location}
+            <p className="text-xs text-indigo-200/80">
+              {currentUser.role} • {currentUser.department} • {currentUser.location}
             </p>
           </div>
 

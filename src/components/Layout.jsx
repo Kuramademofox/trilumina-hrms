@@ -47,8 +47,6 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     canViewTeamRecord,
     theme,
     setTheme,
-    vibe,
-    setVibe,
     can,
     leaveRequests,
     tickets,
@@ -67,13 +65,6 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   const [pwdModal, setPwdModal] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
   const isDark = theme === 'dark';
-
-  const sidebarGradient =
-    vibe === 'sunset'
-      ? 'from-[#3b0764] via-[#701a75] to-[#450a0a] border-rose-900/50'
-      : vibe === 'ocean'
-      ? 'from-[#083344] via-[#134e4a] to-[#0f172a] border-cyan-900/50'
-      : 'from-indigo-950 via-[#1b1749] to-slate-950 border-indigo-900/50';
 
   const pendingLeavesCount = leaveRequests.filter(
     (l) => l.status === 'Pending' && canViewTeamRecord(l.employeeId)
@@ -229,14 +220,14 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
   return (
     <div className={`min-h-screen flex ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
-      <aside className={`hidden lg:block w-64 shrink-0 sticky top-0 h-screen bg-gradient-to-b ${sidebarGradient} border-r shadow-xl transition-colors duration-300`}>
+      <aside className="hidden lg:block w-64 shrink-0 sticky top-0 h-screen bg-gradient-to-b from-[#13152a] via-[#181936] to-[#0f1221] border-r border-indigo-950/60 shadow-xl">
         <SidebarContent />
       </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          <aside className={`relative z-10 w-72 max-w-[85vw] h-full bg-gradient-to-b ${sidebarGradient} border-r`}>
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-gradient-to-b from-[#13152a] via-[#181936] to-[#0f1221] border-r border-indigo-950/60">
             <SidebarContent />
           </aside>
         </div>
@@ -246,8 +237,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         <header
           className={`no-print sticky top-0 z-30 border-b backdrop-blur-xl px-4 sm:px-8 h-16 flex items-center justify-between gap-4 ${
             isDark
-              ? 'bg-[#090d16]/80 border-[#1e2638]'
-              : 'bg-white/75 border-slate-200/70'
+              ? 'bg-[#0b0e17]/85 border-white/[0.07]'
+              : 'bg-white/80 border-slate-200/75'
           }`}
         >
           <div className="flex items-center gap-3 flex-1 max-w-md">
@@ -277,30 +268,6 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Good Vibe Studio Switcher */}
-            <div
-              className={`hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-xl border ${
-                isDark ? 'bg-[#121826] border-[#252f44]' : 'bg-white/90 border-slate-200'
-              }`}
-              title="Switch Studio Vibe Theme"
-            >
-              {[
-                { id: 'aurora', title: 'Aurora Vibe', dot: 'from-indigo-500 to-pink-500' },
-                { id: 'sunset', title: 'Sunset Vibe', dot: 'from-rose-500 to-amber-500' },
-                { id: 'ocean', title: 'Ocean Mint Vibe', dot: 'from-cyan-500 to-emerald-500' },
-              ].map((v) => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => setVibe(v.id)}
-                  title={v.title}
-                  className={`w-4 h-4 rounded-full bg-gradient-to-br ${v.dot} cursor-pointer transition-transform ${
-                    vibe === v.id ? 'ring-2 ring-offset-1 ring-indigo-500 scale-110' : 'opacity-55 hover:opacity-100'
-                  }`}
-                />
-              ))}
-            </div>
-
             {wfhLive?.isWfhEligible && (
               <button
                 onClick={() => navigateTo('time', 'tracking')}
@@ -384,8 +351,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           }`}
         >
           <span>{COMPANY_INFO.name} • CIN {COMPANY_INFO.cin}</span>
-          <span className="italic font-serif text-xs">
-            Trilumina PeopleOS — &ldquo;Where brilliant people do their best work.&rdquo; • Turso Cloud Secured
+          <span className="font-serif italic text-xs">
+            Trilumina PeopleOS • Where thoughtful teams do their best work
           </span>
         </footer>
       </div>
