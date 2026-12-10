@@ -34,6 +34,15 @@ export async function execSql(sql, args = []) {
 }
 
 export async function initSchema() {
+  // Fast path: if latest tables already exist and are populated, skip 20+ cold-start DDL round-trips
+  try {
+    await db.execute('SELECT 1 FROM wfh_activity LIMIT 1');
+    await db.execute('SELECT is_active, token_version FROM employees LIMIT 1');
+    return;
+  } catch {
+    // Table or migrated column missing — run full schema & safe migrations below
+  }
+
   const schemaPath = path.join(__dirname, 'schema.sql');
   const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
   const statements = schemaSql
@@ -41,8 +50,12 @@ export async function initSchema() {
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
 
-  for (const stmt of statements) {
-    await db.execute(stmt);
+  if (typeof db.batch === 'function') {
+    await db.batch(statements, 'write');
+  } else {
+    for (const stmt of statements) {
+      await db.execute(stmt);
+    }
   }
 
   // Safe migrations if migrating from an older local DB

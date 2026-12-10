@@ -12,27 +12,50 @@ const JWT_SECRET = process.env.JWT_SECRET || process.env.TRILUMINA_JWT_SECRET ||
 const PRIVILEGED_ROLES = new Set(['Owner', 'HR', 'Manager']);
 const ADMIN_HR_ROLES = new Set(['Owner', 'HR']);
 
-export const ready = (async () => {
-  await initSchema();
-  await seedDatabase(false);
-  await backfillMissingAttendance();
+let readyPromise = null;
+export function ensureReady() {
+  if (!readyPromise) {
+    readyPromise = (async () => {
+      await initSchema();
+      await seedDatabase(false);
+      await backfillMissingAttendance();
 
-  // Sync Manager RBAC row: approve/deny allowed, viewPII restricted to Owner/HR
-  const mgrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'Manager'");
-  if (mgrRoleRow) {
-    const perms = JSON.parse(mgrRoleRow.permissions_json);
-    for (const k of Object.keys(perms)) perms[k].viewPII = false;
-    await execSql('UPDATE rbac_roles SET permissions_json = ?, description = ? WHERE role_name = ?', [
-      JSON.stringify(perms),
-      'Approves or denies team leaves & timesheets and reviews performance. Private info & salaries restricted to Owner/HR.',
-      'Manager',
-    ]);
+      // Sync Manager RBAC row once if viewPII is still enabled
+      const mgrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'Manager'");
+      if (mgrRoleRow) {
+        const perms = JSON.parse(mgrRoleRow.permissions_json);
+        const needsSync = Object.values(perms).some((p) => Boolean(p?.viewPII));
+        if (needsSync) {
+          for (const k of Object.keys(perms)) perms[k].viewPII = false;
+          await execSql('UPDATE rbac_roles SET permissions_json = ?, description = ? WHERE role_name = ?', [
+            JSON.stringify(perms),
+            'Approves or denies team leaves & timesheets and reviews performance. Private info & salaries restricted to Owner/HR.',
+            'Manager',
+          ]);
+        }
+      }
+    })().catch((err) => {
+      readyPromise = null;
+      throw err;
+    });
   }
-})();
+  return readyPromise;
+}
+
+export const ready = ensureReady();
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '15mb' }));
+
+app.get('/api/health', async (_req, res) => {
+  try {
+    await ensureReady();
+    return res.json({ ok: true, dbTarget: DB_TARGET });
+  } catch (err) {
+    return res.status(500).json({ ok: false, error: err.message });
+  }
+});
 
 function mapEmployee(row) {
   if (!row) return null;
