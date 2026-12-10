@@ -44,6 +44,7 @@ export default function TrackingModule() {
     wfhActivity,
     wfhLive,
     employees,
+    staffEmployees,
     currentUser,
     isPrivileged,
     canViewTeamRecord,
@@ -62,9 +63,9 @@ export default function TrackingModule() {
 
   const todayDate = new Date().toISOString().slice(0, 10);
 
-  // Merge DB WFH telemetry with live unsent local browser deltas for currentUser
+  // Merge DB WFH telemetry with live unsent local browser deltas for currentUser (Owner excluded from employee list)
   const wfhRows = useMemo(() => {
-    return employees
+    return staffEmployees
       .filter((e) => canViewTeamRecord(e.id))
       .map((emp) => {
         const dbRec =
@@ -526,19 +527,35 @@ export default function TrackingModule() {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <select
-                        value={row.emp.workMode}
-                        onChange={(e) => handleWorkModeChange(row.emp.id, e.target.value)}
-                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold outline-none cursor-pointer ${
-                          isLight
-                            ? 'bg-white border-slate-200 text-slate-800'
-                            : 'bg-[#101115] border-[#282a32] text-slate-100'
-                        }`}
-                      >
-                        <option value="Remote">Remote (WFH)</option>
-                        <option value="Hybrid">Hybrid (WFH)</option>
-                        <option value="On-Site">On-Site (Studio)</option>
-                      </select>
+                      <div className="inline-flex rounded-lg border border-slate-200/80 dark:border-slate-700 overflow-hidden">
+                        {[
+                          { val: 'Remote', label: 'WFH' },
+                          { val: 'Hybrid', label: 'Hybrid' },
+                          { val: 'On-Site', label: 'On-Site' },
+                        ].map((opt) => {
+                          const active = row.emp.workMode === opt.val;
+                          return (
+                            <button
+                              key={opt.val}
+                              type="button"
+                              onClick={() => handleWorkModeChange(row.emp.id, opt.val)}
+                              className={`px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                                active
+                                  ? opt.val === 'Remote'
+                                    ? 'bg-cyan-600 text-white'
+                                    : opt.val === 'Hybrid'
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-slate-700 text-white'
+                                  : isLight
+                                  ? 'bg-white text-slate-600 hover:bg-slate-100'
+                                  : 'bg-[#101115] text-slate-400 hover:text-white'
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
                     </td>
                     <td className="px-4 py-3 font-semibold text-emerald-500">
                       {row.isWfh ? formatScreenDuration(row.activeSec) : '—'}

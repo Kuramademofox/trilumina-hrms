@@ -42,6 +42,7 @@ import {
 export default function PeopleHubModule({ globalSearch = '' }) {
   const {
     employees,
+    staffEmployees,
     updateEmployee,
     refreshData,
     currentUser,
@@ -88,6 +89,24 @@ export default function PeopleHubModule({ globalSearch = '' }) {
     }
   };
 
+  const handleSwitchWorkMode = async (empId, nextMode, e) => {
+    if (e) e.stopPropagation();
+    try {
+      await api(`/api/employees/${empId}/work-mode`, {
+        method: 'PATCH',
+        body: JSON.stringify({ workMode: nextMode }),
+      });
+      await refreshData();
+      notify(
+        ['Remote', 'Hybrid'].includes(nextMode)
+          ? `Switched to ${nextMode === 'Remote' ? 'WFH (Remote)' : 'Hybrid (WFH)'} — screen monitoring enabled`
+          : 'Switched to On-Site (Studio)'
+      );
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
   const [newEmp, setNewEmp] = useState({
     name: '',
     email: '',
@@ -111,11 +130,11 @@ export default function PeopleHubModule({ globalSearch = '' }) {
   const [editForm, setEditForm] = useState({});
   const [bankForm, setBankForm] = useState({});
 
-  const departments = ['All', ...new Set(employees.map((e) => e.department))];
+  const departments = ['All', ...new Set(staffEmployees.map((e) => e.department))];
 
   const filtered = useMemo(() => {
     const q = (search || globalSearch).toLowerCase().trim();
-    return employees.filter((e) => {
+    return staffEmployees.filter((e) => {
       if (!canViewTeamRecord(e.id)) return false;
       const deptOk = deptFilter === 'All' || e.department === deptFilter;
       const qOk =
@@ -126,12 +145,12 @@ export default function PeopleHubModule({ globalSearch = '' }) {
         e.department.toLowerCase().includes(q);
       return deptOk && qOk;
     });
-  }, [employees, search, globalSearch, deptFilter, canViewTeamRecord]);
+  }, [staffEmployees, search, globalSearch, deptFilter, canViewTeamRecord]);
 
-  // Employees only ever see their own logged-in profile; Admins/HR/Managers can select permitted profiles
+  // Employees only ever see their own logged-in profile; Owner/HR/Managers select from employee list (Owner excluded from employee list)
   const selectedEmp = isEmployeeOnly
     ? currentUser
-    : employees.find((e) => e.id === selectedId && canViewTeamRecord(e.id)) || null;
+    : staffEmployees.find((e) => e.id === selectedId && canViewTeamRecord(e.id)) || null;
 
   const hasPrivateAccess = selectedEmp ? canAccessPrivate(selectedEmp.id) : false;
   const isOwnProfile = selectedEmp?.id === currentUser?.id;
@@ -308,11 +327,48 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                 <Badge tone={selectedEmp.status === 'Active' ? 'emerald' : 'amber'}>
                   {selectedEmp.status}
                 </Badge>
+                <Badge tone={selectedEmp.workMode === 'Remote' ? 'sky' : selectedEmp.workMode === 'Hybrid' ? 'terracotta' : 'neutral'}>
+                  {selectedEmp.workMode === 'Remote' ? 'WFH (Remote)' : selectedEmp.workMode}
+                </Badge>
                 <Badge tone="neutral">{selectedEmp.id}</Badge>
               </div>
               <p className="text-sm text-zinc-500 mt-0.5">
                 {selectedEmp.role} • {selectedEmp.department} • {selectedEmp.location}
               </p>
+              {isPrivileged && (
+                <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                  <span className="text-[11px] font-semibold text-slate-500">Work Mode:</span>
+                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
+                    {[
+                      { val: 'Remote', label: 'WFH' },
+                      { val: 'Hybrid', label: 'Hybrid' },
+                      { val: 'On-Site', label: 'On-Site' },
+                    ].map((opt) => {
+                      const active = selectedEmp.workMode === opt.val;
+                      return (
+                        <button
+                          key={opt.val}
+                          type="button"
+                          onClick={() => handleSwitchWorkMode(selectedEmp.id, opt.val)}
+                          className={`px-3 py-1 text-xs font-semibold cursor-pointer transition-colors ${
+                            active
+                              ? opt.val === 'Remote'
+                                ? 'bg-cyan-600 text-white'
+                                : opt.val === 'Hybrid'
+                                ? 'bg-indigo-600 text-white'
+                                : 'bg-slate-700 text-white'
+                              : isDark
+                              ? 'bg-[#101115] text-slate-400 hover:text-white'
+                              : 'bg-white text-slate-600 hover:bg-slate-100'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -665,7 +721,16 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                       ...employees.filter((m) => m.id !== selectedEmp.id).map((m) => ({ value: m.id, label: `${m.name} (${m.id})` })),
                     ]}
                   />
-                  <SelectField label="Work Mode" value={editForm.workMode || 'Hybrid'} onChange={(e) => setEditForm({ ...editForm, workMode: e.target.value })} options={['Hybrid', 'On-Site', 'Remote']} />
+                  <SelectField
+                    label="Work Mode"
+                    value={editForm.workMode || 'Hybrid'}
+                    onChange={(e) => setEditForm({ ...editForm, workMode: e.target.value })}
+                    options={[
+                      { value: 'Remote', label: 'WFH (Remote)' },
+                      { value: 'Hybrid', label: 'Hybrid (WFH + Office)' },
+                      { value: 'On-Site', label: 'On-Site (Studio)' },
+                    ]}
+                  />
                   <SelectField label="Status" value={editForm.status || 'Active'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })} options={['Active', 'Probation', 'On Leave']} />
                 </>
               )}
@@ -836,10 +901,48 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               </Badge>
             </div>
 
-            <div className="mt-4 pt-3 border-t border-stone-200/60 flex items-center justify-between text-xs text-zinc-500">
-              <span>{emp.department}</span>
+            <div className="mt-4 pt-3 border-t border-stone-200/60 flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-500">
+              <span>{emp.department} • <strong className={emp.workMode === 'Remote' ? 'text-cyan-600' : emp.workMode === 'Hybrid' ? 'text-indigo-600' : ''}>{emp.workMode === 'Remote' ? 'WFH' : emp.workMode}</strong></span>
               <span className="font-mono text-[11px]">{emp.id}</span>
             </div>
+
+            {isPrivileged && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="mt-3 pt-2.5 border-t border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between gap-2"
+              >
+                <span className="text-[11px] font-medium text-slate-500">Switch Mode:</span>
+                <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-700 overflow-hidden">
+                  {[
+                    { val: 'Remote', label: 'WFH' },
+                    { val: 'Hybrid', label: 'Hybrid' },
+                    { val: 'On-Site', label: 'On-Site' },
+                  ].map((opt) => {
+                    const active = emp.workMode === opt.val;
+                    return (
+                      <button
+                        key={opt.val}
+                        type="button"
+                        onClick={(e) => handleSwitchWorkMode(emp.id, opt.val, e)}
+                        className={`px-2 py-1 text-[10px] font-semibold cursor-pointer transition-colors ${
+                          active
+                            ? opt.val === 'Remote'
+                              ? 'bg-cyan-600 text-white'
+                              : opt.val === 'Hybrid'
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-slate-700 text-white'
+                            : isDark
+                            ? 'bg-[#101115] text-slate-400 hover:text-white'
+                            : 'bg-white text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </Card>
         ))}
       </div>
@@ -861,6 +964,16 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               <SelectField label="Portal Access Role" value={newEmp.rbacRole} onChange={(e) => setNewEmp({ ...newEmp, rbacRole: e.target.value })} options={isOwner ? ['Employee', 'Manager', 'HR', 'Owner'] : ['Employee', 'Manager']} />
               <InputField label="Role / Title" required placeholder="Frontend Engineer" value={newEmp.role} onChange={(e) => setNewEmp({ ...newEmp, role: e.target.value })} />
               <SelectField label="Department" value={newEmp.department} onChange={(e) => setNewEmp({ ...newEmp, department: e.target.value })} options={['Engineering', 'Design & UX', 'Strategy & Consulting', 'Human Resources', 'Quality Assurance', 'Infrastructure', 'Finance & Payroll']} />
+              <SelectField
+                label="Work Mode"
+                value={newEmp.workMode}
+                onChange={(e) => setNewEmp({ ...newEmp, workMode: e.target.value })}
+                options={[
+                  { value: 'Remote', label: 'WFH (Remote)' },
+                  { value: 'Hybrid', label: 'Hybrid (WFH + Office)' },
+                  { value: 'On-Site', label: 'On-Site (Studio)' },
+                ]}
+              />
               <SelectField
                 label="Reporting Manager"
                 value={newEmp.managerId}

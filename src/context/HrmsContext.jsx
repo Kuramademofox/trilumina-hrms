@@ -137,6 +137,7 @@ export function HrmsProvider({ children }) {
   const isManager = activeRole === 'Manager';
   const isAdminOrHr = isOwner || isHr;
   const isPrivileged = isOwner || isHr || isManager;
+  const staffEmployees = employees.filter((e) => e.rbacRole !== 'Owner');
 
   const canAccessPrivate = useCallback(
     (targetEmpId) => isAdminOrHr || targetEmpId === currentUser?.id,
@@ -380,6 +381,7 @@ export function HrmsProvider({ children }) {
         securitySettings,
         setSecuritySettings,
         employees,
+        staffEmployees,
         setEmployees,
         updateEmployee,
         attendanceLogs,

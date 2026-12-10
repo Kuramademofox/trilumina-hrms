@@ -40,6 +40,7 @@ export default function OverviewModule() {
     canAccessPrivate,
     canViewTeamRecord,
     employees,
+    staffEmployees,
     attendanceLogs,
     leaveRequests,
     holidays,
@@ -57,7 +58,7 @@ export default function OverviewModule() {
   const isDark = theme === 'dark';
   const isEmployeeOnly = !isPrivileged;
 
-  const visibleEmployees = employees.filter((e) => canViewTeamRecord(e.id));
+  const visibleEmployees = staffEmployees.filter((e) => canViewTeamRecord(e.id));
   const visibleLeaves = leaveRequests.filter((l) => canViewTeamRecord(l.employeeId));
   const pendingLeaves = visibleLeaves.filter((l) => l.status === 'Pending');
   const visibleTickets = tickets.filter((t) => canAccessPrivate(t.requesterId));
@@ -78,7 +79,7 @@ export default function OverviewModule() {
   const presentToday = visibleLogs.filter(
     (a) => a.date === '2026-12-10' && a.status !== 'On Leave' && a.status !== 'Absent'
   ).length;
-  const pendingKycCount = employees.filter((e) => !e.statutory.kycVerified).length;
+  const pendingKycCount = staffEmployees.filter((e) => !e.statutory.kycVerified).length;
 
   // Chart 1: Attendance Status Mix (Donut)
   const attendanceMixData = useMemo(() => {
@@ -225,7 +226,7 @@ export default function OverviewModule() {
         {isAdminOrHr ? (
           <StatCard
             label="Team Size"
-            value={employees.length}
+            value={staffEmployees.length}
             hint={`${pendingKycCount} pending KYC verification`}
             icon={Users}
             tone="terracotta"

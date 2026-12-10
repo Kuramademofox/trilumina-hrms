@@ -34,6 +34,7 @@ export default function AttendanceLeaveModule() {
     isPrivileged,
     canViewTeamRecord,
     employees,
+    staffEmployees,
     attendanceLogs,
     leaveRequests,
     holidays,
@@ -48,7 +49,7 @@ export default function AttendanceLeaveModule() {
   const isLight = theme === 'light';
   const visibleLogs = attendanceLogs.filter((l) => canViewTeamRecord(l.employeeId));
   const visibleLeaves = leaveRequests.filter((l) => canViewTeamRecord(l.employeeId));
-  const visibleEmployees = employees.filter((e) => canViewTeamRecord(e.id));
+  const visibleEmployees = staffEmployees.filter((e) => canViewTeamRecord(e.id));
 
   const [tab, setTab] = useState('attendance');
   const [statusFilter, setStatusFilter] = useState('All');

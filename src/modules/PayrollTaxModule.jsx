@@ -51,6 +51,7 @@ export default function PayrollTaxModule() {
   const {
     currentUser,
     employees,
+    staffEmployees,
     isAdminOrHr,
     isPrivileged,
     payslips,
@@ -61,15 +62,18 @@ export default function PayrollTaxModule() {
   } = useHrms();
 
   const isLight = theme === 'light';
-  const [selectedEmpId, setSelectedEmpId] = useState(currentUser.id);
+  const [selectedEmpId, setSelectedEmpId] = useState(
+    currentUser.rbacRole === 'Owner' ? '' : currentUser.id
+  );
   const [activeSlip, setActiveSlip] = useState(null);
   const [runModal, setRunModal] = useState(false);
   const [runForm, setRunForm] = useState({ month: 'December 2026', payDate: '2026-12-31' });
   const [runningPayroll, setRunningPayroll] = useState(false);
 
   const targetEmp =
-    employees.find((e) => e.id === (isPrivileged ? selectedEmpId : currentUser.id)) ||
-    currentUser;
+    (isPrivileged
+      ? staffEmployees.find((e) => e.id === selectedEmpId) || staffEmployees[0]
+      : employees.find((e) => e.id === currentUser.id)) || currentUser;
 
   const canSeeSalaryAndPayslips = isAdminOrHr || targetEmp.id === currentUser.id;
   const canEditTax = isPrivileged; // Owner, HR, or Manager fixes tax; employees CANNOT change tax or salary!
@@ -200,7 +204,7 @@ export default function PayrollTaxModule() {
               <SelectField
                 value={targetEmp.id}
                 onChange={(e) => setSelectedEmpId(e.target.value)}
-                options={employees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
+                options={staffEmployees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
                 className="min-w-[220px]"
               />
             )}
