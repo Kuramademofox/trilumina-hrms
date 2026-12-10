@@ -52,6 +52,7 @@ export default function PayrollTaxModule() {
     currentUser,
     employees,
     staffEmployees,
+    attendanceLogs,
     isAdminOrHr,
     isPrivileged,
     payslips,
@@ -182,22 +183,26 @@ export default function PayrollTaxModule() {
 
   const latestSlip = displaySlips[0];
   const latestNet = latestSlip ? Math.max(0, sumObj(latestSlip.earnings) - sumObj(latestSlip.deductions)) : 0;
+  const totalAbsentDays = attendanceLogs.filter((a) => a.status === 'Absent').length;
+  const allStaffSlips = isAdminOrHr
+    ? payslips.filter((p) => staffEmployees.some((e) => e.id === p.employeeId))
+    : [];
 
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="Compensation & Direct Tax"
-        title="Payslips & Tax Planner"
+        eyebrow="Compensation, Payroll Generator & Tax"
+        title="Payroll Generation & Payslips"
         subtitle={
           canEditTax
-            ? 'Management sets employee tax regimes & declarations; salary & payslips are restricted to Owner, HR & self'
+            ? 'Generate monthly payroll batches with automatic LOP deductions, manage employee tax regimes, and print payslips'
             : 'View your monthly payslips and tax configuration (tax & salary are fixed by Management / HR)'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {isAdminOrHr && (
               <Button size="sm" onClick={() => setRunModal(true)}>
-                <Play className="w-3.5 h-3.5" /> Run Monthly Payroll
+                <Play className="w-3.5 h-3.5" /> Generate Monthly Payroll
               </Button>
             )}
             {isPrivileged && (
@@ -211,6 +216,98 @@ export default function PayrollTaxModule() {
           </div>
         }
       />
+
+      {/* Dedicated Payroll Generation Control Panel for Owner / HR */}
+      {isAdminOrHr && (
+        <Card className="p-6 border-l-4 border-l-emerald-500 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div>
+              <h2 className="text-base font-semibold flex items-center gap-2">
+                <ReceiptIndianRupee className="w-4 h-4 text-emerald-500" />
+                Monthly Payroll Generator
+              </h2>
+              <p className="text-xs text-slate-600 mt-1">
+                Generates itemized Basic/HRA/Allowances, EPF, Telangana PT, and TDS for all{' '}
+                <strong>{staffEmployees.length} active employees</strong>, deducting{' '}
+                <strong>{totalAbsentDays} unexcused absent day(s)</strong> as LOP automatically.
+              </p>
+            </div>
+            <form onSubmit={handleRunPayroll} className="flex flex-wrap items-end gap-2.5">
+              <InputField
+                label="Payroll Month"
+                value={runForm.month}
+                onChange={(e) => setRunForm({ ...runForm, month: e.target.value })}
+                className="w-40"
+              />
+              <InputField
+                label="Credit Date"
+                type="date"
+                value={runForm.payDate}
+                onChange={(e) => setRunForm({ ...runForm, payDate: e.target.value })}
+                className="w-40"
+              />
+              <Button type="submit" disabled={runningPayroll}>
+                <Play className="w-4 h-4" />
+                {runningPayroll ? 'Generating...' : 'Generate Payroll'}
+              </Button>
+            </form>
+          </div>
+
+          {allStaffSlips.length > 0 && (
+            <div className="overflow-x-auto border-t border-slate-200/70 pt-4">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Generated Payroll Register ({allStaffSlips.length} payslips stored in Turso DB)
+                </span>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#25272e]'}`}>
+                  <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
+                    <th className="px-3 py-2">Employee</th>
+                    <th className="px-3 py-2">Month</th>
+                    <th className="px-3 py-2">Paid / LOP</th>
+                    <th className="px-3 py-2">Gross</th>
+                    <th className="px-3 py-2">Deductions</th>
+                    <th className="px-3 py-2">Net Pay</th>
+                    <th className="px-3 py-2 text-right">Payslip</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+                  {allStaffSlips.slice(0, 12).map((slip) => {
+                    const emp = staffEmployees.find((e) => e.id === slip.employeeId);
+                    const g = sumObj(slip.earnings);
+                    const d = sumObj(slip.deductions);
+                    return (
+                      <tr key={slip.id} className="hover:bg-indigo-500/5">
+                        <td className="px-3 py-2 font-semibold">{emp?.name || slip.employeeId}</td>
+                        <td className="px-3 py-2">{slip.month}</td>
+                        <td className="px-3 py-2">
+                          {slip.paidDays}d {slip.lopDays > 0 && <Badge tone="rose">LOP {slip.lopDays}d</Badge>}
+                        </td>
+                        <td className="px-3 py-2">{formatINR(g)}</td>
+                        <td className="px-3 py-2 text-rose-500">-{formatINR(d)}</td>
+                        <td className="px-3 py-2 font-bold text-emerald-600">{formatINR(g - d)}</td>
+                        <td className="px-3 py-2 text-right">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => {
+                              setSelectedEmpId(slip.employeeId);
+                              setActiveSlip(slip);
+                            }}
+                          >
+                            View
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* Top Compensation Summary */}
       {canSeeSalaryAndPayslips ? (

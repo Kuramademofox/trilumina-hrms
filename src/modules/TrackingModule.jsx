@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Clock,
   CheckSquare,
@@ -35,7 +35,7 @@ function formatScreenDuration(totalSecs) {
   return `${remS}s`;
 }
 
-export default function TrackingModule() {
+export default function TrackingModule({ initialTab = 'timesheets' }) {
   const {
     timesheets,
     attendanceLogs,
@@ -59,7 +59,11 @@ export default function TrackingModule() {
   const visibleTimesheets = timesheets.filter((t) => canViewTeamRecord(t.employeeId));
   const visibleOnboarding = onboarding.filter((o) => canAccessPrivate(o.employeeId));
   const visibleAssets = assets.filter((a) => canAccessPrivate(a.assignedTo));
-  const [tab, setTab] = useState('timesheets');
+  const [tab, setTab] = useState(initialTab);
+
+  useEffect(() => {
+    setTab(initialTab || 'timesheets');
+  }, [initialTab]);
 
   const todayDate = new Date().toISOString().slice(0, 10);
 
@@ -168,6 +172,33 @@ export default function TrackingModule() {
     .reduce((a, b) => a + Number(b.hours || 0), 0);
   const totalHours = visibleTimesheets.reduce((a, b) => a + Number(b.hours || 0), 0);
 
+  // Per-employee Working Hours Summary (Attendance hours + Timesheet hours + WFH Screen Hours)
+  const teamHoursSummary = useMemo(() => {
+    return staffEmployees
+      .filter((e) => canViewTeamRecord(e.id))
+      .map((emp) => {
+        const logs = attendanceLogs.filter((a) => a.employeeId === emp.id);
+        const attHours = logs.reduce((acc, l) => acc + parseHoursString(l.hours), 0);
+        const tsList = timesheets.filter((t) => t.employeeId === emp.id);
+        const tsHours = tsList.reduce((acc, t) => acc + Number(t.hours || 0), 0);
+        const billHours = tsList.filter((t) => t.billable).reduce((acc, t) => acc + Number(t.hours || 0), 0);
+        const wfhRow = wfhRows.find((w) => w.emp.id === emp.id);
+        const wfhHrs = wfhRow?.isWfh ? wfhRow.activeSec / 3600 : 0;
+        const todayLog = logs.find((l) => l.date === '2026-12-10');
+        const shiftLive = todayLog && todayLog.clockIn !== '—' && todayLog.clockOut === '—';
+        return {
+          emp,
+          attHours,
+          tsHours,
+          billHours,
+          wfhHrs,
+          totalCombined: Number((attHours || tsHours).toFixed(1)),
+          shiftLive,
+          todayClockIn: todayLog?.clockIn || '—',
+        };
+      });
+  }, [staffEmployees, attendanceLogs, timesheets, wfhRows, canViewTeamRecord]);
+
   const handleAddTimesheet = async (e) => {
     e.preventDefault();
     if (!tsForm.task.trim()) return;
@@ -225,12 +256,26 @@ export default function TrackingModule() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow={isPrivileged ? 'Operational Visibility' : 'Daily Work & Duration'}
-        title={isPrivileged ? 'Tracking Hub' : 'Daily Work Tracking'}
+        eyebrow={
+          tab === 'wfh'
+            ? 'Remote & Hybrid Telemetry'
+            : isPrivileged
+            ? 'Workforce Time & Productivity'
+            : 'Daily Work & Duration'
+        }
+        title={
+          tab === 'wfh'
+            ? 'WFH Screen Time Monitor'
+            : isPrivileged
+            ? 'Employee Working Hours & Tasks'
+            : 'Daily Work & Hours'
+        }
         subtitle={
-          isPrivileged
-            ? 'Track billable project timesheets, employee onboarding/compliance checklists, and studio hardware assets'
-            : 'Track your daily tasks, hours logged, and total shift duration worked'
+          tab === 'wfh'
+            ? 'Live mouse & keyboard screen activity tracking for Remote and Hybrid staff'
+            : isPrivileged
+            ? 'Track each employee’s attendance hours worked, project timesheets, onboarding, and hardware assets'
+            : 'Track your daily tasks, hours worked, and WFH screen activity'
         }
         actions={
           <>
@@ -252,10 +297,10 @@ export default function TrackingModule() {
       {isPrivileged && (
         <div className="flex flex-wrap gap-2">
           {[
-            { id: 'timesheets', label: `Time & Project Tracking (${totalHours.toFixed(1)}h)`, icon: Clock },
-            { id: 'wfh', label: `WFH Screen Monitor (${wfhAssignedList.length})`, icon: Monitor },
-            { id: 'onboarding', label: `Onboarding & Lifecycle (${visibleOnboarding.length})`, icon: CheckSquare },
-            { id: 'assets', label: `Hardware & Asset Tracker (${visibleAssets.length})`, icon: Laptop },
+            { id: 'timesheets', label: `Working Hours (${totalHours.toFixed(1)}h logged)`, icon: Clock },
+            { id: 'wfh', label: `WFH Screen Time (${wfhAssignedList.length})`, icon: Monitor },
+            { id: 'onboarding', label: `Onboarding (${visibleOnboarding.length})`, icon: CheckSquare },
+            { id: 'assets', label: `Assets (${visibleAssets.length})`, icon: Laptop },
           ].map((t) => {
             const Icon = t.icon;
             return (
@@ -377,6 +422,70 @@ export default function TrackingModule() {
               </p>
             </Card>
           </div>
+
+          {isPrivileged && (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              <Card className="lg:col-span-5 p-6 space-y-3">
+                <h3 className="text-sm font-semibold">Working Hours by Employee</h3>
+                <p className="text-xs text-slate-500">Logged attendance shift hours across staff</p>
+                <BarChart
+                  height={165}
+                  formatValue={(v) => `${v}h`}
+                  data={teamHoursSummary.slice(0, 8).map((r) => ({
+                    label: r.emp.name.split(' ')[0],
+                    value: r.totalCombined,
+                    gradient: r.shiftLive
+                      ? 'linear-gradient(135deg, #10b981, #14b8a6)'
+                      : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                  }))}
+                />
+              </Card>
+
+              <Card className="lg:col-span-7 overflow-x-auto">
+                <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold">Employee Working Hours Summary</h3>
+                    <p className="text-xs text-slate-500">Attendance duration, project tasks, and WFH active screen time</p>
+                  </div>
+                  <Badge tone="terracotta">{teamHoursSummary.length} Employees</Badge>
+                </div>
+                <table className="w-full text-left text-xs">
+                  <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#25272e]'}`}>
+                    <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
+                      <th className="px-4 py-2.5">Employee</th>
+                      <th className="px-4 py-2.5">Work Mode</th>
+                      <th className="px-4 py-2.5">Attendance Hrs</th>
+                      <th className="px-4 py-2.5">Project Hrs</th>
+                      <th className="px-4 py-2.5">WFH Screen</th>
+                      <th className="px-4 py-2.5">Shift</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+                    {teamHoursSummary.map((r) => (
+                      <tr key={r.emp.id} className="hover:bg-indigo-500/5">
+                        <td className="px-4 py-2.5 font-semibold">{r.emp.name}</td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={r.emp.workMode === 'Remote' ? 'sky' : r.emp.workMode === 'Hybrid' ? 'terracotta' : 'neutral'}>
+                            {r.emp.workMode === 'Remote' ? 'WFH' : r.emp.workMode}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-2.5 font-bold text-emerald-600">{r.attHours.toFixed(1)}h</td>
+                        <td className="px-4 py-2.5 font-semibold text-indigo-600">{r.tsHours.toFixed(1)}h</td>
+                        <td className="px-4 py-2.5 font-mono">
+                          {r.wfhHrs > 0 ? `${r.wfhHrs.toFixed(1)}h` : '—'}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <Badge tone={r.shiftLive ? 'emerald' : 'neutral'}>
+                            {r.shiftLive ? `In (${r.todayClockIn})` : 'Off Duty'}
+                          </Badge>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
 
           <Card className="overflow-x-auto">
             <table className="w-full text-left text-xs">

@@ -913,7 +913,7 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
     return res.status(403).json({ error: 'Only Owner or HR can run monthly payroll' });
   }
   const { month = 'December 2026', payDate = '2026-12-31' } = req.body || {};
-  const activeEmps = await queryAll('SELECT * FROM employees WHERE is_active = 1');
+  const activeEmps = await queryAll("SELECT * FROM employees WHERE is_active = 1 AND rbac_role != 'Owner'");
   let generatedCount = 0;
 
   for (const row of activeEmps) {
@@ -1028,13 +1028,49 @@ app.post('/api/tickets/:id/comments', authMiddleware, async (req, res) => {
 // --- OKRS, REVIEWS, TIMESHEETS, ONBOARDING, ASSETS ---
 app.post('/api/objectives', authMiddleware, async (req, res) => {
   const b = req.body || {};
-  const id = `OKR-${Math.floor(110 + Math.random() * 89)}`;
-  const krs = [{ id: `KR-${Date.now().toString().slice(-3)}`, label: b.kr1 || 'Primary target', current: 15, target: Number(b.target1) || 100, unit: b.unit1 || '%' }];
+  const id = `OKR-${Math.floor(110 + Math.random() * 899)}`;
+  const ownerId = PRIVILEGED_ROLES.has(req.user.rbacRole) ? (b.ownerId || req.user.id) : req.user.id;
+  const ownerRow = await queryOne('SELECT department FROM employees WHERE id = ?', [ownerId]);
+  const target1 = Math.max(1, Number(b.target1) || 100);
+  const current1 = Math.max(0, Number(b.current1) || 0);
+  const krs = [
+    {
+      id: `KR-${Date.now().toString().slice(-3)}`,
+      label: b.kr1 || 'Primary deliverable target',
+      current: current1,
+      target: target1,
+      unit: b.unit1 || '%',
+    },
+  ];
+  if (b.kr2 && String(b.kr2).trim()) {
+    krs.push({
+      id: `KR-${(Date.now() + 1).toString().slice(-3)}`,
+      label: String(b.kr2).trim(),
+      current: 0,
+      target: Math.max(1, Number(b.target2) || 100),
+      unit: b.unit2 || '%',
+    });
+  }
+  const initProgress = Math.round(
+    krs.reduce((acc, kr) => acc + Math.min(1, Number(kr.current) / Math.max(1, Number(kr.target))) * 100, 0) / krs.length
+  );
+  const confidence = initProgress >= 85 ? 'Ahead' : initProgress >= 40 ? 'On Track' : 'On Track';
   await execSql(
     'INSERT INTO objectives (id, title, owner_id, department, cycle, progress, confidence, key_results_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, b.title, req.user.id, b.department || req.user.department, b.cycle || 'Q4 2026', 15, 'On Track', JSON.stringify(krs)]
+    [id, b.title, ownerId, b.department || ownerRow?.department || req.user.department, b.cycle || 'Q4 2026', initProgress, confidence, JSON.stringify(krs)]
   );
-  return res.status(201).json({ id });
+  await addAudit(`${req.user.name} (${req.user.id})`, `Assigned Goal ${id} to ${ownerId}`, ownerId, 'Info', req.ip);
+  return res.status(201).json({ id, ownerId });
+});
+
+app.delete('/api/objectives/:id', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM objectives WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Objective not found' });
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole) && row.owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  await execSql('DELETE FROM objectives WHERE id = ?', [req.params.id]);
+  return res.json({ ok: true });
 });
 
 app.patch('/api/objectives/:id/kr/:krId', authMiddleware, async (req, res) => {
@@ -1046,7 +1082,7 @@ app.patch('/api/objectives/:id/kr/:krId', authMiddleware, async (req, res) => {
   const avgPct = Math.round(
     krs.reduce((acc, kr) => acc + Math.min(1, Number(kr.current) / Math.max(1, Number(kr.target))) * 100, 0) / krs.length
   );
-  const confidence = avgPct >= 85 ? 'Ahead' : avgPct >= 65 ? 'On Track' : 'At Risk';
+  const confidence = avgPct >= 85 ? 'Ahead' : avgPct >= 50 ? 'On Track' : 'At Risk';
   await execSql('UPDATE objectives SET progress = ?, confidence = ?, key_results_json = ? WHERE id = ?', [
     avgPct,
     confidence,
@@ -1054,6 +1090,40 @@ app.patch('/api/objectives/:id/kr/:krId', authMiddleware, async (req, res) => {
     req.params.id,
   ]);
   return res.json({ progress: avgPct, confidence, keyResults: krs });
+});
+
+app.post('/api/reviews', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner, HR, or Manager can create performance reviews' });
+  }
+  const b = req.body || {};
+  if (!b.employeeId) return res.status(400).json({ error: 'employeeId is required' });
+  const id = `REV-${Math.floor(200 + Math.random() * 799)}`;
+  const comp = b.competencies || {
+    Execution: Number(b.execution || 4.2),
+    Architecture: Number(b.architecture || 4.0),
+    Ownership: Number(b.ownership || 4.5),
+    Collaboration: Number(b.collaboration || 4.3),
+  };
+  const vals = Object.values(comp).map(Number);
+  const overall = Number((vals.reduce((a, c) => a + c, 0) / Math.max(vals.length, 1)).toFixed(1));
+  const status = b.finalize ? 'Finalized & Signed Off' : 'Manager Review Submitted';
+  await execSql(
+    'INSERT INTO reviews (id, employee_id, reviewer_id, cycle, status, overall_rating, competencies_json, self_summary, manager_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      id,
+      b.employeeId,
+      req.user.id,
+      b.cycle || 'H2 2026',
+      status,
+      overall,
+      JSON.stringify(comp),
+      b.selfSummary || 'Completed assigned sprint and milestone deliverables.',
+      b.managerNotes || 'Consistent delivery and collaboration.',
+    ]
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Submitted Appraisal ${id} for ${b.employeeId}`, b.employeeId, 'Info', req.ip);
+  return res.status(201).json({ id });
 });
 
 app.patch('/api/reviews/:id/finalize', authMiddleware, async (req, res) => {

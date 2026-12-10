@@ -4,10 +4,13 @@ import Layout from './components/Layout';
 import LoginPage from './components/LoginPage';
 import OverviewModule from './modules/OverviewModule';
 import PeopleHubModule from './modules/PeopleHubModule';
+import AttendanceLeaveModule from './modules/AttendanceLeaveModule';
+import TrackingModule from './modules/TrackingModule';
+import PayrollTaxModule from './modules/PayrollTaxModule';
+import PerformanceModule from './modules/PerformanceModule';
+import TicketingModule from './modules/TicketingModule';
 import {
-  TimeTrackingHub,
   PayrollVaultHub,
-  GoalsSupportHub,
   SecurityRbacHub,
 } from './modules/WorkspaceHubs';
 import { Card, Button } from './components/UI';
@@ -16,9 +19,13 @@ import { Lock } from 'lucide-react';
 const SPACE_PERM_MAP = {
   overview: 'dashboard',
   people: 'directory',
-  time: 'attendance',
+  attendance: 'attendance',
+  tracking: 'tracking',
+  screentime: 'tracking',
   payroll: 'payroll',
-  growth: 'performance',
+  vault: 'vault',
+  performance: 'performance',
+  tickets: 'tickets',
   security: 'rbac',
 };
 
@@ -28,7 +35,7 @@ function PortalRouter() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-zinc-500">
+      <div className="min-h-screen flex items-center justify-center text-sm text-slate-600">
         Connecting to Trilumina PeopleOS Database...
       </div>
     );
@@ -47,7 +54,7 @@ function PortalRouter() {
             <Lock className="w-6 h-6" />
           </div>
           <h2 className="text-xl font-serif font-medium">Access Restricted by RBAC Policy</h2>
-          <p className="text-xs text-zinc-500">
+          <p className="text-xs text-slate-500">
             Your account role (<strong>{activeRole}</strong>) does not have permission to open this workspace.
           </p>
           <Button onClick={() => setActiveSpace('overview')}>Return to Overview</Button>
@@ -62,12 +69,20 @@ function PortalRouter() {
         return <OverviewModule />;
       case 'people':
         return <PeopleHubModule globalSearch={globalSearch} />;
-      case 'time':
-        return <TimeTrackingHub />;
+      case 'attendance':
+        return <AttendanceLeaveModule />;
+      case 'tracking':
+        return <TrackingModule initialTab="timesheets" />;
+      case 'screentime':
+        return <TrackingModule initialTab="wfh" />;
       case 'payroll':
+        return <PayrollTaxModule />;
+      case 'vault':
         return <PayrollVaultHub globalSearch={globalSearch} />;
-      case 'growth':
-        return <GoalsSupportHub globalSearch={globalSearch} />;
+      case 'performance':
+        return <PerformanceModule />;
+      case 'tickets':
+        return <TicketingModule globalSearch={globalSearch} />;
       case 'security':
         return <SecurityRbacHub />;
       default:

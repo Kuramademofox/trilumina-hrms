@@ -268,7 +268,7 @@ export default function AttendanceLeaveModule() {
                 Shift: 09:30 AM – 06:30 PM IST • <strong>15-min Grace Period (until 09:45 AM)</strong>
               </p>
             </div>
-            <Clock className="w-6 h-6 text-[#fb923c]" />
+            <Clock className="w-6 h-6 text-indigo-500" />
           </div>
           <div className="mt-4 flex items-center gap-3">
             <Button onClick={toggleShift} variant={clockedInToday ? 'danger' : 'success'} size="sm">

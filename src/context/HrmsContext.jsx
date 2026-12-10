@@ -157,9 +157,13 @@ export function HrmsProvider({ children }) {
   );
 
   const navigateTo = useCallback((space, subTab) => {
-    setActiveSpace(space);
+    let nextSpace = space;
+    if (space === 'time') nextSpace = subTab === 'tracking' ? 'tracking' : subTab === 'wfh' ? 'screentime' : 'attendance';
+    if (space === 'growth') nextSpace = subTab === 'tickets' ? 'tickets' : 'performance';
+    if (space === 'payroll' && (subTab === 'vault' || subTab === 'statutory')) nextSpace = 'vault';
+    setActiveSpace(nextSpace);
     if (subTab) {
-      setSubTabs((prev) => ({ ...prev, [space]: subTab }));
+      setSubTabs((prev) => ({ ...prev, [nextSpace]: subTab, [space]: subTab }));
     }
   }, []);
 

@@ -20,19 +20,46 @@ import {
   Power,
   KeyRound,
   Monitor,
+  Clock,
+  FolderLock,
+  LifeBuoy,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
 import { COMPANY_INFO } from '../data/mockData';
 import { Avatar, Badge, Modal, InputField, Button } from './UI';
 
-const SPACES = [
-  { id: 'overview', label: 'Overview', icon: LayoutDashboard, permMod: 'dashboard', activeBg: 'from-indigo-500 to-violet-500 shadow-indigo-500/30', iconBg: 'text-indigo-300' },
-  { id: 'people', label: 'People & Profiles', icon: Users, permMod: 'directory', activeBg: 'from-cyan-500 to-blue-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
-  { id: 'time', label: 'Time & Tracking', icon: CalendarClock, permMod: 'attendance', activeBg: 'from-amber-500 to-orange-500 shadow-amber-500/30', iconBg: 'text-amber-300' },
-  { id: 'payroll', label: 'Payroll & Vault', icon: Landmark, permMod: 'payroll', activeBg: 'from-emerald-500 to-teal-500 shadow-emerald-500/30', iconBg: 'text-emerald-300' },
-  { id: 'growth', label: 'Goals & Support', icon: Target, permMod: 'performance', activeBg: 'from-fuchsia-500 to-pink-500 shadow-fuchsia-500/30', iconBg: 'text-fuchsia-300' },
-  { id: 'security', label: 'Security & RBAC', icon: ShieldCheck, permMod: 'rbac', activeBg: 'from-rose-500 to-pink-600 shadow-rose-500/30', iconBg: 'text-rose-300' },
+const NAV_GROUPS = [
+  {
+    title: 'Core',
+    items: [
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard, permMod: 'dashboard', activeBg: 'from-indigo-500 to-violet-500 shadow-indigo-500/30', iconBg: 'text-indigo-300' },
+      { id: 'people', label: 'Employee Directory', icon: Users, permMod: 'directory', activeBg: 'from-cyan-500 to-blue-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
+    ],
+  },
+  {
+    title: 'Time & Activity',
+    items: [
+      { id: 'attendance', label: 'Attendance & Leave', icon: CalendarClock, permMod: 'attendance', activeBg: 'from-amber-500 to-orange-500 shadow-amber-500/30', iconBg: 'text-amber-300' },
+      { id: 'tracking', label: 'Working Hours', icon: Clock, permMod: 'tracking', activeBg: 'from-emerald-500 to-teal-500 shadow-emerald-500/30', iconBg: 'text-emerald-300' },
+      { id: 'screentime', label: 'Screen Time (WFH)', icon: Monitor, permMod: 'tracking', privilegedOnly: true, activeBg: 'from-cyan-500 to-indigo-500 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
+    ],
+  },
+  {
+    title: 'Compensation & Docs',
+    items: [
+      { id: 'payroll', label: 'Payroll & Tax', icon: Landmark, permMod: 'payroll', activeBg: 'from-emerald-500 to-indigo-600 shadow-emerald-500/30', iconBg: 'text-emerald-300' },
+      { id: 'vault', label: 'Statutory & Vault', icon: FolderLock, permMod: 'vault', activeBg: 'from-violet-500 to-purple-600 shadow-violet-500/30', iconBg: 'text-violet-300' },
+    ],
+  },
+  {
+    title: 'Growth & Support',
+    items: [
+      { id: 'performance', label: 'Goals & Performance', icon: Target, permMod: 'performance', activeBg: 'from-fuchsia-500 to-pink-500 shadow-fuchsia-500/30', iconBg: 'text-fuchsia-300' },
+      { id: 'tickets', label: 'HR Helpdesk', icon: LifeBuoy, permMod: 'tickets', activeBg: 'from-sky-500 to-blue-600 shadow-sky-500/30', iconBg: 'text-sky-300' },
+      { id: 'security', label: 'Security & RBAC', icon: ShieldCheck, permMod: 'rbac', privilegedOnly: true, hideIfDenied: true, activeBg: 'from-rose-500 to-pink-600 shadow-rose-500/30', iconBg: 'text-rose-300' },
+    ],
+  },
 ];
 
 export default function Layout({ children, globalSearch, setGlobalSearch }) {
@@ -133,48 +160,67 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         </button>
       </div>
 
-      <nav className="flex-1 px-3.5 py-5 space-y-1.5 overflow-y-auto">
-        {SPACES.map((space) => {
-          const Icon = space.icon;
-          const allowed = can(space.permMod, 'view');
-          const active = activeSpace === space.id;
-          const label =
-            space.id === 'people' && !isPrivileged ? 'My Profile' : space.label;
-
-          let badge = null;
-          if (space.id === 'time' && pendingLeavesCount > 0) badge = pendingLeavesCount;
-          if (space.id === 'growth' && openTicketsCount > 0) badge = openTicketsCount;
-
+      <nav className="flex-1 px-3 py-4 space-y-5 overflow-y-auto">
+        {NAV_GROUPS.map((group) => {
+          const visibleItems = group.items.filter((item) => {
+            if (item.privilegedOnly && !isPrivileged) return false;
+            if (item.hideIfDenied && !can(item.permMod, 'view')) return false;
+            return true;
+          });
+          if (visibleItems.length === 0) return null;
           return (
-            <button
-              key={space.id}
-              disabled={!allowed}
-              onClick={() => {
-                setActiveSpace(space.id);
-                setMobileOpen(false);
-              }}
-              className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                active
-                  ? `bg-gradient-to-r ${space.activeBg} text-white shadow-md`
-                  : 'text-indigo-100/75 hover:bg-white/10 hover:text-white'
-              }`}
-            >
-              <span className="flex items-center gap-3 truncate">
-                <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : space.iconBg}`} />
-                <span className="truncate">{label}</span>
-              </span>
-              {!allowed ? (
-                <Lock className="w-3.5 h-3.5 opacity-60 shrink-0" />
-              ) : badge !== null ? (
-                <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    active ? 'bg-white/25 text-white' : 'bg-pink-500/25 text-pink-200 border border-pink-400/30'
-                  }`}
-                >
-                  {badge}
-                </span>
-              ) : null}
-            </button>
+            <div key={group.title} className="space-y-1">
+              <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-300/60">
+                {group.title}
+              </p>
+              {visibleItems.map((space) => {
+                const Icon = space.icon;
+                const allowed = can(space.permMod, 'view');
+                const active = activeSpace === space.id;
+                const label =
+                  space.id === 'people' && !isPrivileged
+                    ? 'My Profile'
+                    : space.id === 'tracking' && !isPrivileged
+                    ? 'Work Hours & Screen'
+                    : space.label;
+
+                let badge = null;
+                if (space.id === 'attendance' && pendingLeavesCount > 0) badge = pendingLeavesCount;
+                if (space.id === 'tickets' && openTicketsCount > 0) badge = openTicketsCount;
+
+                return (
+                  <button
+                    key={space.id}
+                    disabled={!allowed}
+                    onClick={() => {
+                      setActiveSpace(space.id);
+                      setMobileOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-[13px] font-medium transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      active
+                        ? `bg-gradient-to-r ${space.activeBg} text-white shadow-md`
+                        : 'text-indigo-100/80 hover:bg-white/10 hover:text-white'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2.5 truncate">
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : space.iconBg}`} />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {!allowed ? (
+                      <Lock className="w-3.5 h-3.5 opacity-60 shrink-0" />
+                    ) : badge !== null ? (
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          active ? 'bg-white/25 text-white' : 'bg-pink-500/25 text-pink-200 border border-pink-400/30'
+                        }`}
+                      >
+                        {badge}
+                      </span>
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
           );
         })}
       </nav>
@@ -270,7 +316,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           <div className="flex items-center gap-2">
             {wfhLive?.isWfhEligible && (
               <button
-                onClick={() => navigateTo('time', 'tracking')}
+                onClick={() => navigateTo(isPrivileged ? 'screentime' : 'tracking')}
                 title="WFH Screen & Activity Monitoring is active for your Remote/Hybrid mode"
                 className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                   wfhLive.status === 'Idle'

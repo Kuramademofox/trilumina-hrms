@@ -5,6 +5,8 @@ import {
   Star,
   Award,
   TrendingUp,
+  Trash2,
+  ClipboardCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -25,9 +27,11 @@ export default function PerformanceModule() {
     objectives,
     reviews,
     employees,
+    staffEmployees,
     currentUser,
     isAdminOrHr,
     isManager,
+    isPrivileged,
     canAccessPrivate,
     can,
     notify,
@@ -36,26 +40,55 @@ export default function PerformanceModule() {
   } = useHrms();
 
   const isLight = theme === 'light';
-  const visibleObjectives = isAdminOrHr
+  const [empFilter, setEmpFilter] = useState('ALL');
+
+  const baseObjectives = isAdminOrHr
     ? objectives
     : objectives.filter(
         (o) => o.ownerId === currentUser.id || o.department === currentUser.department
       );
-  const visibleReviews = reviews.filter(
+  const visibleObjectives =
+    isPrivileged && empFilter !== 'ALL'
+      ? baseObjectives.filter((o) => o.ownerId === empFilter)
+      : baseObjectives;
+
+  const baseReviews = reviews.filter(
     (r) =>
       canAccessPrivate(r.employeeId) ||
       (isManager && r.reviewerId === currentUser.id)
   );
+  const visibleReviews =
+    isPrivileged && empFilter !== 'ALL'
+      ? baseReviews.filter((r) => r.employeeId === empFilter)
+      : baseReviews;
+
   const [tab, setTab] = useState('okrs');
   const [newOkrOpen, setNewOkrOpen] = useState(false);
+  const [newRevOpen, setNewRevOpen] = useState(false);
+
+  const defaultTargetEmp = staffEmployees[0] || currentUser;
 
   const [okrForm, setOkrForm] = useState({
+    ownerId: defaultTargetEmp.id,
     title: '',
-    department: currentUser.department,
+    department: defaultTargetEmp.department,
     cycle: 'Q4 2026',
     kr1: '',
+    current1: 0,
     target1: 100,
     unit1: '%',
+  });
+
+  const [revForm, setRevForm] = useState({
+    employeeId: defaultTargetEmp.id,
+    cycle: 'H2 2026',
+    execution: 4.3,
+    architecture: 4.2,
+    ownership: 4.5,
+    collaboration: 4.4,
+    selfSummary: '',
+    managerNotes: '',
+    finalize: false,
   });
 
   const handleUpdateKr = async (okrId, krId, nextVal) => {
@@ -80,15 +113,55 @@ export default function PerformanceModule() {
         body: JSON.stringify(okrForm),
       });
       await refreshData();
-      notify(`Added objective ${res.id}`);
+      const assignee = staffEmployees.find((em) => em.id === res.ownerId) || currentUser;
+      notify(`Assigned goal ${res.id} to ${assignee.name}`);
       setNewOkrOpen(false);
       setOkrForm({
+        ownerId: defaultTargetEmp.id,
         title: '',
-        department: currentUser.department,
+        department: defaultTargetEmp.department,
         cycle: 'Q4 2026',
         kr1: '',
+        current1: 0,
         target1: 100,
         unit1: '%',
+      });
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleDeleteOkr = async (okrId) => {
+    try {
+      await api(`/api/objectives/${okrId}`, { method: 'DELETE' });
+      await refreshData();
+      notify(`Removed goal ${okrId}`);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleCreateReview = async (e) => {
+    e.preventDefault();
+    try {
+      const res = await api('/api/reviews', {
+        method: 'POST',
+        body: JSON.stringify(revForm),
+      });
+      await refreshData();
+      notify(`Saved performance review ${res.id}`);
+      setNewRevOpen(false);
+      setTab('reviews');
+      setRevForm({
+        employeeId: defaultTargetEmp.id,
+        cycle: 'H2 2026',
+        execution: 4.3,
+        architecture: 4.2,
+        ownership: 4.5,
+        collaboration: 4.4,
+        selfSummary: '',
+        managerNotes: '',
+        finalize: false,
       });
     } catch (err) {
       notify(err.message, 'error');
@@ -108,15 +181,37 @@ export default function PerformanceModule() {
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="Growth & Alignment"
-        title="Performance & Goals (OKRs)"
-        subtitle="Quarterly Objectives & Key Results, competency ratings, and H2 2026 appraisal cycles"
+        eyebrow="Growth, Goals & Appraisals"
+        title="Goals & Performance Tracker"
+        subtitle={
+          isPrivileged
+            ? 'Assign quarterly goals (OKRs) to individual employees, track progress sliders, and submit appraisal reviews'
+            : 'Track your assigned quarterly OKRs, update key results, and review performance feedback'
+        }
         actions={
-          can('performance', 'create') && (
-            <Button onClick={() => setNewOkrOpen(true)}>
-              <Plus className="w-4 h-4" /> New Objective
-            </Button>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {isPrivileged && (
+              <SelectField
+                value={empFilter}
+                onChange={(e) => setEmpFilter(e.target.value)}
+                options={[
+                  { value: 'ALL', label: 'All Team Members' },
+                  ...staffEmployees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` })),
+                ]}
+                className="min-w-[190px]"
+              />
+            )}
+            {isPrivileged && (
+              <Button variant="secondary" onClick={() => setNewRevOpen(true)}>
+                <ClipboardCheck className="w-4 h-4" /> New Review
+              </Button>
+            )}
+            {can('performance', 'create') && (
+              <Button onClick={() => setNewOkrOpen(true)}>
+                <Plus className="w-4 h-4" /> {isPrivileged ? 'Assign Goal (OKR)' : 'New Goal'}
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -221,8 +316,18 @@ export default function PerformanceModule() {
                     </div>
                     <h3 className="text-base font-semibold leading-snug">{okr.title}</h3>
                   </div>
-                  <div className="text-right shrink-0">
+                  <div className="flex items-start gap-2 shrink-0">
                     <span className="text-2xl font-bold text-indigo-500">{okr.progress}%</span>
+                    {isPrivileged && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOkr(okr.id)}
+                        title="Delete Goal"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -240,25 +345,40 @@ export default function PerformanceModule() {
                     <div
                       key={kr.id}
                       className={`p-3 rounded-xl border text-xs ${
-                        isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#24262f]'
+                        isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#24262f]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="font-medium">{kr.label}</span>
-                        <span className="font-mono text-[#fb923c] shrink-0">
+                        <span className="font-mono text-indigo-500 font-semibold shrink-0">
                           {kr.current} / {kr.target} {kr.unit}
                         </span>
                       </div>
                       {can('performance', 'edit') && (
-                        <input
-                          type="range"
-                          min="0"
-                          max={Math.max(kr.target, kr.current)}
-                          step={kr.target < 10 ? 0.1 : 1}
-                          value={kr.current}
-                          onChange={(e) => handleUpdateKr(okr.id, kr.id, e.target.value)}
-                          className="w-full accent-indigo-600 cursor-pointer"
-                        />
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="range"
+                            min="0"
+                            max={Math.max(kr.target, kr.current)}
+                            step={kr.target < 10 ? 0.1 : 1}
+                            value={kr.current}
+                            onChange={(e) => handleUpdateKr(okr.id, kr.id, e.target.value)}
+                            className="flex-1 accent-indigo-600 cursor-pointer"
+                          />
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleUpdateKr(
+                                okr.id,
+                                kr.id,
+                                Math.min(kr.target, Number(kr.current) + Math.max(1, Math.round(kr.target * 0.1)))
+                              )
+                            }
+                            className="px-2 py-0.5 rounded-md bg-indigo-600/15 text-indigo-600 text-[10px] font-bold hover:bg-indigo-600 hover:text-white cursor-pointer"
+                          >
+                            +10%
+                          </button>
+                        </div>
                       )}
                     </div>
                   ))}
@@ -341,16 +461,34 @@ export default function PerformanceModule() {
         </div>
       )}
 
-      {/* New OKR Modal */}
+      {/* Assign Goal (OKR) Modal */}
       <Modal
         open={newOkrOpen}
         onClose={() => setNewOkrOpen(false)}
-        title="Create New Objective (OKR)"
-        subtitle="Align individual or pod goals with Trilumina quarterly priorities"
+        title={isPrivileged ? 'Assign Goal (OKR) to Employee' : 'Create Objective (OKR)'}
+        subtitle="Set clear quarterly targets and track completion in real time"
       >
         <form onSubmit={handleCreateOkr} className="space-y-4">
+          {isPrivileged && (
+            <SelectField
+              label="Assign To Employee"
+              value={okrForm.ownerId}
+              onChange={(e) => {
+                const picked = staffEmployees.find((em) => em.id === e.target.value);
+                setOkrForm({
+                  ...okrForm,
+                  ownerId: e.target.value,
+                  department: picked?.department || okrForm.department,
+                });
+              }}
+              options={staffEmployees.map((e) => ({
+                value: e.id,
+                label: `${e.name} — ${e.department} (${e.id})`,
+              }))}
+            />
+          )}
           <InputField
-            label="Objective Title"
+            label="Goal / Objective Title"
             required
             placeholder="e.g., Launch Automated Billing Reconciliation Pipeline"
             value={okrForm.title}
@@ -370,13 +508,19 @@ export default function PerformanceModule() {
             />
           </div>
           <InputField
-            label="Primary Key Result"
+            label="Measurable Key Result"
             required
             placeholder="e.g., Reduce manual invoice reconciliation hours"
             value={okrForm.kr1}
             onChange={(e) => setOkrForm({ ...okrForm, kr1: e.target.value })}
           />
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-3 gap-3">
+            <InputField
+              label="Starting Value"
+              type="number"
+              value={okrForm.current1}
+              onChange={(e) => setOkrForm({ ...okrForm, current1: e.target.value })}
+            />
             <InputField
               label="Target Value"
               type="number"
@@ -393,7 +537,65 @@ export default function PerformanceModule() {
             <Button type="button" variant="secondary" onClick={() => setNewOkrOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit">Publish Objective</Button>
+            <Button type="submit">Assign & Publish Goal</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* New Performance Appraisal Review Modal */}
+      <Modal
+        open={newRevOpen}
+        onClose={() => setNewRevOpen(false)}
+        title="Create Employee Performance Review"
+        subtitle="Score competencies (1.0 – 5.0) and record appraisal feedback"
+      >
+        <form onSubmit={handleCreateReview} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <SelectField
+              label="Employee"
+              value={revForm.employeeId}
+              onChange={(e) => setRevForm({ ...revForm, employeeId: e.target.value })}
+              options={staffEmployees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
+            />
+            <InputField
+              label="Review Cycle"
+              value={revForm.cycle}
+              onChange={(e) => setRevForm({ ...revForm, cycle: e.target.value })}
+            />
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <InputField label="Execution" type="number" step="0.1" min="1" max="5" value={revForm.execution} onChange={(e) => setRevForm({ ...revForm, execution: e.target.value })} />
+            <InputField label="Architecture" type="number" step="0.1" min="1" max="5" value={revForm.architecture} onChange={(e) => setRevForm({ ...revForm, architecture: e.target.value })} />
+            <InputField label="Ownership" type="number" step="0.1" min="1" max="5" value={revForm.ownership} onChange={(e) => setRevForm({ ...revForm, ownership: e.target.value })} />
+            <InputField label="Collaboration" type="number" step="0.1" min="1" max="5" value={revForm.collaboration} onChange={(e) => setRevForm({ ...revForm, collaboration: e.target.value })} />
+          </div>
+          <InputField
+            label="Employee / Project Highlights"
+            placeholder="Key milestones achieved during cycle..."
+            value={revForm.selfSummary}
+            onChange={(e) => setRevForm({ ...revForm, selfSummary: e.target.value })}
+          />
+          <InputField
+            label="Manager Evaluation Notes"
+            required
+            placeholder="Strengths, growth areas, and next-quarter expectations..."
+            value={revForm.managerNotes}
+            onChange={(e) => setRevForm({ ...revForm, managerNotes: e.target.value })}
+          />
+          <label className="flex items-center gap-2 text-xs cursor-pointer">
+            <input
+              type="checkbox"
+              checked={revForm.finalize}
+              onChange={(e) => setRevForm({ ...revForm, finalize: e.target.checked })}
+              className="accent-indigo-600"
+            />
+            <span>Sign off & finalize review immediately</span>
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setNewRevOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save Performance Review</Button>
           </div>
         </form>
       </Modal>

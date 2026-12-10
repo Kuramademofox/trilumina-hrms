@@ -37,8 +37,8 @@ export function TimeTrackingHub() {
 
 export function PayrollVaultHub({ globalSearch }) {
   const { subTabs, setSubTabs } = useHrms();
-  const tab = subTabs.payroll || 'payslips';
-  const setTab = (next) => setSubTabs((prev) => ({ ...prev, payroll: next }));
+  const tab = subTabs.vault || 'statutory';
+  const setTab = (next) => setSubTabs((prev) => ({ ...prev, vault: next }));
 
   return (
     <div>
@@ -46,14 +46,11 @@ export function PayrollVaultHub({ globalSearch }) {
         active={tab}
         onChange={setTab}
         tabs={[
-          { id: 'payslips', label: 'Payslips & Tax', icon: ReceiptIndianRupee },
           { id: 'statutory', label: 'Statutory & Bank', icon: Landmark },
           { id: 'vault', label: 'Document Vault', icon: FolderLock },
         ]}
       />
-      {tab === 'payslips' && <PayrollTaxModule />}
-      {tab === 'statutory' && <StatutoryBankModule />}
-      {tab === 'vault' && <DocumentVaultModule globalSearch={globalSearch} />}
+      {tab === 'statutory' ? <StatutoryBankModule /> : <DocumentVaultModule globalSearch={globalSearch} />}
     </div>
   );
 }
