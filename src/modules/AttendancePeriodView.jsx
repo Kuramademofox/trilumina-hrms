@@ -548,65 +548,69 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
             )}
           </div>
 
-          <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-semibold text-slate-500">
-            {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
-              <div key={d} className="py-1">{d}</div>
-            ))}
-          </div>
+          <div className="overflow-x-auto pb-1">
+            <div className="min-w-[560px] space-y-2">
+              <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-semibold text-slate-500">
+                {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => (
+                  <div key={d} className="py-1">{d}</div>
+                ))}
+              </div>
 
-          <div className="grid grid-cols-7 gap-2">
-            {monthCells.map((cell, idx) => {
-              if (!cell) return <div key={`blank-${idx}`} className="min-h-[82px]" />;
-              const log = singleEmpByDate[cell.date];
-              const hol = holidayByDate[cell.date];
-              const meta = log ? STATUS_META[log.status] || { short: 'OK', tone: 'neutral' } : null;
-              return (
-                <div
-                  key={cell.date}
-                  onClick={() => isPrivileged && onQuickMark?.(singleEmployee.id, cell.date, log?.status || 'Absent')}
-                  className={`min-h-[82px] rounded-xl border p-2 flex flex-col justify-between text-xs transition-colors ${
-                    isPrivileged ? 'cursor-pointer hover:border-indigo-400' : ''
-                  } ${
-                    cell.isWeekend
-                      ? isLight
-                        ? 'bg-slate-100/70 border-slate-200/70'
-                        : 'bg-[#0b0e1a] border-indigo-400/10'
-                      : isLight
-                      ? 'bg-white border-slate-200'
-                      : 'bg-[#101425] border-indigo-400/20'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-mono text-[11px] font-bold">{cell.dayNum}</span>
-                    {meta ? (
-                      <Badge tone={meta.tone} className="text-[9px] px-1.5 py-0">
-                        {meta.short}
-                      </Badge>
-                    ) : hol ? (
-                      <Badge tone="amber" className="text-[9px] px-1.5 py-0">
-                        HOL
-                      </Badge>
-                    ) : null}
-                  </div>
-                  {log ? (
-                    <div className="space-y-0.5 mt-1">
-                      <div className="font-mono text-[10px] text-slate-500 truncate">
-                        {log.clockIn}–{log.clockOut}
+              <div className="grid grid-cols-7 gap-2">
+                {monthCells.map((cell, idx) => {
+                  if (!cell) return <div key={`blank-${idx}`} className="min-h-[82px]" />;
+                  const log = singleEmpByDate[cell.date];
+                  const hol = holidayByDate[cell.date];
+                  const meta = log ? STATUS_META[log.status] || { short: 'OK', tone: 'neutral' } : null;
+                  return (
+                    <div
+                      key={cell.date}
+                      onClick={() => isPrivileged && onQuickMark?.(singleEmployee.id, cell.date, log?.status || 'Absent')}
+                      className={`min-h-[82px] rounded-xl border p-2 flex flex-col justify-between text-xs transition-colors ${
+                        isPrivileged ? 'cursor-pointer hover:border-indigo-400' : ''
+                      } ${
+                        cell.isWeekend
+                          ? isLight
+                            ? 'bg-slate-100/70 border-slate-200/70'
+                            : 'bg-[#0b0e1a] border-indigo-400/10'
+                          : isLight
+                          ? 'bg-white border-slate-200'
+                          : 'bg-[#101425] border-indigo-400/20'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-mono text-[11px] font-bold">{cell.dayNum}</span>
+                        {meta ? (
+                          <Badge tone={meta.tone} className="text-[9px] px-1.5 py-0">
+                            {meta.short}
+                          </Badge>
+                        ) : hol ? (
+                          <Badge tone="amber" className="text-[9px] px-1.5 py-0">
+                            HOL
+                          </Badge>
+                        ) : null}
                       </div>
-                      <div className="font-semibold text-[11px] text-indigo-500">{log.hours}</div>
+                      {log ? (
+                        <div className="space-y-0.5 mt-1">
+                          <div className="font-mono text-[10px] text-slate-500 truncate">
+                            {log.clockIn}–{log.clockOut}
+                          </div>
+                          <div className="font-semibold text-[11px] text-indigo-500">{log.hours}</div>
+                        </div>
+                      ) : hol ? (
+                        <div className="text-[10px] text-amber-500 font-medium truncate" title={hol.name}>
+                          {hol.name}
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-slate-400">
+                          {cell.isWeekend ? 'Weekend' : 'No log'}
+                        </div>
+                      )}
                     </div>
-                  ) : hol ? (
-                    <div className="text-[10px] text-amber-500 font-medium truncate" title={hol.name}>
-                      {hol.name}
-                    </div>
-                  ) : (
-                    <div className="text-[10px] text-slate-400">
-                      {cell.isWeekend ? 'Weekend' : 'No log'}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                  );
+                })}
+              </div>
+            </div>
           </div>
         </Card>
       )}
