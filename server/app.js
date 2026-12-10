@@ -1,0 +1,1001 @@
+import 'dotenv/config';
+import express from 'express';
+import cors from 'cors';
+import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
+import { DB_TARGET, initSchema, queryAll, queryOne, execSql } from './db.js';
+import { seedDatabase, backfillMissingAttendance } from './seed.js';
+
+export { DB_TARGET };
+
+const JWT_SECRET = process.env.JWT_SECRET || process.env.TRILUMINA_JWT_SECRET || 'trilumina_peopleos_dev_secret_2026';
+const PRIVILEGED_ROLES = new Set(['Owner', 'HR', 'Manager']);
+const ADMIN_HR_ROLES = new Set(['Owner', 'HR']);
+
+export const ready = (async () => {
+  await initSchema();
+  await seedDatabase(false);
+  await backfillMissingAttendance();
+
+  // Sync Manager RBAC row: approve/deny allowed, viewPII restricted to Owner/HR
+  const mgrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'Manager'");
+  if (mgrRoleRow) {
+    const perms = JSON.parse(mgrRoleRow.permissions_json);
+    for (const k of Object.keys(perms)) perms[k].viewPII = false;
+    await execSql('UPDATE rbac_roles SET permissions_json = ?, description = ? WHERE role_name = ?', [
+      JSON.stringify(perms),
+      'Approves or denies team leaves & timesheets and reviews performance. Private info & salaries restricted to Owner/HR.',
+      'Manager',
+    ]);
+  }
+})();
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '15mb' }));
+
+function mapEmployee(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    rbacRole: row.rbac_role,
+    role: row.job_role,
+    department: row.department,
+    practice: row.practice,
+    phone: row.phone,
+    location: row.location,
+    workMode: row.work_mode,
+    employmentType: row.employment_type,
+    status: row.status,
+    joinDate: row.join_date,
+    managerId: row.manager_id,
+    avatarColor: row.avatar_color,
+    profileImage: row.profile_image || null,
+    panImage: row.pan_image || null,
+    aadhaarImage: row.aadhaar_image || null,
+    skills: JSON.parse(row.skills_json || '[]'),
+    bio: row.bio,
+    emergencyContact: JSON.parse(row.emergency_contact_json || '{}'),
+    ctcAnnual: Number(row.ctc_annual || 0),
+    leaveBalance: JSON.parse(row.leave_balance_json || '{}'),
+    statutory: JSON.parse(row.statutory_json || '{}'),
+    isActive: Number(row.is_active ?? 1) !== 0,
+    tokenVersion: Number(row.token_version || 1),
+  };
+}
+
+function redactPrivateForManager(emp) {
+  return {
+    ...emp,
+    phone: 'Restricted (Owner/HR only)',
+    emergencyContact: { name: 'Restricted (Owner/HR only)', relation: '—', phone: 'Restricted' },
+    ctcAnnual: null,
+    statutory: {
+      taxRegime: emp.statutory?.taxRegime || 'New',
+      taxDeclaration: emp.statutory?.taxDeclaration || { sec80c: 150000, sec80d: 25000, hraExempt: 180000 },
+    },
+    panImage: null,
+    aadhaarImage: null,
+  };
+}
+
+function toMins(hhmm) {
+  if (!hhmm || !hhmm.includes(':')) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) return null;
+  return h * 60 + m;
+}
+
+function computeAttendanceStatus(clockIn) {
+  const mins = toMins(clockIn);
+  if (mins === null) return 'Present';
+  const shiftStart = 9 * 60 + 30; // 09:30 AM
+  const graceEnd = shiftStart + 15; // 09:45 AM (15-min grace period)
+  if (mins <= shiftStart) return 'Present';
+  if (mins <= graceEnd) return 'Present (Grace)';
+  return 'Late';
+}
+
+function computeWorkedDuration(clockIn, clockOut) {
+  const s = toMins(clockIn);
+  const e = toMins(clockOut);
+  if (s === null || e === null || e < s) return '8h 45m';
+  const diff = e - s;
+  const hrs = Math.floor(diff / 60);
+  const mins = diff % 60;
+  return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+}
+
+async function addAudit(actor, action, target, severity = 'Info', ip = '127.0.0.1') {
+  const now = new Date();
+  const stamp = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)} IST`;
+  const id = `AUD-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 8999)}`;
+  await execSql(
+    'INSERT INTO audit_logs (id, timestamp, actor, action, target, severity, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [id, stamp, actor, action, target, severity, ip]
+  );
+}
+
+async function authMiddleware(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'Authentication required' });
+  try {
+    const payload = jwt.verify(token, JWT_SECRET);
+    const row = await queryOne('SELECT * FROM employees WHERE id = ?', [payload.sub]);
+    if (!row) return res.status(401).json({ error: 'Account no longer exists' });
+    if (Number(row.is_active ?? 1) === 0) {
+      return res.status(403).json({ error: 'Your account has been deactivated by Owner/HR' });
+    }
+    if (Number(payload.tv || 1) !== Number(row.token_version || 1)) {
+      return res.status(401).json({ error: 'Session revoked. Please sign in again.' });
+    }
+    req.user = mapEmployee(row);
+    next();
+  } catch {
+    return res.status(401).json({ error: 'Invalid or expired session token' });
+  }
+}
+
+// --- AUTH ---
+app.post('/api/auth/login', async (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Email and password are required' });
+  }
+  const row = await queryOne('SELECT * FROM employees WHERE lower(email) = lower(?)', [
+    String(email).trim(),
+  ]);
+  if (!row || !bcrypt.compareSync(String(password), row.password_hash)) {
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
+  if (Number(row.is_active ?? 1) === 0) {
+    return res.status(403).json({ error: 'Account is deactivated / offboarded. Contact Owner or HR.' });
+  }
+  const user = mapEmployee(row);
+  const token = jwt.sign({ sub: user.id, role: user.rbacRole, tv: user.tokenVersion }, JWT_SECRET, {
+    expiresIn: '12h',
+  });
+  await addAudit(`${user.name} (${user.id})`, 'Signed In via Login Page', user.rbacRole, 'Security', req.ip);
+  return res.json({ token, user });
+});
+
+app.get('/api/auth/me', authMiddleware, (req, res) => {
+  return res.json({ user: req.user });
+});
+
+app.post('/api/auth/change-password', authMiddleware, async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword || String(newPassword).length < 6) {
+    return res.status(400).json({ error: 'New password must be at least 6 characters' });
+  }
+  const row = await queryOne('SELECT password_hash FROM employees WHERE id = ?', [req.user.id]);
+  if (!bcrypt.compareSync(String(currentPassword), row.password_hash)) {
+    return res.status(400).json({ error: 'Current password is incorrect' });
+  }
+  const nextHash = bcrypt.hashSync(String(newPassword), 10);
+  await execSql('UPDATE employees SET password_hash = ? WHERE id = ?', [nextHash, req.user.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, 'Changed Account Password', req.user.id, 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+// --- BOOTSTRAP ---
+app.get('/api/bootstrap', authMiddleware, async (req, res) => {
+  const user = req.user;
+  const isOwnerHr = ADMIN_HR_ROLES.has(user.rbacRole);
+  const isTeamLead = PRIVILEGED_ROLES.has(user.rbacRole);
+
+  const allEmployees = (await queryAll('SELECT * FROM employees ORDER BY id ASC')).map(mapEmployee);
+  const employees = isOwnerHr
+    ? allEmployees
+    : isTeamLead
+    ? allEmployees.map((e) => (e.id === user.id ? e : redactPrivateForManager(e)))
+    : allEmployees.filter((e) => e.id === user.id);
+
+  const attendanceLogs = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, id DESC')
+      : await queryAll('SELECT * FROM attendance_logs WHERE employee_id = ? ORDER BY date DESC, id DESC', [user.id])
+  ).map((a) => ({
+    id: a.id,
+    employeeId: a.employee_id,
+    date: a.date,
+    clockIn: a.clock_in,
+    clockOut: a.clock_out,
+    hours: a.hours,
+    mode: a.mode,
+    status: a.status,
+    note: a.note,
+  }));
+
+  const leaveRequests = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM leave_requests ORDER BY applied_on DESC, id DESC')
+      : await queryAll('SELECT * FROM leave_requests WHERE employee_id = ? ORDER BY applied_on DESC, id DESC', [user.id])
+  ).map((l) => ({
+    id: l.id,
+    employeeId: l.employee_id,
+    type: l.type,
+    from: l.from_date,
+    to: l.to_date,
+    days: Number(l.days),
+    reason: l.reason,
+    status: l.status,
+    appliedOn: l.applied_on,
+    approverId: l.approver_id,
+  }));
+
+  const documents = (
+    isOwnerHr
+      ? await queryAll('SELECT * FROM documents ORDER BY uploaded_at DESC')
+      : await queryAll("SELECT * FROM documents WHERE owner_id = ? OR owner_id = 'All Employees' ORDER BY uploaded_at DESC", [user.id])
+  ).map((d) => ({
+    id: d.id,
+    title: d.title,
+    category: d.category,
+    ownerId: d.owner_id,
+    uploadedBy: d.uploaded_by,
+    uploadedAt: d.uploaded_at,
+    size: d.size,
+    format: d.format,
+    status: d.status,
+    accessLevel: d.access_level,
+    expiryDate: d.expiry_date,
+    summary: d.summary,
+  }));
+
+  const payslips = (
+    isOwnerHr
+      ? await queryAll('SELECT * FROM payslips ORDER BY pay_date DESC')
+      : await queryAll('SELECT * FROM payslips WHERE employee_id = ? ORDER BY pay_date DESC', [user.id])
+  ).map((p) => ({
+    id: p.id,
+    employeeId: p.employee_id,
+    month: p.month,
+    payDate: p.pay_date,
+    paidDays: Number(p.paid_days),
+    lopDays: Number(p.lop_days),
+    bankRef: p.bank_ref,
+    earnings: JSON.parse(p.earnings_json),
+    deductions: JSON.parse(p.deductions_json),
+  }));
+
+  const tickets = (
+    isOwnerHr
+      ? await queryAll('SELECT * FROM tickets ORDER BY created_at DESC')
+      : await queryAll('SELECT * FROM tickets WHERE requester_id = ? ORDER BY created_at DESC', [user.id])
+  ).map((t) => ({
+    id: t.id,
+    title: t.title,
+    category: t.category,
+    priority: t.priority,
+    status: t.status,
+    requesterId: t.requester_id,
+    assigneeId: t.assignee_id,
+    createdAt: t.created_at,
+    slaDue: t.sla_due,
+    description: t.description,
+    comments: JSON.parse(t.comments_json || '[]'),
+  }));
+
+  const objectives = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM objectives')
+      : await queryAll('SELECT * FROM objectives WHERE owner_id = ? OR department = ?', [user.id, user.department])
+  ).map((o) => ({
+    id: o.id,
+    title: o.title,
+    ownerId: o.owner_id,
+    department: o.department,
+    cycle: o.cycle,
+    progress: Number(o.progress),
+    confidence: o.confidence,
+    keyResults: JSON.parse(o.key_results_json || '[]'),
+  }));
+
+  const reviews = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM reviews')
+      : await queryAll('SELECT * FROM reviews WHERE employee_id = ?', [user.id])
+  ).map((r) => ({
+    id: r.id,
+    employeeId: r.employee_id,
+    reviewerId: r.reviewer_id,
+    cycle: r.cycle,
+    status: r.status,
+    overallRating: Number(r.overall_rating),
+    competencies: JSON.parse(r.competencies_json || '{}'),
+    selfSummary: r.self_summary,
+    managerNotes: r.manager_notes,
+  }));
+
+  const timesheets = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM timesheets ORDER BY date DESC')
+      : await queryAll('SELECT * FROM timesheets WHERE employee_id = ? ORDER BY date DESC', [user.id])
+  ).map((ts) => ({
+    id: ts.id,
+    employeeId: ts.employee_id,
+    date: ts.date,
+    project: ts.project,
+    task: ts.task,
+    hours: Number(ts.hours),
+    billable: Boolean(ts.billable),
+    status: ts.status,
+  }));
+
+  const onboarding = (
+    isOwnerHr
+      ? await queryAll('SELECT * FROM onboarding')
+      : await queryAll('SELECT * FROM onboarding WHERE employee_id = ?', [user.id])
+  ).map((ob) => ({
+    id: ob.id,
+    employeeId: ob.employee_id,
+    trackName: ob.track_name,
+    targetDate: ob.target_date,
+    steps: JSON.parse(ob.steps_json || '[]'),
+  }));
+
+  const assets = (
+    isOwnerHr
+      ? await queryAll('SELECT * FROM assets')
+      : await queryAll('SELECT * FROM assets WHERE assigned_to = ?', [user.id])
+  ).map((a) => ({
+    id: a.id,
+    name: a.name,
+    category: a.category,
+    serial: a.serial,
+    assignedTo: a.assigned_to,
+    assignedDate: a.assigned_date,
+    condition: a.condition,
+    warrantyEnd: a.warranty_end,
+  }));
+
+  const rolesRows = await queryAll('SELECT * FROM rbac_roles');
+  const rolesConfig = {};
+  for (const r of rolesRows) {
+    rolesConfig[r.role_name] = {
+      label: r.role_name,
+      badge: r.badge,
+      description: r.description,
+      permissions: JSON.parse(r.permissions_json),
+    };
+  }
+
+  const secRow = await queryOne('SELECT settings_json FROM security_settings WHERE id = 1');
+  const securitySettings = JSON.parse(secRow?.settings_json || '{}');
+
+  const auditLogs = user.rbacRole === 'Owner'
+    ? await queryAll('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 50')
+    : [];
+
+  const holidays = (await queryAll('SELECT * FROM holidays ORDER BY date ASC')).map((h) => ({
+    id: h.id,
+    date: h.date,
+    name: h.name,
+    type: h.type,
+    declaredBy: h.declared_by,
+    isDeclared: Boolean(h.is_declared),
+  }));
+
+  return res.json({
+    dbTarget: DB_TARGET,
+    user,
+    employees,
+    attendanceLogs,
+    leaveRequests,
+    holidays,
+    documents,
+    payslips,
+    tickets,
+    objectives,
+    reviews,
+    timesheets,
+    onboarding,
+    assets,
+    rolesConfig,
+    securitySettings,
+    auditLogs,
+  });
+});
+
+// --- EMPLOYEES CRUD + IMAGES + PASSWORD/KICKOUT ---
+app.post('/api/employees', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can create employees' });
+  }
+  const b = req.body || {};
+  if (!b.name || !b.email) {
+    return res.status(400).json({ error: 'Name and email are required' });
+  }
+  const existingEmail = await queryOne('SELECT id FROM employees WHERE lower(email) = lower(?)', [
+    b.email.trim(),
+  ]);
+  if (existingEmail) {
+    return res.status(409).json({ error: 'An employee with this email already exists' });
+  }
+  const countRow = await queryOne('SELECT COUNT(*) as cnt FROM employees');
+  const nextNum = String(Number(countRow?.cnt || 0) + 1).padStart(3, '0');
+  const id = `TRI-${nextNum}`;
+  const rawPwd = b.password && String(b.password).length >= 6 ? String(b.password) : 'Trilumina@2026';
+  const pwdHash = bcrypt.hashSync(rawPwd, 10);
+  const acct = (b.accountFull || '501000000000').trim();
+
+  const statutory = {
+    pan: (b.pan || 'PENDINGKYC').toUpperCase(),
+    aadhaarMasked: b.aadhaarMasked || 'XXXX-XXXX-0000',
+    uan: b.uan || 'Pending Allocation',
+    pfNumber: `AP/HYD/0048291/${nextNum}`,
+    esicNumber: 'Exempt (> ₹21k)',
+    taxRegime: 'New',
+    ptState: 'Telangana',
+    gratuityEligible: false,
+    kycVerified: Boolean(b.pan && b.accountFull),
+    bank: {
+      bankName: b.bankName || 'HDFC Bank',
+      accountFull: acct,
+      accountMasked: `••••••••${acct.slice(-4)}`,
+      ifsc: (b.ifsc || 'HDFC0000512').toUpperCase(),
+      branch: 'Hyderabad',
+      accountType: 'Salary Savings',
+      verified: Boolean(b.accountFull),
+    },
+  };
+
+  await execSql(
+    `INSERT INTO employees (
+      id, name, email, password_hash, rbac_role, job_role, department, practice,
+      phone, location, work_mode, employment_type, status, join_date, manager_id,
+      avatar_color, profile_image, pan_image, aadhaar_image, skills_json, bio,
+      emergency_contact_json, ctc_annual, leave_balance_json, statutory_json,
+      is_active, token_version
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1)`,
+    [
+      id,
+      b.name.trim(),
+      b.email.trim().toLowerCase(),
+      pwdHash,
+      b.rbacRole || 'Employee',
+      b.role || 'Software Engineer',
+      b.department || 'Engineering',
+      `${b.department || 'Engineering'} Practice`,
+      b.phone || '+91 ',
+      b.location || 'Hyderabad Studio',
+      b.workMode || 'Hybrid',
+      'Full-Time',
+      'Active',
+      '2026-12-10',
+      b.managerId || null,
+      '#ea580c',
+      b.profileImage || null,
+      b.panImage || null,
+      b.aadhaarImage || null,
+      JSON.stringify(
+        Array.isArray(b.skills)
+          ? b.skills
+          : String(b.skills || '')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+      ),
+      `Member of Trilumina ${b.department || 'Engineering'} team.`,
+      JSON.stringify({ name: 'Pending Update', relation: 'Family', phone: '—' }),
+      Number(b.ctcAnnual) || 1200000,
+      JSON.stringify({ casual: 6, sick: 6, earned: 12, compOff: 0 }),
+      JSON.stringify(statutory),
+    ]
+  );
+
+  await addAudit(`${req.user.name} (${req.user.id})`, `Created Employee ${id} (${b.name})`, id, 'Info', req.ip);
+  const created = mapEmployee(await queryOne('SELECT * FROM employees WHERE id = ?', [id]));
+  return res.status(201).json({ employee: created });
+});
+
+app.put('/api/employees/:id', authMiddleware, async (req, res) => {
+  const targetId = req.params.id;
+  const isOwnerHr = ADMIN_HR_ROLES.has(req.user.rbacRole);
+  const isSelf = req.user.id === targetId;
+  if (!isOwnerHr && !isSelf) {
+    return res.status(403).json({ error: 'Not authorized to modify this employee' });
+  }
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+
+  const cur = mapEmployee(existing);
+  const b = req.body || {};
+
+  const nextName = isOwnerHr ? (b.name ?? cur.name) : cur.name;
+  const nextJobRole = isOwnerHr ? (b.role ?? cur.role) : cur.role;
+  const nextDept = isOwnerHr ? (b.department ?? cur.department) : cur.department;
+  const nextRbac = req.user.rbacRole === 'Owner' ? (b.rbacRole ?? cur.rbacRole) : cur.rbacRole;
+  const nextCtc = isOwnerHr ? (b.ctcAnnual !== undefined ? Number(b.ctcAnnual) : cur.ctcAnnual) : cur.ctcAnnual;
+  const nextStatus = isOwnerHr ? (b.status ?? cur.status) : cur.status;
+  const nextManager = isOwnerHr ? (b.managerId !== undefined ? b.managerId : cur.managerId) : cur.managerId;
+  const nextWorkMode = isOwnerHr ? (b.workMode ?? cur.workMode) : cur.workMode;
+  const nextLocation = isOwnerHr ? (b.location ?? cur.location) : cur.location;
+
+  const nextPhone = b.phone ?? cur.phone;
+  const nextSkills = b.skills ?? cur.skills;
+  const nextEmergency = b.emergencyContact ?? cur.emergencyContact;
+  // Employees cannot change salary, bank, or tax declarations — only Owner/HR can edit statutory via PUT
+  const nextStatutory = isOwnerHr ? (b.statutory ?? cur.statutory) : cur.statutory;
+  const nextProfileImg = b.profileImage !== undefined ? b.profileImage : cur.profileImage;
+  const nextPanImg = b.panImage !== undefined ? b.panImage : cur.panImage;
+  const nextAadhaarImg = b.aadhaarImage !== undefined ? b.aadhaarImage : cur.aadhaarImage;
+
+  await execSql(
+    `UPDATE employees SET
+      name = ?, rbac_role = ?, job_role = ?, department = ?, phone = ?,
+      location = ?, work_mode = ?, status = ?, manager_id = ?,
+      profile_image = ?, pan_image = ?, aadhaar_image = ?,
+      skills_json = ?, emergency_contact_json = ?, ctc_annual = ?, statutory_json = ?
+    WHERE id = ?`,
+    [
+      nextName,
+      nextRbac,
+      nextJobRole,
+      nextDept,
+      nextPhone,
+      nextLocation,
+      nextWorkMode,
+      nextStatus,
+      nextManager,
+      nextProfileImg,
+      nextPanImg,
+      nextAadhaarImg,
+      JSON.stringify(nextSkills),
+      JSON.stringify(nextEmergency),
+      nextCtc,
+      JSON.stringify(nextStatutory),
+      targetId,
+    ]
+  );
+
+  await addAudit(`${req.user.name} (${req.user.id})`, `Updated Employee Record ${targetId}`, targetId, 'Sensitive', req.ip);
+  const updated = mapEmployee(await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]));
+  return res.json({ employee: updated });
+});
+
+app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
+  const targetId = req.params.id;
+  const isOwnerHr = ADMIN_HR_ROLES.has(req.user.rbacRole);
+  const isSelf = req.user.id === targetId;
+  if (!isOwnerHr && !isSelf) {
+    return res.status(403).json({ error: 'Not authorized to upload images for this profile' });
+  }
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+
+  const { field, dataUrl } = req.body || {};
+  const colMap = {
+    profileImage: 'profile_image',
+    panImage: 'pan_image',
+    aadhaarImage: 'aadhaar_image',
+  };
+  const col = colMap[field];
+  if (!col) return res.status(400).json({ error: 'Invalid image field' });
+
+  await execSql(`UPDATE employees SET ${col} = ? WHERE id = ?`, [dataUrl || null, targetId]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Updated ${field} for ${targetId}`, targetId, 'Sensitive', req.ip);
+  const updated = mapEmployee(await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]));
+  return res.json({ employee: updated });
+});
+
+app.patch('/api/employees/:id/tax', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner, HR, or Manager can set tax regime and declarations' });
+  }
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  const stat = JSON.parse(existing.statutory_json || '{}');
+  const { taxRegime, taxDeclaration } = req.body || {};
+  if (taxRegime === 'New' || taxRegime === 'Old') {
+    stat.taxRegime = taxRegime;
+  }
+  if (taxDeclaration) {
+    stat.taxDeclaration = {
+      sec80c: Number(taxDeclaration.sec80c || 0),
+      sec80d: Number(taxDeclaration.sec80d || 0),
+      hraExempt: Number(taxDeclaration.hraExempt || 0),
+    };
+  }
+  await execSql('UPDATE employees SET statutory_json = ? WHERE id = ?', [JSON.stringify(stat), req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Fixed Tax Configuration (${stat.taxRegime}) for ${req.params.id}`, req.params.id, 'Sensitive', req.ip);
+  return res.json({ ok: true, taxRegime: stat.taxRegime, taxDeclaration: stat.taxDeclaration });
+});
+
+app.post('/api/employees/:id/verify-kyc', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can verify KYC' });
+  }
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  const stat = JSON.parse(existing.statutory_json || '{}');
+  stat.kycVerified = true;
+  if (stat.bank) stat.bank.verified = true;
+  await execSql('UPDATE employees SET statutory_json = ? WHERE id = ?', [JSON.stringify(stat), req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, 'Approved Bank & Statutory KYC', req.params.id, 'Info', req.ip);
+  return res.json({ employee: mapEmployee(await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id])) });
+});
+
+app.post('/api/employees/:id/reset-password', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can reset employee passwords' });
+  }
+  const { newPassword } = req.body || {};
+  if (!newPassword || String(newPassword).length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  }
+  const existing = await queryOne('SELECT id, name FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  const hash = bcrypt.hashSync(String(newPassword), 10);
+  await execSql('UPDATE employees SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', [hash, req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Reset Password & Revoked Sessions for ${req.params.id}`, existing.name, 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+app.post('/api/employees/:id/revoke-session', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can force logout an employee' });
+  }
+  const existing = await queryOne('SELECT id, name FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  await execSql('UPDATE employees SET token_version = token_version + 1 WHERE id = ?', [req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Force Logged Out Session for ${req.params.id}`, existing.name, 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+app.post('/api/employees/:id/kick', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can offboard / kick out team members' });
+  }
+  if (req.params.id === req.user.id) {
+    return res.status(400).json({ error: 'You cannot kick out your own active account' });
+  }
+  const existing = await queryOne('SELECT id, name, rbac_role FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can deactivate an Owner account' });
+  }
+  await execSql("UPDATE employees SET is_active = 0, status = 'Exited', token_version = token_version + 1 WHERE id = ?", [req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Offboarded & Kicked Out ${req.params.id}`, existing.name, 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+app.post('/api/employees/:id/restore', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can restore access' });
+  }
+  const existing = await queryOne('SELECT id, name FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  await execSql("UPDATE employees SET is_active = 1, status = 'Active' WHERE id = ?", [req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Restored Team Access for ${req.params.id}`, existing.name, 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+app.delete('/api/employees/:id', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Owner can permanently delete an employee record' });
+  }
+  if (req.params.id === req.user.id) {
+    return res.status(400).json({ error: 'Cannot delete your own account' });
+  }
+  const existing = await queryOne('SELECT id, name FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  await execSql('DELETE FROM employees WHERE id = ?', [req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Permanently Deleted Employee ${req.params.id}`, existing.name, 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+// --- ATTENDANCE & LEAVES ---
+app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
+  const { action } = req.body || {};
+  const nowStr = new Date().toTimeString().slice(0, 5);
+  const today = '2026-12-10';
+  if (action === 'in') {
+    const id = `ATT-${Date.now().toString().slice(-4)}`;
+    const status = computeAttendanceStatus(nowStr);
+    const note = status === 'Present (Grace)' ? 'Within 15m grace (≤ 09:45)' : status === 'Late' ? 'Clock-in past 09:45 grace' : 'On-time Clock-In';
+    await execSql(
+      'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, req.user.id, today, nowStr, '—', 'In Progress', req.user.workMode || 'Studio', status, note]
+    );
+    await addAudit(`${req.user.name} (${req.user.id})`, `Clocked In at ${nowStr} (${status})`, req.user.id, 'Info', req.ip);
+    return res.json({ clockInTime: nowStr, status, id });
+  } else {
+    const openLog = await queryOne(
+      "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY id DESC LIMIT 1",
+      [req.user.id]
+    );
+    let worked = '8h 42m';
+    if (openLog) {
+      worked = computeWorkedDuration(openLog.clock_in, nowStr);
+      await execSql('UPDATE attendance_logs SET clock_out = ?, hours = ? WHERE id = ?', [nowStr, worked, openLog.id]);
+    }
+    await addAudit(`${req.user.name} (${req.user.id})`, `Clocked Out at ${nowStr} (${worked})`, req.user.id, 'Info', req.ip);
+    return res.json({ clockOutTime: nowStr, worked });
+  }
+});
+
+app.post('/api/attendance/regularize', authMiddleware, async (req, res) => {
+  const { date, clockIn, clockOut, note } = req.body || {};
+  const id = `ATT-${Date.now().toString().slice(-4)}`;
+  const worked = computeWorkedDuration(clockIn, clockOut);
+  await execSql(
+    'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, req.user.id, date, clockIn, clockOut, worked, 'Studio', 'Regularized', note || 'Regularized punch']
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Regularized Attendance ${date}`, req.user.id, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+app.post('/api/attendance/mark', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner, HR, or Manager can mark employee attendance/absent' });
+  }
+  const { employeeId, date, status, note } = req.body || {};
+  if (!employeeId || !date || !status) {
+    return res.status(400).json({ error: 'Employee, date, and status are required' });
+  }
+  const id = `ATT-${Date.now().toString().slice(-5)}`;
+  const isAbsentOrLeave = status === 'Absent' || status === 'On Leave';
+  await execSql(
+    'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      id,
+      employeeId,
+      date,
+      isAbsentOrLeave ? '—' : '09:30',
+      isAbsentOrLeave ? '—' : '18:30',
+      isAbsentOrLeave ? '0h 00m' : '9h 00m',
+      isAbsentOrLeave ? 'Unplanned' : 'Studio',
+      status,
+      note || `Marked ${status} by ${req.user.name}`,
+    ]
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Marked ${status} on ${date} for ${employeeId}`, employeeId, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+// --- HOLIDAYS & DECLARED HOLIDAYS ---
+app.post('/api/holidays', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can declare or add holidays' });
+  }
+  const { date, name, type } = req.body || {};
+  if (!date || !name) return res.status(400).json({ error: 'Holiday date and name are required' });
+  const id = `HOL-${Date.now().toString().slice(-5)}`;
+  await execSql(
+    'INSERT INTO holidays (id, date, name, type, declared_by, is_declared) VALUES (?, ?, ?, ?, ?, 1)',
+    [id, date, name.trim(), type || 'Declared Holiday', `${req.user.name} (${req.user.rbacRole})`]
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Declared Holiday: ${name} (${date})`, id, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+app.put('/api/holidays/:id', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can update holidays' });
+  }
+  const { date, name, type } = req.body || {};
+  await execSql('UPDATE holidays SET date = ?, name = ?, type = ? WHERE id = ?', [
+    date,
+    name,
+    type,
+    req.params.id,
+  ]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Updated Holiday ${req.params.id} (${name})`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true });
+});
+
+app.delete('/api/holidays/:id', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can delete holidays' });
+  }
+  await execSql('DELETE FROM holidays WHERE id = ?', [req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Removed Holiday ${req.params.id}`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true });
+});
+
+app.post('/api/leaves', authMiddleware, async (req, res) => {
+  const { type, from, to, days, reason } = req.body || {};
+  const id = `LR-${Math.floor(500 + Math.random() * 499)}`;
+  await execSql(
+    'INSERT INTO leave_requests (id, employee_id, type, from_date, to_date, days, reason, status, applied_on, approver_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, req.user.id, type, from, to, Number(days) || 1, reason || 'Time off', 'Pending', '2026-12-10', req.user.managerId || 'TRI-001']
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Applied ${type} (${days}d)`, id, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner, HR, or Manager can approve/reject leaves' });
+  }
+  await execSql('UPDATE leave_requests SET status = ? WHERE id = ?', [req.body.status, req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `${req.body.status} Leave ${req.params.id}`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true });
+});
+
+// --- DOCUMENT VAULT ---
+app.post('/api/documents', authMiddleware, async (req, res) => {
+  const b = req.body || {};
+  const id = `DOC-${Math.floor(300 + Math.random() * 699)}`;
+  const ownerId = PRIVILEGED_ROLES.has(req.user.rbacRole) ? (b.ownerId || req.user.id) : req.user.id;
+  const status = ADMIN_HR_ROLES.has(req.user.rbacRole) ? 'Verified' : 'Pending Review';
+  await execSql(
+    'INSERT INTO documents (id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, b.title, b.category, ownerId, req.user.name, '2026-12-10', '1.2 MB', 'PDF', status, b.accessLevel || 'Confidential', b.expiryDate || '—', b.summary || '']
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Uploaded Document ${id}`, ownerId, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+app.patch('/api/documents/:id/verify', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can verify documents' });
+  }
+  await execSql("UPDATE documents SET status = 'Verified' WHERE id = ?", [req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Verified Document ${req.params.id}`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true });
+});
+
+// --- TICKETS ---
+app.post('/api/tickets', authMiddleware, async (req, res) => {
+  const b = req.body || {};
+  const id = `TKT-${Math.floor(910 + Math.random() * 89)}`;
+  const assigneeId = b.category === 'Payroll & Tax' ? 'TRI-008' : b.category === 'IT & Assets' ? 'TRI-007' : 'TRI-004';
+  const nowStr = '2026-12-10 03:05';
+  const comments = [{ author: req.user.name, time: nowStr, text: b.description || 'Opened ticket.' }];
+  await execSql(
+    'INSERT INTO tickets (id, title, category, priority, status, requester_id, assignee_id, created_at, sla_due, description, comments_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, b.title, b.category, b.priority || 'Medium', 'Open', req.user.id, assigneeId, nowStr, '2026-12-12 18:00', b.description || '', JSON.stringify(comments)]
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Created HR Ticket ${id}`, b.category, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+app.patch('/api/tickets/:id/status', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can change ticket status' });
+  }
+  await execSql('UPDATE tickets SET status = ? WHERE id = ?', [req.body.status, req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Updated Ticket ${req.params.id} to ${req.body.status}`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true });
+});
+
+app.post('/api/tickets/:id/comments', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM tickets WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Ticket not found' });
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole) && row.requester_id !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  const comments = JSON.parse(row.comments_json || '[]');
+  const timeStr = new Date().toISOString().slice(0, 16).replace('T', ' ');
+  comments.push({ author: req.user.name, time: timeStr, text: req.body.text });
+  await execSql('UPDATE tickets SET comments_json = ? WHERE id = ?', [JSON.stringify(comments), req.params.id]);
+  return res.json({ comments });
+});
+
+// --- OKRS, REVIEWS, TIMESHEETS, ONBOARDING, ASSETS ---
+app.post('/api/objectives', authMiddleware, async (req, res) => {
+  const b = req.body || {};
+  const id = `OKR-${Math.floor(110 + Math.random() * 89)}`;
+  const krs = [{ id: `KR-${Date.now().toString().slice(-3)}`, label: b.kr1 || 'Primary target', current: 15, target: Number(b.target1) || 100, unit: b.unit1 || '%' }];
+  await execSql(
+    'INSERT INTO objectives (id, title, owner_id, department, cycle, progress, confidence, key_results_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, b.title, req.user.id, b.department || req.user.department, b.cycle || 'Q4 2026', 15, 'On Track', JSON.stringify(krs)]
+  );
+  return res.status(201).json({ id });
+});
+
+app.patch('/api/objectives/:id/kr/:krId', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM objectives WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Objective not found' });
+  const krs = JSON.parse(row.key_results_json || '[]').map((kr) =>
+    kr.id === req.params.krId ? { ...kr, current: Number(req.body.current) } : kr
+  );
+  const avgPct = Math.round(
+    krs.reduce((acc, kr) => acc + Math.min(1, Number(kr.current) / Math.max(1, Number(kr.target))) * 100, 0) / krs.length
+  );
+  const confidence = avgPct >= 85 ? 'Ahead' : avgPct >= 65 ? 'On Track' : 'At Risk';
+  await execSql('UPDATE objectives SET progress = ?, confidence = ?, key_results_json = ? WHERE id = ?', [
+    avgPct,
+    confidence,
+    JSON.stringify(krs),
+    req.params.id,
+  ]);
+  return res.json({ progress: avgPct, confidence, keyResults: krs });
+});
+
+app.patch('/api/reviews/:id/finalize', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  await execSql("UPDATE reviews SET status = 'Finalized & Signed Off' WHERE id = ?", [req.params.id]);
+  return res.json({ ok: true });
+});
+
+app.post('/api/timesheets', authMiddleware, async (req, res) => {
+  const b = req.body || {};
+  const id = `TS-${Math.floor(310 + Math.random() * 689)}`;
+  await execSql(
+    'INSERT INTO timesheets (id, employee_id, date, project, task, hours, billable, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, req.user.id, b.date || '2026-12-10', b.project, b.task, Number(b.hours) || 1, b.billable ? 1 : 0, 'Submitted']
+  );
+  return res.status(201).json({ id });
+});
+
+app.patch('/api/timesheets/:id/approve', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  await execSql("UPDATE timesheets SET status = 'Approved' WHERE id = ?", [req.params.id]);
+  return res.json({ ok: true });
+});
+
+app.patch('/api/onboarding/:trackId/steps/:stepId', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM onboarding WHERE id = ?', [req.params.trackId]);
+  if (!row) return res.status(404).json({ error: 'Track not found' });
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole) && row.employee_id !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  const steps = JSON.parse(row.steps_json || '[]').map((s) =>
+    s.id === req.params.stepId ? { ...s, done: !s.done } : s
+  );
+  await execSql('UPDATE onboarding SET steps_json = ? WHERE id = ?', [JSON.stringify(steps), req.params.trackId]);
+  return res.json({ steps });
+});
+
+app.post('/api/assets', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can assign assets' });
+  }
+  const b = req.body || {};
+  const id = `AST-${Math.floor(510 + Math.random() * 489)}`;
+  await execSql(
+    'INSERT INTO assets (id, name, category, serial, assigned_to, assigned_date, condition, warranty_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, b.name, b.category || 'Laptop', b.serial || `TRIL-${Date.now().toString().slice(-5)}`, b.assignedTo, '2026-12-10', b.condition || 'New', '2029-12-10']
+  );
+  return res.status(201).json({ id });
+});
+
+// --- RBAC, SECURITY & AUDIT ---
+app.patch('/api/rbac/:roleName', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Owner can edit RBAC permissions' });
+  }
+  await execSql('UPDATE rbac_roles SET permissions_json = ? WHERE role_name = ?', [
+    JSON.stringify(req.body.permissions),
+    req.params.roleName,
+  ]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Modified RBAC Matrix for ${req.params.roleName}`, 'RBAC', 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+app.patch('/api/security-settings', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Owner can modify security settings' });
+  }
+  await execSql('UPDATE security_settings SET settings_json = ? WHERE id = 1', [JSON.stringify(req.body)]);
+  await addAudit(`${req.user.name} (${req.user.id})`, 'Updated Security & Privacy Controls', 'Governance', 'Security', req.ip);
+  return res.json({ ok: true });
+});
+
+app.post('/api/audit', authMiddleware, async (req, res) => {
+  const { action, target, severity } = req.body || {};
+  await addAudit(`${req.user.name} (${req.user.id})`, action || 'Viewed Sensitive Info', target || '', severity || 'Sensitive', req.ip);
+  return res.status(201).json({ ok: true });
+});
+
+app.post('/api/admin/reset', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Owner can reset database' });
+  }
+  await seedDatabase(true);
+  return res.json({ ok: true });
+});
+
+export default app;

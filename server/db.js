@@ -5,7 +5,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const url = process.env.TURSO_DATABASE_URL || `file:${path.join(__dirname, 'trilumina_hrms.db')}`;
+const fallbackFile = process.env.VERCEL ? 'file:/tmp/trilumina_hrms.db' : `file:${path.join(__dirname, 'trilumina_hrms.db')}`;
+const url = process.env.TURSO_DATABASE_URL || fallbackFile;
 const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
 
 export const db = createClient({
