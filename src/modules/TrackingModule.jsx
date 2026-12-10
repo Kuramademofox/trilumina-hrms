@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Clock,
   CheckSquare,
@@ -6,6 +6,10 @@ import {
   Plus,
   Check,
   Square,
+  Monitor,
+  MousePointerClick,
+  Keyboard,
+  ShieldCheck,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -19,6 +23,17 @@ import {
   SelectField,
   Avatar,
 } from '../components/UI';
+import { DonutChart, BarChart } from '../components/Charts';
+
+function formatScreenDuration(totalSecs) {
+  const s = Math.max(0, Math.round(totalSecs || 0));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const remS = s % 60;
+  if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+  if (m > 0) return `${m}m ${String(remS).padStart(2, '0')}s`;
+  return `${remS}s`;
+}
 
 export default function TrackingModule() {
   const {
@@ -26,6 +41,8 @@ export default function TrackingModule() {
     attendanceLogs,
     onboarding,
     assets,
+    wfhActivity,
+    wfhLive,
     employees,
     currentUser,
     isPrivileged,
@@ -42,6 +59,70 @@ export default function TrackingModule() {
   const visibleOnboarding = onboarding.filter((o) => canAccessPrivate(o.employeeId));
   const visibleAssets = assets.filter((a) => canAccessPrivate(a.assignedTo));
   const [tab, setTab] = useState('timesheets');
+
+  const todayDate = new Date().toISOString().slice(0, 10);
+
+  // Merge DB WFH telemetry with live unsent local browser deltas for currentUser
+  const wfhRows = useMemo(() => {
+    return employees
+      .filter((e) => canViewTeamRecord(e.id))
+      .map((emp) => {
+        const dbRec =
+          wfhActivity.find((w) => w.employeeId === emp.id && w.date === todayDate) ||
+          wfhActivity.find((w) => w.employeeId === emp.id);
+        const isSelf = emp.id === currentUser.id && wfhLive?.isWfhEligible;
+        const activeSec = (dbRec?.activeSeconds || 0) + (isSelf ? wfhLive.activeDelta || 0 : 0);
+        const idleSec = (dbRec?.idleSeconds || 0) + (isSelf ? wfhLive.idleDelta || 0 : 0);
+        const mouseCnt = (dbRec?.mouseEvents || 0) + (isSelf ? wfhLive.mouseDelta || 0 : 0);
+        const keyCnt = (dbRec?.keyEvents || 0) + (isSelf ? wfhLive.keyDelta || 0 : 0);
+        const isWfh = ['Remote', 'Hybrid'].includes(emp.workMode);
+        const total = activeSec + idleSec;
+        const focusPct = total > 0 ? Math.round((activeSec / total) * 100) : isWfh ? 100 : 0;
+        const liveStatus = isSelf
+          ? wfhLive.status
+          : !isWfh
+          ? 'On-Site'
+          : dbRec?.status || 'Waiting';
+        return {
+          emp,
+          isWfh,
+          activeSec,
+          idleSec,
+          mouseCnt,
+          keyCnt,
+          focusPct,
+          lastActiveAt: dbRec?.lastActiveAt || (isSelf ? 'Live now' : '—'),
+          status: liveStatus,
+        };
+      });
+  }, [employees, wfhActivity, wfhLive, currentUser.id, canViewTeamRecord, todayDate]);
+
+  const wfhAssignedList = wfhRows.filter((r) => r.isWfh);
+  const myWfhRow = wfhRows.find((r) => r.emp.id === currentUser.id);
+  const totalWfhActiveSec = wfhAssignedList.reduce((s, r) => s + r.activeSec, 0);
+  const totalWfhIdleSec = wfhAssignedList.reduce((s, r) => s + r.idleSec, 0);
+  const totalWfhEvents = wfhAssignedList.reduce((s, r) => s + r.mouseCnt + r.keyCnt, 0);
+  const avgWfhFocus =
+    totalWfhActiveSec + totalWfhIdleSec > 0
+      ? Math.round((totalWfhActiveSec / (totalWfhActiveSec + totalWfhIdleSec)) * 100)
+      : 100;
+
+  const handleWorkModeChange = async (empId, nextMode) => {
+    try {
+      await api(`/api/employees/${empId}/work-mode`, {
+        method: 'PATCH',
+        body: JSON.stringify({ workMode: nextMode }),
+      });
+      await refreshData();
+      notify(
+        ['Remote', 'Hybrid'].includes(nextMode)
+          ? `WFH (${nextMode}) enabled — screen activity monitoring active`
+          : `Switched to ${nextMode} mode`
+      );
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
 
   // Calculate how long the logged-in employee (or visible team) has worked from attendance logs
   const parseHoursString = (str) => {
@@ -171,6 +252,7 @@ export default function TrackingModule() {
         <div className="flex flex-wrap gap-2">
           {[
             { id: 'timesheets', label: `Time & Project Tracking (${totalHours.toFixed(1)}h)`, icon: Clock },
+            { id: 'wfh', label: `WFH Screen Monitor (${wfhAssignedList.length})`, icon: Monitor },
             { id: 'onboarding', label: `Onboarding & Lifecycle (${visibleOnboarding.length})`, icon: CheckSquare },
             { id: 'assets', label: `Hardware & Asset Tracker (${visibleAssets.length})`, icon: Laptop },
           ].map((t) => {
@@ -198,6 +280,80 @@ export default function TrackingModule() {
       {/* 1. Daily Work / Timesheets */}
       {(tab === 'timesheets' || !isPrivileged) && (
         <div className="space-y-4">
+          {/* Live WFH Screen & Activity Card for WFH (Remote/Hybrid) Employees */}
+          {myWfhRow && (
+            <Card
+              className={`p-5 border-l-4 ${
+                myWfhRow.isWfh
+                  ? myWfhRow.status === 'Idle'
+                    ? 'border-l-amber-500'
+                    : 'border-l-cyan-500'
+                  : 'border-l-slate-400'
+              }`}
+            >
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Monitor className="w-4 h-4 text-cyan-500" />
+                    <span className="text-sm font-semibold">
+                      WFH Screen Time & Activity Monitor ({currentUser.workMode})
+                    </span>
+                    <Badge
+                      tone={
+                        !myWfhRow.isWfh
+                          ? 'neutral'
+                          : myWfhRow.status === 'Idle'
+                          ? 'amber'
+                          : 'emerald'
+                      }
+                    >
+                      {myWfhRow.isWfh ? `Live: ${myWfhRow.status}` : 'On-Site (WFH Monitor Off)'}
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-500 flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                    {myWfhRow.isWfh
+                      ? 'Measures active vs idle time via mouse & keyboard activity pulses inside PeopleOS (keystrokes & passwords are never recorded).'
+                      : 'Activates automatically when Management assigns Remote or Hybrid WFH.'}
+                  </p>
+                </div>
+
+                {myWfhRow.isWfh && (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs shrink-0">
+                    <div className="px-3 py-2 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+                      <p className="text-[10px] text-slate-500 uppercase">Active Screen</p>
+                      <p className="font-bold text-sm text-emerald-600">
+                        {formatScreenDuration(myWfhRow.activeSec)}
+                      </p>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                      <p className="text-[10px] text-slate-500 uppercase">Idle Time</p>
+                      <p className="font-bold text-sm text-amber-600">
+                        {formatScreenDuration(myWfhRow.idleSec)}
+                      </p>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/25">
+                      <p className="text-[10px] text-slate-500 uppercase flex items-center gap-1">
+                        <MousePointerClick className="w-3 h-3" /> Mouse
+                      </p>
+                      <p className="font-bold text-sm text-indigo-600">
+                        {myWfhRow.mouseCnt.toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="px-3 py-2 rounded-xl bg-fuchsia-500/10 border border-fuchsia-500/25">
+                      <p className="text-[10px] text-slate-500 uppercase flex items-center gap-1">
+                        <Keyboard className="w-3 h-3" /> Keys
+                      </p>
+                      <p className="font-bold text-sm text-fuchsia-600">
+                        {myWfhRow.keyCnt.toLocaleString()}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </Card>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="p-4">
               <p className="text-xs text-zinc-500">{isPrivileged ? 'Total Logged Hours' : 'Today’s Shift Worked'}</p>
@@ -271,8 +427,157 @@ export default function TrackingModule() {
         </div>
       )}
 
-      {/* 2. Onboarding & Lifecycle */}
-      {tab === 'onboarding' && (
+      {/* 2. WFH Screen Time & Mouse/Keyboard Activity Monitor (Owner, HR, Manager) */}
+      {isPrivileged && tab === 'wfh' && (
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <Card className="p-4 border-t-4 border-t-cyan-500">
+              <p className="text-xs text-slate-500">WFH / Hybrid Employees</p>
+              <p className="text-2xl font-bold mt-1">{wfhAssignedList.length}</p>
+              <p className="text-[11px] text-slate-400 mt-1">Out of {wfhRows.length} visible team members</p>
+            </Card>
+            <Card className="p-4 border-t-4 border-t-emerald-500">
+              <p className="text-xs text-slate-500">Total Active WFH Time</p>
+              <p className="text-2xl font-bold mt-1 text-emerald-500">
+                {formatScreenDuration(totalWfhActiveSec)}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1">Idle: {formatScreenDuration(totalWfhIdleSec)}</p>
+            </Card>
+            <Card className="p-4 border-t-4 border-t-indigo-500">
+              <p className="text-xs text-slate-500">Mouse & Key Activity Pulses</p>
+              <p className="text-2xl font-bold mt-1 text-indigo-500">
+                {totalWfhEvents.toLocaleString()}
+              </p>
+              <p className="text-[11px] text-slate-400 mt-1">Event counts only (zero keylogging)</p>
+            </Card>
+            <Card className="p-4 border-t-4 border-t-fuchsia-500">
+              <p className="text-xs text-slate-500">WFH Focus Engagement</p>
+              <p className="text-2xl font-bold mt-1 text-fuchsia-500">{avgWfhFocus}%</p>
+              <p className="text-[11px] text-slate-400 mt-1">45s idle threshold detection</p>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <Card className="lg:col-span-5 p-6 space-y-3">
+              <h3 className="text-sm font-semibold">Team Active vs Idle Screen Time</h3>
+              <p className="text-xs text-slate-500">Real-time WFH mouse/keyboard engagement ratio</p>
+              <DonutChart
+                size={156}
+                centerLabel="Focus"
+                centerValue={`${avgWfhFocus}%`}
+                formatValue={(v) => `${Math.round(v / 60)}m`}
+                data={[
+                  { label: 'Active Screen', value: totalWfhActiveSec, color: '#10b981' },
+                  { label: 'Idle / Away', value: totalWfhIdleSec, color: '#f59e0b' },
+                ]}
+              />
+            </Card>
+            <Card className="lg:col-span-7 p-6 space-y-3">
+              <h3 className="text-sm font-semibold">WFH Active Minutes by Employee</h3>
+              <p className="text-xs text-slate-500">Employees with Remote or Hybrid WFH assigned</p>
+              <BarChart
+                height={156}
+                formatValue={(v) => `${v}m`}
+                data={wfhAssignedList.slice(0, 8).map((r) => ({
+                  label: r.emp.name.split(' ')[0],
+                  value: Math.round(r.activeSec / 60),
+                  gradient:
+                    r.status === 'Idle'
+                      ? 'linear-gradient(135deg, #f59e0b, #fbbf24)'
+                      : 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                }))}
+              />
+            </Card>
+          </div>
+
+          <Card className="overflow-x-auto">
+            <div className="px-6 py-4 border-b border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-semibold">Employee WFH Access & Screen Time Telemetry</h3>
+                <p className="text-xs text-slate-500">
+                  Switch any employee to Remote or Hybrid to enable live browser mouse/keyboard screen monitoring
+                </p>
+              </div>
+              <Badge tone="sky">Live Turso Telemetry</Badge>
+            </div>
+            <table className="w-full text-left text-xs">
+              <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#25272e]'}`}>
+                <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
+                  <th className="px-4 py-3">Employee</th>
+                  <th className="px-4 py-3">Work Mode (Give WFH)</th>
+                  <th className="px-4 py-3">Active Screen</th>
+                  <th className="px-4 py-3">Idle Time</th>
+                  <th className="px-4 py-3">Mouse Events</th>
+                  <th className="px-4 py-3">Key Events</th>
+                  <th className="px-4 py-3">Focus %</th>
+                  <th className="px-4 py-3">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+                {wfhRows.map((row) => (
+                  <tr key={row.emp.id} className="hover:bg-indigo-500/5">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={row.emp.name} color={row.emp.avatarColor} src={row.emp.profileImage} size="sm" />
+                        <div>
+                          <p className="font-semibold">{row.emp.name}</p>
+                          <p className="text-[11px] text-slate-500">{row.emp.id} • {row.emp.department}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <select
+                        value={row.emp.workMode}
+                        onChange={(e) => handleWorkModeChange(row.emp.id, e.target.value)}
+                        className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold outline-none cursor-pointer ${
+                          isLight
+                            ? 'bg-white border-slate-200 text-slate-800'
+                            : 'bg-[#101115] border-[#282a32] text-slate-100'
+                        }`}
+                      >
+                        <option value="Remote">Remote (WFH)</option>
+                        <option value="Hybrid">Hybrid (WFH)</option>
+                        <option value="On-Site">On-Site (Studio)</option>
+                      </select>
+                    </td>
+                    <td className="px-4 py-3 font-semibold text-emerald-500">
+                      {row.isWfh ? formatScreenDuration(row.activeSec) : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-amber-500">
+                      {row.isWfh ? formatScreenDuration(row.idleSec) : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-mono">
+                      {row.isWfh ? row.mouseCnt.toLocaleString() : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-mono">
+                      {row.isWfh ? row.keyCnt.toLocaleString() : '—'}
+                    </td>
+                    <td className="px-4 py-3 font-bold text-indigo-500">
+                      {row.isWfh ? `${row.focusPct}%` : '—'}
+                    </td>
+                    <td className="px-4 py-3">
+                      <Badge
+                        tone={
+                          row.status === 'Active'
+                            ? 'emerald'
+                            : row.status === 'Idle'
+                            ? 'amber'
+                            : 'neutral'
+                        }
+                      >
+                        {row.status}
+                      </Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </div>
+      )}
+
+      {/* 3. Onboarding & Lifecycle */}
+      {isPrivileged && tab === 'onboarding' && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {visibleOnboarding.length === 0 ? (
             <Card className="p-8 text-center text-xs text-zinc-500 lg:col-span-2">

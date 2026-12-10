@@ -179,3 +179,16 @@ CREATE TABLE IF NOT EXISTS holidays (
   declared_by TEXT,
   is_declared INTEGER NOT NULL DEFAULT 1
 );
+
+CREATE TABLE IF NOT EXISTS wfh_activity (
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL,
+  date TEXT NOT NULL,
+  work_mode TEXT NOT NULL,
+  active_seconds INTEGER NOT NULL DEFAULT 0,
+  idle_seconds INTEGER NOT NULL DEFAULT 0,
+  mouse_events INTEGER NOT NULL DEFAULT 0,
+  key_events INTEGER NOT NULL DEFAULT 0,
+  last_active_at TEXT,
+  status TEXT NOT NULL DEFAULT 'Active'
+);

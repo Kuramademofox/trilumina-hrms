@@ -380,6 +380,23 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     isDeclared: Boolean(h.is_declared),
   }));
 
+  const wfhActivity = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM wfh_activity ORDER BY date DESC, active_seconds DESC')
+      : await queryAll('SELECT * FROM wfh_activity WHERE employee_id = ? ORDER BY date DESC', [user.id])
+  ).map((w) => ({
+    id: w.id,
+    employeeId: w.employee_id,
+    date: w.date,
+    workMode: w.work_mode,
+    activeSeconds: Number(w.active_seconds || 0),
+    idleSeconds: Number(w.idle_seconds || 0),
+    mouseEvents: Number(w.mouse_events || 0),
+    keyEvents: Number(w.key_events || 0),
+    lastActiveAt: w.last_active_at || '—',
+    status: w.status || 'Active',
+  }));
+
   return res.json({
     dbTarget: DB_TARGET,
     user,
@@ -387,6 +404,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     attendanceLogs,
     leaveRequests,
     holidays,
+    wfhActivity,
     documents,
     payslips,
     tickets,
@@ -604,6 +622,21 @@ app.patch('/api/employees/:id/tax', authMiddleware, async (req, res) => {
   await execSql('UPDATE employees SET statutory_json = ? WHERE id = ?', [JSON.stringify(stat), req.params.id]);
   await addAudit(`${req.user.name} (${req.user.id})`, `Fixed Tax Configuration (${stat.taxRegime}) for ${req.params.id}`, req.params.id, 'Sensitive', req.ip);
   return res.json({ ok: true, taxRegime: stat.taxRegime, taxDeclaration: stat.taxDeclaration });
+});
+
+app.patch('/api/employees/:id/work-mode', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner, HR, or Manager can assign WFH or work mode' });
+  }
+  const { workMode } = req.body || {};
+  if (!['Remote', 'Hybrid', 'On-Site'].includes(workMode)) {
+    return res.status(400).json({ error: 'workMode must be Remote, Hybrid, or On-Site' });
+  }
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  await execSql('UPDATE employees SET work_mode = ? WHERE id = ?', [workMode, req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Assigned Work Mode: ${workMode} for ${req.params.id}`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true, workMode });
 });
 
 app.post('/api/employees/:id/verify-kyc', authMiddleware, async (req, res) => {
@@ -1024,6 +1057,68 @@ app.patch('/api/timesheets/:id/approve', authMiddleware, async (req, res) => {
   }
   await execSql("UPDATE timesheets SET status = 'Approved' WHERE id = ?", [req.params.id]);
   return res.json({ ok: true });
+});
+
+// --- WFH SCREEN TIME & ACTIVITY TELEMETRY ---
+app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
+  const emp = await queryOne('SELECT id, work_mode FROM employees WHERE id = ?', [req.user.id]);
+  if (!emp) return res.status(404).json({ error: 'Employee not found' });
+  if (!['Remote', 'Hybrid'].includes(emp.work_mode)) {
+    return res.json({ tracked: false, reason: 'On-Site work mode does not run WFH screen monitoring' });
+  }
+
+  const b = req.body || {};
+  const activeDelta = Math.min(120, Math.max(0, Math.round(Number(b.activeSecondsDelta) || 0)));
+  const idleDelta = Math.min(120, Math.max(0, Math.round(Number(b.idleSecondsDelta) || 0)));
+  const mouseDelta = Math.min(500, Math.max(0, Math.round(Number(b.mouseEventsDelta) || 0)));
+  const keyDelta = Math.min(500, Math.max(0, Math.round(Number(b.keyEventsDelta) || 0)));
+  const status = b.status === 'Idle' ? 'Idle' : 'Active';
+
+  const now = new Date();
+  const today = now.toISOString().slice(0, 10);
+  const timeIst = now.toLocaleTimeString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour12: false,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  const rowId = `WFH-${today}-${req.user.id}`;
+  const cur = await queryOne('SELECT * FROM wfh_activity WHERE id = ?', [rowId]);
+
+  if (cur) {
+    const nextActive = Number(cur.active_seconds || 0) + activeDelta;
+    const nextIdle = Number(cur.idle_seconds || 0) + idleDelta;
+    const nextMouse = Number(cur.mouse_events || 0) + mouseDelta;
+    const nextKey = Number(cur.key_events || 0) + keyDelta;
+    const nextLast = activeDelta > 0 || mouseDelta > 0 || keyDelta > 0 ? timeIst : cur.last_active_at || timeIst;
+    await execSql(
+      'UPDATE wfh_activity SET work_mode = ?, active_seconds = ?, idle_seconds = ?, mouse_events = ?, key_events = ?, last_active_at = ?, status = ? WHERE id = ?',
+      [emp.work_mode, nextActive, nextIdle, nextMouse, nextKey, nextLast, status, rowId]
+    );
+  } else {
+    await execSql(
+      'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [rowId, req.user.id, today, emp.work_mode, activeDelta, idleDelta, mouseDelta, keyDelta, timeIst, status]
+    );
+  }
+
+  const updated = await queryOne('SELECT * FROM wfh_activity WHERE id = ?', [rowId]);
+  return res.json({
+    tracked: true,
+    activity: {
+      id: updated.id,
+      employeeId: updated.employee_id,
+      date: updated.date,
+      workMode: updated.work_mode,
+      activeSeconds: Number(updated.active_seconds || 0),
+      idleSeconds: Number(updated.idle_seconds || 0),
+      mouseEvents: Number(updated.mouse_events || 0),
+      keyEvents: Number(updated.key_events || 0),
+      lastActiveAt: updated.last_active_at,
+      status: updated.status,
+    },
+  });
 });
 
 app.patch('/api/onboarding/:trackId/steps/:stepId', authMiddleware, async (req, res) => {

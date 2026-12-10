@@ -19,6 +19,7 @@ import {
   Lock,
   Power,
   KeyRound,
+  Monitor,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
@@ -51,6 +52,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     tickets,
     clockedInToday,
     clockInTime,
+    wfhLive,
+    navigateTo,
     refreshData,
     logout,
     notify,
@@ -265,6 +268,25 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           </div>
 
           <div className="flex items-center gap-2">
+            {wfhLive?.isWfhEligible && (
+              <button
+                onClick={() => navigateTo('time', 'tracking')}
+                title="WFH Screen & Activity Monitoring is active for your Remote/Hybrid mode"
+                className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  wfhLive.status === 'Idle'
+                    ? isDark
+                      ? 'bg-amber-500/15 border-amber-500/30 text-amber-300'
+                      : 'bg-amber-50 border-amber-200 text-amber-700'
+                    : isDark
+                    ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
+                    : 'bg-cyan-50 border-cyan-200 text-cyan-700 hover:bg-cyan-100'
+                }`}
+              >
+                <Monitor className="w-3.5 h-3.5" />
+                <span>WFH: {wfhLive.status}</span>
+              </button>
+            )}
+
             <button
               onClick={handleToggleClock}
               className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${

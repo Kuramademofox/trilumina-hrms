@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api, getToken, setToken } from '../api/client';
 
 const HrmsContext = createContext(null);
@@ -29,8 +29,17 @@ export function HrmsProvider({ children }) {
   const [timesheets, setTimesheets] = useState([]);
   const [onboarding, setOnboarding] = useState([]);
   const [assets, setAssets] = useState([]);
+  const [wfhActivity, setWfhActivity] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [toast, setToast] = useState(null);
+  const [wfhLive, setWfhLive] = useState({
+    isWfhEligible: false,
+    status: 'Active',
+    activeDelta: 0,
+    idleDelta: 0,
+    mouseDelta: 0,
+    keyDelta: 0,
+  });
 
   const notify = useCallback((message, type = 'success') => {
     setToast({ id: Date.now(), message, type });
@@ -58,6 +67,7 @@ export function HrmsProvider({ children }) {
     setTimesheets(data.timesheets || []);
     setOnboarding(data.onboarding || []);
     setAssets(data.assets || []);
+    setWfhActivity(data.wfhActivity || []);
     setRolesConfig(data.rolesConfig || {});
     setSecuritySettings(data.securitySettings || {});
     setAuditLogs(data.auditLogs || []);
@@ -191,6 +201,155 @@ export function HrmsProvider({ children }) {
   const clockedInToday = Boolean(openShiftLog);
   const clockInTime = openShiftLog?.clockIn || '—';
 
+  // Global privacy-safe WFH screen activity tracker (active only for Remote / Hybrid employees)
+  const wfhEligible = Boolean(currentUser && ['Remote', 'Hybrid'].includes(currentUser.workMode));
+  const pendingRef = useRef({
+    activeSecondsDelta: 0,
+    idleSecondsDelta: 0,
+    mouseEventsDelta: 0,
+    keyEventsDelta: 0,
+    lastInputAt: Date.now(),
+    lastMousePulseAt: 0,
+    status: 'Active',
+  });
+
+  useEffect(() => {
+    if (!wfhEligible) {
+      setWfhLive({
+        isWfhEligible: false,
+        status: 'On-Site',
+        activeDelta: 0,
+        idleDelta: 0,
+        mouseDelta: 0,
+        keyDelta: 0,
+      });
+      return;
+    }
+
+    const IDLE_THRESHOLD_MS = 45000;
+    pendingRef.current.lastInputAt = Date.now();
+    pendingRef.current.status = 'Active';
+
+    const onMouseActivity = (throttled) => {
+      const now = Date.now();
+      pendingRef.current.lastInputAt = now;
+      if (!throttled || now - pendingRef.current.lastMousePulseAt >= 500) {
+        pendingRef.current.mouseEventsDelta += 1;
+        pendingRef.current.lastMousePulseAt = now;
+      }
+      pendingRef.current.status = 'Active';
+    };
+
+    const handleMouseMove = () => onMouseActivity(true);
+    const handleMouseClick = () => onMouseActivity(false);
+    // Count keypress activity presence only — never read event.key or typed characters
+    const handleKeyActivity = () => {
+      pendingRef.current.lastInputAt = Date.now();
+      pendingRef.current.keyEventsDelta += 1;
+      pendingRef.current.status = 'Active';
+    };
+
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    window.addEventListener('mousedown', handleMouseClick, { passive: true });
+    window.addEventListener('wheel', handleMouseMove, { passive: true });
+    window.addEventListener('touchstart', handleMouseClick, { passive: true });
+    window.addEventListener('keydown', handleKeyActivity, { passive: true });
+
+    const tickId = setInterval(() => {
+      const now = Date.now();
+      const hidden = document.visibilityState === 'hidden';
+      const isIdle = hidden || now - pendingRef.current.lastInputAt > IDLE_THRESHOLD_MS;
+      if (isIdle) {
+        pendingRef.current.idleSecondsDelta += 1;
+        pendingRef.current.status = 'Idle';
+      } else {
+        pendingRef.current.activeSecondsDelta += 1;
+        pendingRef.current.status = 'Active';
+      }
+      if (now % 2000 < 1000) {
+        setWfhLive({
+          isWfhEligible: true,
+          status: pendingRef.current.status,
+          activeDelta: pendingRef.current.activeSecondsDelta,
+          idleDelta: pendingRef.current.idleSecondsDelta,
+          mouseDelta: pendingRef.current.mouseEventsDelta,
+          keyDelta: pendingRef.current.keyEventsDelta,
+        });
+      }
+    }, 1000);
+
+    const flushHeartbeat = async () => {
+      const snap = { ...pendingRef.current };
+      if (
+        snap.activeSecondsDelta === 0 &&
+        snap.idleSecondsDelta === 0 &&
+        snap.mouseEventsDelta === 0 &&
+        snap.keyEventsDelta === 0
+      ) {
+        return;
+      }
+      pendingRef.current.activeSecondsDelta = 0;
+      pendingRef.current.idleSecondsDelta = 0;
+      pendingRef.current.mouseEventsDelta = 0;
+      pendingRef.current.keyEventsDelta = 0;
+
+      try {
+        const res = await api('/api/wfh/heartbeat', {
+          method: 'POST',
+          body: JSON.stringify({
+            activeSecondsDelta: snap.activeSecondsDelta,
+            idleSecondsDelta: snap.idleSecondsDelta,
+            mouseEventsDelta: snap.mouseEventsDelta,
+            keyEventsDelta: snap.keyEventsDelta,
+            status: snap.status,
+          }),
+        });
+        if (res?.tracked && res.activity) {
+          setWfhActivity((prev) => {
+            const idx = prev.findIndex((item) => item.id === res.activity.id);
+            if (idx >= 0) {
+              const next = [...prev];
+              next[idx] = res.activity;
+              return next;
+            }
+            return [res.activity, ...prev];
+          });
+          setWfhLive({
+            isWfhEligible: true,
+            status: res.activity.status,
+            activeDelta: pendingRef.current.activeSecondsDelta,
+            idleDelta: pendingRef.current.idleSecondsDelta,
+            mouseDelta: pendingRef.current.mouseEventsDelta,
+            keyDelta: pendingRef.current.keyEventsDelta,
+          });
+        }
+      } catch {
+        // restore unsent deltas on transient error
+        pendingRef.current.activeSecondsDelta += snap.activeSecondsDelta;
+        pendingRef.current.idleSecondsDelta += snap.idleSecondsDelta;
+        pendingRef.current.mouseEventsDelta += snap.mouseEventsDelta;
+        pendingRef.current.keyEventsDelta += snap.keyEventsDelta;
+      }
+    };
+
+    const syncId = setInterval(flushHeartbeat, 15000);
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flushHeartbeat();
+    };
+    document.addEventListener('visibilitychange', onHide);
+
+    return () => {
+      clearInterval(tickId);
+      clearInterval(syncId);
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mousedown', handleMouseClick);
+      window.removeEventListener('wheel', handleMouseMove);
+      window.removeEventListener('touchstart', handleMouseClick);
+      window.removeEventListener('keydown', handleKeyActivity);
+      document.removeEventListener('visibilitychange', onHide);
+    };
+  }, [wfhEligible, currentUser?.id]);
+
   return (
     <HrmsContext.Provider
       value={{
@@ -245,6 +404,8 @@ export function HrmsProvider({ children }) {
         setOnboarding,
         assets,
         setAssets,
+        wfhActivity,
+        wfhLive,
         auditLogs,
         logAudit,
         clockedInToday,

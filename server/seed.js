@@ -109,6 +109,22 @@ export async function backfillMissingAttendance() {
       );
     }
   }
+  const wfhCount = await queryOne('SELECT COUNT(*) as cnt FROM wfh_activity');
+  if (Number(wfhCount?.cnt || 0) === 0) {
+    const initialWfh = [
+      { id: 'WFH-2026-12-10-TRI-004', empId: 'TRI-004', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
+      { id: 'WFH-2026-12-10-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
+      { id: 'WFH-2026-12-10-TRI-006', empId: 'TRI-006', mode: 'Remote', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
+      { id: 'WFH-2026-12-10-TRI-009', empId: 'TRI-009', mode: 'Remote', active: 11400, idle: 2700, mouse: 2150, keys: 4410, last: '13:49:10', status: 'Idle' },
+      { id: 'WFH-2026-12-10-TRI-010', empId: 'TRI-010', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
+    ];
+    for (const w of initialWfh) {
+      await execSql(
+        'INSERT OR IGNORE INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [w.id, w.empId, '2026-12-10', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
+      );
+    }
+  }
 }
 
 export async function seedDatabase(force = false) {
@@ -132,7 +148,7 @@ export async function seedDatabase(force = false) {
       'security_settings',
       'audit_logs',
     ];
-    for (const t of tables.concat(['holidays'])) {
+    for (const t of tables.concat(['holidays', 'wfh_activity'])) {
       await db.execute(`DELETE FROM ${t}`);
     }
   }
@@ -271,6 +287,20 @@ export async function seedDatabase(force = false) {
     await execSql(
       'INSERT INTO holidays (id, date, name, type, declared_by, is_declared) VALUES (?, ?, ?, ?, ?, ?)',
       [`HOL-${101 + i}`, h.date, h.name, h.type, 'Pooja Verma (HR)', 1]
+    );
+  }
+
+  const initialWfh = [
+    { id: 'WFH-2026-12-10-TRI-004', empId: 'TRI-004', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
+    { id: 'WFH-2026-12-10-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
+    { id: 'WFH-2026-12-10-TRI-006', empId: 'TRI-006', mode: 'Remote', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
+    { id: 'WFH-2026-12-10-TRI-009', empId: 'TRI-009', mode: 'Remote', active: 11400, idle: 2700, mouse: 2150, keys: 4410, last: '13:49:10', status: 'Idle' },
+    { id: 'WFH-2026-12-10-TRI-010', empId: 'TRI-010', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
+  ];
+  for (const w of initialWfh) {
+    await execSql(
+      'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [w.id, w.empId, '2026-12-10', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
     );
   }
 }
