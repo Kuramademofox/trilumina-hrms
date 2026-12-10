@@ -24,6 +24,7 @@ import {
   SelectField,
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
+import AttendancePeriodView, { getWeekDates, summarizeLogs } from './AttendancePeriodView';
 
 const LOG_FILTERS = ['All', 'Absent', 'On Leave', 'Late', 'Present (Grace)', 'Present'];
 
@@ -53,6 +54,10 @@ export default function AttendanceLeaveModule() {
 
   const [tab, setTab] = useState('attendance');
   const [statusFilter, setStatusFilter] = useState('All');
+  const [logRange, setLogRange] = useState('all'); // 'all' | 'daily' | 'weekly' | 'monthly'
+  const [logDate, setLogDate] = useState('2026-12-10');
+  const [logMonth, setLogMonth] = useState('2026-12');
+  const [logEmpId, setLogEmpId] = useState('ALL');
   const [leaveModal, setLeaveModal] = useState(false);
   const [regModal, setRegModal] = useState(false);
   const [markModal, setMarkModal] = useState(false);
@@ -87,9 +92,19 @@ export default function AttendanceLeaveModule() {
   });
 
   const filteredLogs = useMemo(() => {
-    if (statusFilter === 'All') return visibleLogs;
-    return visibleLogs.filter((l) => l.status === statusFilter);
-  }, [visibleLogs, statusFilter]);
+    const weekSet =
+      logRange === 'weekly' ? new Set(getWeekDates(logDate).map((d) => d.date)) : null;
+    return visibleLogs.filter((l) => {
+      if (statusFilter !== 'All' && l.status !== statusFilter) return false;
+      if (isPrivileged && logEmpId !== 'ALL' && l.employeeId !== logEmpId) return false;
+      if (logRange === 'daily') return l.date === logDate;
+      if (logRange === 'weekly') return weekSet.has(l.date);
+      if (logRange === 'monthly') return String(l.date).startsWith(logMonth);
+      return true;
+    });
+  }, [visibleLogs, statusFilter, logRange, logDate, logMonth, logEmpId, isPrivileged]);
+
+  const filteredSummary = useMemo(() => summarizeLogs(filteredLogs), [filteredLogs]);
 
   const employeeSummary = useMemo(() => {
     return visibleEmployees.map((emp) => {
@@ -310,6 +325,7 @@ export default function AttendanceLeaveModule() {
       <div className="flex flex-wrap gap-2 border-b border-slate-200/60 dark:border-slate-800/60 pb-3">
         {[
           { id: 'attendance', label: 'Daily Attendance Log' },
+          { id: 'period', label: 'Weekly & Monthly Detail' },
           { id: 'absent', label: `Absent & Attendance Summary (${totalAbsentCount} Absent)` },
           { id: 'leaves', label: `Leave Requests (${visibleLeaves.length})` },
           { id: 'holidays', label: `Holidays & Declared (${holidays.length})` },
@@ -330,26 +346,113 @@ export default function AttendanceLeaveModule() {
         ))}
       </div>
 
-      {/* Tab 1: Daily Attendance Log with Filter */}
+      {/* Tab 1: Daily / Weekly / Monthly Attendance Log with Filters */}
       {tab === 'attendance' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-2">
-            {LOG_FILTERS.map((f) => (
-              <button
-                key={f}
-                onClick={() => setStatusFilter(f)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border transition-all ${
-                  statusFilter === f
-                    ? 'bg-indigo-600 border-indigo-600 text-white'
-                    : isLight
-                    ? 'bg-white border-slate-200 text-slate-600 hover:bg-indigo-50'
-                    : 'bg-[#141519] border-[#25272e] text-slate-400'
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {LOG_FILTERS.map((f) => (
+                <button
+                  key={f}
+                  onClick={() => setStatusFilter(f)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border transition-all ${
+                    statusFilter === f
+                      ? 'bg-indigo-600 border-indigo-600 text-white'
+                      : isLight
+                      ? 'bg-white border-slate-200 text-slate-600 hover:bg-indigo-50'
+                      : 'bg-[#141519] border-[#25272e] text-slate-400'
+                  }`}
+                >
+                  {f}
+                  {f === 'Absent' && totalAbsentCount > 0 ? ` (${totalAbsentCount})` : ''}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <div
+                className={`inline-flex p-0.5 rounded-xl border ${
+                  isLight ? 'bg-slate-100 border-slate-200' : 'bg-[#141519] border-[#25272e]'
                 }`}
               >
-                {f}
-                {f === 'Absent' && totalAbsentCount > 0 ? ` (${totalAbsentCount})` : ''}
-              </button>
-            ))}
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'daily', label: 'Daily' },
+                  { id: 'weekly', label: 'Weekly' },
+                  { id: 'monthly', label: 'Monthly' },
+                ].map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setLogRange(r.id)}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                      logRange === r.id
+                        ? 'bg-indigo-600 text-white'
+                        : isLight
+                        ? 'text-slate-600 hover:text-slate-900'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {r.label}
+                  </button>
+                ))}
+              </div>
+
+              {(logRange === 'daily' || logRange === 'weekly') && (
+                <input
+                  type="date"
+                  value={logDate}
+                  onChange={(e) => e.target.value && setLogDate(e.target.value)}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-medium ${
+                    isLight
+                      ? 'bg-white border-slate-200 text-slate-800'
+                      : 'bg-[#141519] border-[#25272e] text-slate-100'
+                  }`}
+                />
+              )}
+
+              {logRange === 'monthly' && (
+                <input
+                  type="month"
+                  value={logMonth}
+                  onChange={(e) => e.target.value && setLogMonth(e.target.value)}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-medium ${
+                    isLight
+                      ? 'bg-white border-slate-200 text-slate-800'
+                      : 'bg-[#141519] border-[#25272e] text-slate-100'
+                  }`}
+                />
+              )}
+
+              {isPrivileged && (
+                <SelectField
+                  value={logEmpId}
+                  onChange={(e) => setLogEmpId(e.target.value)}
+                  options={[
+                    { value: 'ALL', label: 'All Staff' },
+                    ...visibleEmployees.map((e) => ({ value: e.id, label: e.name })),
+                  ]}
+                  className="min-w-[150px]"
+                />
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-indigo-200/50 bg-indigo-500/5 text-xs">
+            <div className="flex flex-wrap items-center gap-4">
+              <span><strong>{filteredSummary.total}</strong> entries</span>
+              <span>Hours: <strong className="text-emerald-500 font-mono">{filteredSummary.hoursLabel}</strong></span>
+              <span>On-Time/Grace: <strong className="text-sky-500">{filteredSummary.present + filteredSummary.grace}</strong></span>
+              <span>Late: <strong className="text-amber-500">{filteredSummary.late}</strong></span>
+              <span>Absent: <strong className="text-rose-500">{filteredSummary.absent}</strong></span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTab('period')}
+              className="text-indigo-500 font-semibold hover:underline cursor-pointer"
+            >
+              Open Weekly & Monthly Calendar Matrix →
+            </button>
           </div>
 
           <Card className="overflow-x-auto">
@@ -407,6 +510,18 @@ export default function AttendanceLeaveModule() {
             </table>
           </Card>
         </div>
+      )}
+
+      {/* Tab 1B: Weekly & Monthly Matrix / Calendar Detail */}
+      {tab === 'period' && (
+        <AttendancePeriodView
+          visibleLogs={visibleLogs}
+          visibleEmployees={visibleEmployees}
+          onQuickMark={(employeeId, date, status) => {
+            setMarkForm({ employeeId, date, status, note: '' });
+            setMarkModal(true);
+          }}
+        />
       )}
 
       {/* Tab 2: Absent & Attendance Summary per Employee */}
