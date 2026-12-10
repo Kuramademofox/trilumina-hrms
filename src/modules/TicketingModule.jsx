@@ -152,10 +152,10 @@ export default function TicketingModule({ globalSearch = '' }) {
             onClick={() => setStatusFilter(st)}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
               statusFilter === st
-                ? 'bg-[#ea580c] text-white'
+                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
                 : isLight
-                ? 'bg-white border border-zinc-200 text-zinc-700'
-                : 'bg-[#141519] border border-[#25272e] text-zinc-400 hover:text-white'
+                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+                : 'bg-[#141519] border border-[#25272e] text-slate-400 hover:text-white'
             }`}
           >
             {st}
@@ -175,7 +175,7 @@ export default function TicketingModule({ globalSearch = '' }) {
                 key={t.id}
                 onClick={() => setSelectedId(t.id)}
                 className={`p-4 cursor-pointer transition-all ${
-                  selected ? 'border-[#ea580c] ring-1 ring-[#ea580c]/30' : 'hover:border-zinc-600'
+                  selected ? 'border-indigo-500 ring-1 ring-indigo-500/30' : 'hover:border-slate-400'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -204,7 +204,7 @@ export default function TicketingModule({ globalSearch = '' }) {
               <div className="flex flex-wrap items-start justify-between gap-4 border-b border-zinc-800/40 pb-4">
                 <div>
                   <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                    <span className="font-mono text-xs text-[#fb923c] font-semibold">{activeTicket.id}</span>
+                    <span className="font-mono text-xs text-indigo-500 font-semibold">{activeTicket.id}</span>
                     <Badge tone={priorityTone(activeTicket.priority)}>{activeTicket.priority} Priority</Badge>
                     <Badge tone={statusTone(activeTicket.status)}>{activeTicket.status}</Badge>
                   </div>
@@ -285,7 +285,7 @@ export default function TicketingModule({ globalSearch = '' }) {
                       value={replyText}
                       onChange={(e) => setReplyText(e.target.value)}
                       placeholder="Write a reply or update..."
-                      className={`flex-1 px-3.5 py-2 rounded-xl border text-xs outline-none focus:border-[#ea580c] ${
+                      className={`flex-1 px-3.5 py-2 rounded-xl border text-xs outline-none focus:border-indigo-500 ${
                         isLight
                           ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
                           : 'bg-[#0e0f12] border-[#282a32] text-zinc-100'
@@ -347,7 +347,7 @@ export default function TicketingModule({ globalSearch = '' }) {
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
               placeholder="Describe your request clearly..."
-              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:border-[#ea580c] ${
+              className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none focus:border-indigo-500 ${
                 isLight
                   ? 'bg-zinc-50 border-zinc-300 text-zinc-900'
                   : 'bg-[#0e0f12] border-[#282a32] text-zinc-100'

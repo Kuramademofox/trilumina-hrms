@@ -181,10 +181,10 @@ export default function TrackingModule() {
                 onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
                   tab === t.id
-                    ? 'bg-[#ea580c] text-white'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
                     : isLight
-                    ? 'bg-white border border-zinc-200 text-zinc-700'
-                    : 'bg-[#141519] border border-[#25272e] text-zinc-400 hover:text-white'
+                    ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+                    : 'bg-[#141519] border border-[#25272e] text-slate-400 hover:text-white'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -211,9 +211,9 @@ export default function TrackingModule() {
                 {isPrivileged ? `${billableHours.toFixed(1)} hrs` : `${myTotalAttHours.toFixed(1)} hrs`}
               </p>
             </Card>
-            <Card className="p-4">
+            <Card className="p-4 border-l-4 border-l-indigo-500">
               <p className="text-xs text-zinc-500">{isPrivileged ? 'Billable Utilization' : 'Daily Tasks Logged'}</p>
-              <p className="text-2xl font-bold mt-1 text-[#ea580c]">
+              <p className="text-2xl font-bold mt-1 text-indigo-500">
                 {isPrivileged
                   ? `${totalHours > 0 ? Math.round((billableHours / totalHours) * 100) : 0}%`
                   : `${totalHours.toFixed(1)} hrs`}
@@ -239,7 +239,7 @@ export default function TrackingModule() {
                 {visibleTimesheets.map((ts) => {
                   const emp = employees.find((e) => e.id === ts.employeeId);
                   return (
-                    <tr key={ts.id} className="hover:bg-[#ea580c]/5">
+                    <tr key={ts.id} className="hover:bg-indigo-500/5">
                       <td className="px-4 py-3 font-medium">{emp?.name || ts.employeeId}</td>
                       <td className="px-4 py-3 font-mono">{ts.date}</td>
                       <td className="px-4 py-3 font-medium">{ts.project}</td>
@@ -296,8 +296,8 @@ export default function TrackingModule() {
                   <Badge tone={pct === 100 ? 'emerald' : 'terracotta'}>{pct}% Complete</Badge>
                 </div>
 
-                <div className={`h-2 rounded-full overflow-hidden ${isLight ? 'bg-zinc-100' : 'bg-[#22242c]'}`}>
-                  <div className="h-full bg-[#ea580c] transition-all" style={{ width: `${pct}%` }} />
+                <div className={`h-2 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-[#22242c]'}`}>
+                  <div className="h-full bg-gradient-to-r from-indigo-600 to-cyan-500 transition-all" style={{ width: `${pct}%` }} />
                 </div>
 
                 <div className="space-y-2">
@@ -350,7 +350,7 @@ export default function TrackingModule() {
               {visibleAssets.map((ast) => {
                 const owner = employees.find((e) => e.id === ast.assignedTo);
                 return (
-                  <tr key={ast.id} className="hover:bg-[#ea580c]/5">
+                  <tr key={ast.id} className="hover:bg-indigo-500/5">
                     <td className="px-4 py-3">
                       <p className="font-semibold">{ast.name}</p>
                       <p className="text-[11px] font-mono text-zinc-500">{ast.id}</p>
@@ -416,7 +416,7 @@ export default function TrackingModule() {
               type="checkbox"
               checked={tsForm.billable}
               onChange={(e) => setTsForm({ ...tsForm, billable: e.target.checked })}
-              className="accent-[#ea580c]"
+              className="accent-indigo-600"
             />
             <span>Billable client hours</span>
           </label>

@@ -18,6 +18,7 @@ import {
   SelectField,
   Avatar,
 } from '../components/UI';
+import { DonutChart, BarChart } from '../components/Charts';
 
 export default function PerformanceModule() {
   const {
@@ -123,24 +124,24 @@ export default function PerformanceModule() {
       <div className="flex gap-2">
         <button
           onClick={() => setTab('okrs')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
             tab === 'okrs'
-              ? 'bg-[#ea580c] text-white'
+              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
               : isLight
-              ? 'bg-white border border-zinc-200 text-zinc-700'
-              : 'bg-[#141519] border border-[#25272e] text-zinc-400'
+              ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+              : 'bg-[#141519] border border-[#25272e] text-slate-400'
           }`}
         >
           Objectives & Key Results ({visibleObjectives.length})
         </button>
         <button
           onClick={() => setTab('reviews')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer ${
+          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
             tab === 'reviews'
-              ? 'bg-[#ea580c] text-white'
+              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
               : isLight
-              ? 'bg-white border border-zinc-200 text-zinc-700'
-              : 'bg-[#141519] border border-[#25272e] text-zinc-400'
+              ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+              : 'bg-[#141519] border border-[#25272e] text-slate-400'
           }`}
         >
           Appraisal Reviews ({visibleReviews.length})
@@ -148,7 +149,55 @@ export default function PerformanceModule() {
       </div>
 
       {tab === 'okrs' ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <Card className="lg:col-span-5 p-6 space-y-3">
+              <h3 className="text-sm font-semibold">OKR Confidence Mix</h3>
+              <p className="text-xs text-slate-500">Status across {visibleObjectives.length} quarterly objectives</p>
+              <DonutChart
+                size={152}
+                centerLabel="Goals"
+                centerValue={visibleObjectives.length}
+                data={[
+                  {
+                    label: 'Ahead',
+                    value: visibleObjectives.filter((o) => o.confidence === 'Ahead').length,
+                    color: '#10b981',
+                  },
+                  {
+                    label: 'On Track',
+                    value: visibleObjectives.filter((o) => o.confidence === 'On Track').length,
+                    color: '#06b6d4',
+                  },
+                  {
+                    label: 'At Risk',
+                    value: visibleObjectives.filter((o) => o.confidence === 'At Risk').length,
+                    color: '#f43f5e',
+                  },
+                ]}
+              />
+            </Card>
+            <Card className="lg:col-span-7 p-6 space-y-3">
+              <h3 className="text-sm font-semibold">Progress by Objective (%)</h3>
+              <p className="text-xs text-slate-500">Live attainment score calculated from Key Results</p>
+              <BarChart
+                height={152}
+                formatValue={(v) => `${v}%`}
+                data={visibleObjectives.slice(0, 6).map((o) => ({
+                  label: o.id,
+                  value: o.progress,
+                  gradient:
+                    o.confidence === 'Ahead'
+                      ? 'linear-gradient(135deg, #10b981, #14b8a6)'
+                      : o.confidence === 'At Risk'
+                      ? 'linear-gradient(135deg, #f43f5e, #ec4899)'
+                      : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                }))}
+              />
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           {visibleObjectives.map((okr) => {
             const owner = employees.find((e) => e.id === okr.ownerId);
             return (
@@ -173,14 +222,14 @@ export default function PerformanceModule() {
                     <h3 className="text-base font-semibold leading-snug">{okr.title}</h3>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-2xl font-bold text-[#fb923c]">{okr.progress}%</span>
+                    <span className="text-2xl font-bold text-indigo-500">{okr.progress}%</span>
                   </div>
                 </div>
 
                 {/* Overall Progress Bar */}
-                <div className={`h-2 rounded-full overflow-hidden ${isLight ? 'bg-zinc-100' : 'bg-[#22242c]'}`}>
+                <div className={`h-2 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-[#22242c]'}`}>
                   <div
-                    className="h-full rounded-full bg-gradient-to-r from-[#ea580c] to-[#fb923c] transition-all"
+                    className="h-full rounded-full bg-gradient-to-r from-indigo-600 via-violet-500 to-fuchsia-500 transition-all"
                     style={{ width: `${okr.progress}%` }}
                   />
                 </div>
@@ -208,7 +257,7 @@ export default function PerformanceModule() {
                           step={kr.target < 10 ? 0.1 : 1}
                           value={kr.current}
                           onChange={(e) => handleUpdateKr(okr.id, kr.id, e.target.value)}
-                          className="w-full accent-[#ea580c] cursor-pointer"
+                          className="w-full accent-indigo-600 cursor-pointer"
                         />
                       )}
                     </div>
@@ -227,6 +276,7 @@ export default function PerformanceModule() {
               </Card>
             );
           })}
+          </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -246,7 +296,7 @@ export default function PerformanceModule() {
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#ea580c]/15 text-[#fb923c] font-bold text-sm">
+                    <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-500/15 text-indigo-500 font-bold text-sm">
                       <Star className="w-3.5 h-3.5 fill-current" /> {rev.overallRating}/5.0
                     </div>
                     <p className="text-[11px] text-zinc-400 mt-1">{rev.status}</p>

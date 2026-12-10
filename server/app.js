@@ -814,9 +814,99 @@ app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
   if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner, HR, or Manager can approve/reject leaves' });
   }
-  await execSql('UPDATE leave_requests SET status = ? WHERE id = ?', [req.body.status, req.params.id]);
-  await addAudit(`${req.user.name} (${req.user.id})`, `${req.body.status} Leave ${req.params.id}`, req.params.id, 'Info', req.ip);
+  const existing = await queryOne('SELECT * FROM leave_requests WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Leave request not found' });
+
+  const nextStatus = req.body.status;
+  await execSql('UPDATE leave_requests SET status = ? WHERE id = ?', [nextStatus, req.params.id]);
+
+  // Deduct leave balance & record On Leave attendance entry when approving from Pending
+  if (nextStatus === 'Approved' && existing.status !== 'Approved') {
+    const empRow = await queryOne('SELECT leave_balance_json FROM employees WHERE id = ?', [existing.employee_id]);
+    if (empRow) {
+      const bal = JSON.parse(empRow.leave_balance_json || '{}');
+      const keyMap = {
+        'Casual Leave': 'casual',
+        'Sick Leave': 'sick',
+        'Earned Leave': 'earned',
+        'Comp-Off': 'compOff',
+      };
+      const balKey = keyMap[existing.type];
+      if (balKey && typeof bal[balKey] === 'number') {
+        bal[balKey] = Math.max(0, bal[balKey] - Number(existing.days || 1));
+        await execSql('UPDATE employees SET leave_balance_json = ? WHERE id = ?', [
+          JSON.stringify(bal),
+          existing.employee_id,
+        ]);
+      }
+    }
+    const attId = `ATT-${Date.now().toString().slice(-5)}`;
+    await execSql(
+      'INSERT OR IGNORE INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [attId, existing.employee_id, existing.from_date, '—', '—', '0h 00m', 'Leave', 'On Leave', `${existing.type} (${existing.days}d)`]
+    );
+  }
+
+  await addAudit(`${req.user.name} (${req.user.id})`, `${nextStatus} Leave ${req.params.id}`, req.params.id, 'Info', req.ip);
   return res.json({ ok: true });
+});
+
+// --- MONTHLY PAYROLL RUN (Owner / HR) ---
+app.post('/api/payroll/run', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can run monthly payroll' });
+  }
+  const { month = 'December 2026', payDate = '2026-12-31' } = req.body || {};
+  const activeEmps = await queryAll('SELECT * FROM employees WHERE is_active = 1');
+  let generatedCount = 0;
+
+  for (const row of activeEmps) {
+    const emp = mapEmployee(row);
+    const absRow = await queryOne(
+      "SELECT COUNT(*) as cnt FROM attendance_logs WHERE employee_id = ? AND status = 'Absent'",
+      [emp.id]
+    );
+    const lopDays = Number(absRow?.cnt || 0);
+    const paidDays = Math.max(0, 30 - lopDays);
+    const factor = paidDays / 30;
+
+    const monthlyGross = (emp.ctcAnnual || 1200000) / 12;
+    const earnings = {
+      basic: Math.round(monthlyGross * 0.5 * factor),
+      hra: Math.round(monthlyGross * 0.25 * factor),
+      specialAllowance: Math.round(monthlyGross * 0.2 * factor),
+      conveyanceAndLta: Math.round(monthlyGross * 0.05 * factor),
+    };
+
+    const annualGross = emp.ctcAnnual || 1200000;
+    const isOld = emp.statutory?.taxRegime === 'Old';
+    const decl = emp.statutory?.taxDeclaration || { sec80c: 150000, sec80d: 25000, hraExempt: 180000 };
+    const taxable = isOld
+      ? Math.max(0, annualGross - 50000 - Math.min(150000, Number(decl.sec80c || 0)) - Math.min(75000, Number(decl.sec80d || 0)) - Number(decl.hraExempt || 0))
+      : Math.max(0, annualGross - 75000);
+    const estAnnualTax = taxable > 700000 ? Math.round(taxable * 0.14) : 0;
+
+    const deductions = {
+      epfEmployee: Math.round(earnings.basic * 0.12),
+      professionalTax: 200,
+      tdsIncomeTax: Math.round(estAnnualTax / 12),
+      healthInsurance: 1200,
+    };
+
+    const cleanMonth = month.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
+    const payId = `PAY-${cleanMonth}-${emp.id}`;
+    const ref = `HDFC-NEFT-${Date.now().toString().slice(-6)}${emp.id.slice(-2)}`;
+
+    await execSql(
+      `INSERT OR REPLACE INTO payslips (id, employee_id, month, pay_date, paid_days, lop_days, bank_ref, earnings_json, deductions_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [payId, emp.id, month, payDate, paidDays, lopDays, ref, JSON.stringify(earnings), JSON.stringify(deductions)]
+    );
+    generatedCount++;
+  }
+
+  await addAudit(`${req.user.name} (${req.user.id})`, `Ran Payroll for ${month} (${generatedCount} employees)`, 'Payroll', 'Sensitive', req.ip);
+  return res.json({ ok: true, count: generatedCount, month });
 });
 
 // --- DOCUMENT VAULT ---

@@ -12,13 +12,13 @@
   }
 
   body {
-    background-color: #faf9f6;
-    color: #18181b;
+    background-color: #f3f5fb;
+    color: #0f172a;
   }
 
   body.dark-mode {
-    background-color: #0e0f12;
-    color: #e4e4e7;
+    background-color: #0b0f19;
+    color: #e2e8f0;
   }
 }
 
@@ -30,11 +30,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(113, 113, 122, 0.25);
+  background: rgba(99, 102, 241, 0.25);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(234, 88, 12, 0.5);
+  background: rgba(99, 102, 241, 0.55);
 }
 
 @media print {

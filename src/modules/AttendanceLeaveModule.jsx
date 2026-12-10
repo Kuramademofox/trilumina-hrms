@@ -23,6 +23,7 @@ import {
   InputField,
   SelectField,
 } from '../components/UI';
+import { DonutChart, BarChart } from '../components/Charts';
 
 const LOG_FILTERS = ['All', 'Absent', 'On Leave', 'Late', 'Present (Grace)', 'Present'];
 
@@ -305,7 +306,7 @@ export default function AttendanceLeaveModule() {
       </div>
 
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap gap-2 border-b border-zinc-800/40 pb-3">
+      <div className="flex flex-wrap gap-2 border-b border-slate-200/60 dark:border-slate-800/60 pb-3">
         {[
           { id: 'attendance', label: 'Daily Attendance Log' },
           { id: 'absent', label: `Absent & Attendance Summary (${totalAbsentCount} Absent)` },
@@ -317,10 +318,10 @@ export default function AttendanceLeaveModule() {
             onClick={() => setTab(t.id)}
             className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
               tab === t.id
-                ? 'bg-[#ea580c] text-white'
+                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
                 : isLight
-                ? 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                : 'bg-[#16181e] text-zinc-400 hover:text-white'
+                ? 'bg-white border border-slate-200 text-slate-600 hover:bg-indigo-50'
+                : 'bg-[#16181e] text-slate-400 hover:text-white'
             }`}
           >
             {t.label}
@@ -338,10 +339,10 @@ export default function AttendanceLeaveModule() {
                 onClick={() => setStatusFilter(f)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer border transition-all ${
                   statusFilter === f
-                    ? 'bg-[#ea580c] border-[#ea580c] text-white'
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
                     : isLight
-                    ? 'bg-white border-zinc-200 text-zinc-600 hover:bg-zinc-50'
-                    : 'bg-[#141519] border-[#25272e] text-zinc-400'
+                    ? 'bg-white border-slate-200 text-slate-600 hover:bg-indigo-50'
+                    : 'bg-[#141519] border-[#25272e] text-slate-400'
                 }`}
               >
                 {f}
@@ -409,7 +410,46 @@ export default function AttendanceLeaveModule() {
 
       {/* Tab 2: Absent & Attendance Summary per Employee */}
       {tab === 'absent' && (
-        <Card className="overflow-x-auto">
+        <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <Card className="lg:col-span-5 p-6 space-y-3">
+              <h3 className="text-sm font-semibold">Attendance Status Mix</h3>
+              <p className="text-xs text-slate-500">Breakdown of logged workdays across status types</p>
+              <DonutChart
+                size={156}
+                centerLabel="Records"
+                centerValue={employeeSummary.reduce(
+                  (s, r) => s + r.present + r.grace + r.late + r.onLeave + r.absent,
+                  0
+                )}
+                data={[
+                  { label: 'Present', value: employeeSummary.reduce((s, r) => s + r.present, 0), color: '#10b981' },
+                  { label: 'Grace (15m)', value: employeeSummary.reduce((s, r) => s + r.grace, 0), color: '#06b6d4' },
+                  { label: 'Late', value: employeeSummary.reduce((s, r) => s + r.late, 0), color: '#f59e0b' },
+                  { label: 'On Leave', value: employeeSummary.reduce((s, r) => s + r.onLeave, 0), color: '#8b5cf6' },
+                  { label: 'Absent', value: employeeSummary.reduce((s, r) => s + r.absent, 0), color: '#f43f5e' },
+                ]}
+              />
+            </Card>
+            <Card className="lg:col-span-7 p-6 space-y-3">
+              <h3 className="text-sm font-semibold">Absent & Late Days by Employee</h3>
+              <p className="text-xs text-slate-500">Combined unexcused absent and late check-ins per person</p>
+              <BarChart
+                height={155}
+                data={employeeSummary.slice(0, 8).map((r) => ({
+                  label: r.emp.name.split(' ')[0],
+                  value: r.absent + r.late,
+                  gradient:
+                    r.absent > 0
+                      ? 'linear-gradient(135deg, #f43f5e, #ec4899)'
+                      : 'linear-gradient(135deg, #f59e0b, #fbbf24)',
+                }))}
+                formatValue={(v) => `${v}d`}
+              />
+            </Card>
+          </div>
+
+          <Card className="overflow-x-auto">
           <div className="px-6 py-4 border-b border-zinc-800/40 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-base font-semibold">Employee Absent Days & Attendance Breakdown</h3>
@@ -458,6 +498,7 @@ export default function AttendanceLeaveModule() {
             </tbody>
           </table>
         </Card>
+        </div>
       )}
 
       {/* Tab 3: Leave Requests */}

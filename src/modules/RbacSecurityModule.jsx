@@ -159,7 +159,7 @@ export default function RbacSecurityModule() {
               <button
                 onClick={() => toggleSecurityFlag(ctrl.key, ctrl.label)}
                 className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                  active ? 'bg-[#ea580c]' : 'bg-zinc-700'
+                  active ? 'bg-indigo-600' : 'bg-zinc-700'
                 }`}
                 aria-label={ctrl.label}
               >
@@ -190,10 +190,10 @@ export default function RbacSecurityModule() {
                 onClick={() => setSelectedRoleTab(r)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
                   selectedRoleTab === r
-                    ? 'bg-[#ea580c] text-white'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
                     : isLight
-                    ? 'bg-zinc-100 text-zinc-700'
-                    : 'bg-[#1a1b21] text-zinc-400 hover:text-white'
+                    ? 'bg-slate-100 text-slate-700 hover:bg-indigo-50'
+                    : 'bg-[#1a1b21] text-slate-400 hover:text-white'
                 }`}
               >
                 {r}
@@ -226,7 +226,7 @@ export default function RbacSecurityModule() {
               {MODULES.map((mod) => {
                 const perms = roleDef.permissions[mod.id] || {};
                 return (
-                  <tr key={mod.id} className="hover:bg-[#ea580c]/5">
+                  <tr key={mod.id} className="hover:bg-indigo-500/5">
                     <td className="px-4 py-3 font-medium">{mod.label}</td>
                     {PERM_KEYS.map((p) => {
                       const on = Boolean(perms[p.key]);
@@ -275,7 +275,7 @@ export default function RbacSecurityModule() {
           </thead>
           <tbody className="divide-y divide-zinc-800/40">
             {auditLogs.slice(0, 15).map((a) => (
-              <tr key={a.id} className="hover:bg-[#ea580c]/5">
+              <tr key={a.id} className="hover:bg-indigo-500/5">
                 <td className="px-4 py-3 font-mono text-[11px] text-zinc-400">{a.timestamp}</td>
                 <td className="px-4 py-3 font-medium">{a.actor}</td>
                 <td className="px-4 py-3">{a.action}</td>

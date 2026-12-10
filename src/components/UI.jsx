@@ -29,23 +29,23 @@ export function Card({ children, className = '', onClick }) {
 }
 
 const LIGHT_BADGE = {
-  terracotta: 'bg-orange-50 text-orange-700 border-orange-200',
+  terracotta: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
   amber: 'bg-amber-50 text-amber-700 border-amber-200',
   rose: 'bg-rose-50 text-rose-700 border-rose-200',
-  sky: 'bg-sky-50 text-sky-700 border-sky-200',
-  purple: 'bg-purple-50 text-purple-700 border-purple-200',
-  neutral: 'bg-stone-100 text-stone-600 border-stone-200',
+  sky: 'bg-cyan-50 text-cyan-700 border-cyan-200',
+  purple: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
+  neutral: 'bg-slate-100 text-slate-600 border-slate-200',
 };
 
 const DARK_BADGE = {
-  terracotta: 'bg-[#ea580c]/15 text-[#fb923c] border-[#ea580c]/30',
-  emerald: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30',
-  amber: 'bg-amber-500/15 text-amber-400 border-amber-500/30',
-  rose: 'bg-rose-500/15 text-rose-400 border-rose-500/30',
-  sky: 'bg-sky-500/15 text-sky-400 border-sky-500/30',
-  purple: 'bg-purple-500/15 text-purple-400 border-purple-500/30',
-  neutral: 'bg-zinc-500/15 text-zinc-300 border-zinc-500/25',
+  terracotta: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
+  emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+  amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+  rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+  sky: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+  purple: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
+  neutral: 'bg-slate-500/15 text-slate-300 border-slate-500/25',
 };
 
 export function Badge({ children, tone = 'neutral', className = '' }) {
@@ -76,15 +76,15 @@ export function Button({
     lg: 'px-5 py-2.5 text-sm',
   };
   const variants = {
-    primary: 'bg-[#ea580c] hover:bg-[#dc4e07] text-white shadow-xs',
+    primary: 'bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-sm shadow-indigo-500/20',
     secondary: isDark
-      ? 'bg-[#1c1e24] hover:bg-[#25272e] text-zinc-200 border border-[#2e303a]'
-      : 'bg-white hover:bg-stone-50 text-zinc-800 border border-stone-200',
+      ? 'bg-[#1c1e2a] hover:bg-[#252838] text-zinc-200 border border-[#2e3246]'
+      : 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 shadow-2xs',
     ghost: isDark
-      ? 'hover:bg-[#1e2026] text-zinc-300'
-      : 'hover:bg-stone-100 text-zinc-600',
-    danger: 'bg-rose-600 hover:bg-rose-500 text-white',
-    success: 'bg-emerald-600 hover:bg-emerald-500 text-white',
+      ? 'hover:bg-[#1e202c] text-zinc-300'
+      : 'hover:bg-slate-100 text-slate-600',
+    danger: 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white',
+    success: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white',
   };
   return (
     <button
@@ -136,7 +136,7 @@ export function SectionHeader({ eyebrow, title, subtitle, actions }) {
     <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
       <div>
         {eyebrow && (
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#ea580c] mb-1">
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600 mb-1">
             {eyebrow}
           </p>
         )}
@@ -177,8 +177,8 @@ export function SegmentedTabs({ tabs, active, onChange }) {
             className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
               isActive
                 ? isDark
-                  ? 'bg-[#ea580c] text-white shadow-xs'
-                  : 'bg-white text-zinc-900 shadow-xs border border-stone-200/60'
+                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                  : 'bg-white text-indigo-700 shadow-xs border border-indigo-200/70'
                 : isDark
                 ? 'text-zinc-400 hover:text-white'
                 : 'text-zinc-600 hover:text-zinc-900'
@@ -197,27 +197,36 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'terracotta', 
   const { theme } = useHrms();
   const isDark = theme === 'dark';
   const iconColors = {
-    terracotta: isDark ? 'bg-[#ea580c]/15 text-[#fb923c]' : 'bg-orange-50 text-[#ea580c]',
-    emerald: isDark ? 'bg-emerald-500/15 text-emerald-400' : 'bg-emerald-50 text-emerald-600',
-    sky: isDark ? 'bg-sky-500/15 text-sky-400' : 'bg-sky-50 text-sky-600',
-    amber: isDark ? 'bg-amber-500/15 text-amber-400' : 'bg-amber-50 text-amber-600',
-    purple: isDark ? 'bg-purple-500/15 text-purple-400' : 'bg-purple-50 text-purple-600',
+    terracotta: 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25',
+    emerald: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25',
+    sky: 'bg-gradient-to-br from-sky-500 to-cyan-500 text-white shadow-sm shadow-sky-500/25',
+    amber: 'bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm shadow-amber-500/25',
+    purple: 'bg-gradient-to-br from-fuchsia-500 to-pink-600 text-white shadow-sm shadow-fuchsia-500/25',
+  };
+  const topBorder = {
+    terracotta: 'border-t-indigo-500',
+    emerald: 'border-t-emerald-500',
+    sky: 'border-t-cyan-500',
+    amber: 'border-t-amber-500',
+    purple: 'border-t-fuchsia-500',
   };
   return (
     <Card
       onClick={onClick}
-      className={`p-5 ${onClick ? 'cursor-pointer hover:border-[#ea580c]/50' : ''}`}
+      className={`p-5 border-t-[3px] ${topBorder[tone] || topBorder.terracotta} ${
+        onClick ? 'cursor-pointer hover:-translate-y-0.5 hover:shadow-md' : ''
+      }`}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className={`text-xs font-medium ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+          <p className={`text-xs font-semibold ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>
             {label}
           </p>
-          <p className={`text-2xl font-bold mt-1.5 tracking-tight ${isDark ? 'text-white' : 'text-zinc-900'}`}>
+          <p className={`text-2xl font-bold mt-1.5 tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             {value}
           </p>
           {hint && (
-            <p className={`text-[11px] mt-1.5 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+            <p className={`text-[11px] mt-1.5 ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>
               {hint}
             </p>
           )}
@@ -284,7 +293,7 @@ export function InputField({ label, className = '', ...props }) {
         </span>
       )}
       <input
-        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all focus:border-[#ea580c] ${
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all focus:border-indigo-500 ${
           isDark
             ? 'bg-[#0e0f12] border-[#282a32] text-zinc-100 placeholder:text-zinc-500'
             : 'bg-stone-50/70 border-stone-200 text-zinc-900 placeholder:text-zinc-400 focus:bg-white'
@@ -306,7 +315,7 @@ export function SelectField({ label, options = [], className = '', ...props }) {
         </span>
       )}
       <select
-        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all focus:border-[#ea580c] ${
+        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all focus:border-indigo-500 ${
           isDark
             ? 'bg-[#0e0f12] border-[#282a32] text-zinc-100'
             : 'bg-stone-50/70 border-stone-200 text-zinc-900 focus:bg-white'
@@ -412,7 +421,7 @@ export function ImageUploadTile({ label, hint, src, canEdit, onUpload, onRemove,
 
       {canEdit && (
         <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-stone-300 bg-white text-zinc-800 hover:bg-stone-50 text-xs font-semibold cursor-pointer">
-          <Upload className="w-3.5 h-3.5 text-[#ea580c]" />
+          <Upload className="w-3.5 h-3.5 text-indigo-600" />
           <span>{src ? `Replace ${label}` : `Upload ${label}`}</span>
           <input type="file" accept="image/*" onChange={handleFile} className="hidden" />
         </label>

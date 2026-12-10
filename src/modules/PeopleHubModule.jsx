@@ -270,21 +270,21 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               setSelectedId(null);
               setRevealed(false);
             }}
-            className="inline-flex items-center gap-2 text-xs font-semibold text-zinc-500 hover:text-[#ea580c] cursor-pointer"
+            className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-indigo-600 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" /> Back to People Directory
           </button>
         )}
 
         {/* Employee Header Card */}
-        <Card className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <Card className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-t-4 border-t-indigo-500">
           <div className="flex items-center gap-4">
             <div className="relative group">
               <Avatar name={selectedEmp.name} color={selectedEmp.avatarColor} src={selectedEmp.profileImage} size="lg" />
               {(isAdminOrHr || isOwnProfile) && (
                 <label
                   title="Upload Profile Photo"
-                  className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-[#ea580c] text-white flex items-center justify-center shadow-sm cursor-pointer hover:bg-[#dc4e07]"
+                  className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-sm cursor-pointer hover:bg-indigo-500"
                 >
                   <Camera className="w-3 h-3" />
                   <input
@@ -420,20 +420,20 @@ export default function PeopleHubModule({ globalSearch = '' }) {
 
         {activeTab === 'profile' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <Card className="p-6 space-y-3 text-sm">
+            <Card className="p-6 space-y-3 text-sm border-l-4 border-l-indigo-500">
               <h3 className="font-semibold text-base mb-2">Work & Contact Details</h3>
-              <p className="flex items-center gap-2.5 text-zinc-500">
-                <Mail className="w-4 h-4 text-[#ea580c]" /> {selectedEmp.email}
+              <p className="flex items-center gap-2.5 text-slate-500">
+                <Mail className="w-4 h-4 text-indigo-500" /> {selectedEmp.email}
               </p>
-              <p className="flex items-center gap-2.5 text-zinc-500">
-                <Phone className="w-4 h-4 text-[#ea580c]" />
+              <p className="flex items-center gap-2.5 text-slate-500">
+                <Phone className="w-4 h-4 text-emerald-500" />
                 {canViewPii ? selectedEmp.phone : '+91 ••••• •' + selectedEmp.phone.slice(-4)}
               </p>
-              <p className="flex items-center gap-2.5 text-zinc-500">
-                <MapPin className="w-4 h-4 text-[#ea580c]" /> {selectedEmp.location} ({selectedEmp.workMode})
+              <p className="flex items-center gap-2.5 text-slate-500">
+                <MapPin className="w-4 h-4 text-cyan-500" /> {selectedEmp.location} ({selectedEmp.workMode})
               </p>
-              <p className="flex items-center gap-2.5 text-zinc-500">
-                <UserCheck className="w-4 h-4 text-[#ea580c]" /> Reports to: {manager ? manager.name : 'Founder / Board'}
+              <p className="flex items-center gap-2.5 text-slate-500">
+                <UserCheck className="w-4 h-4 text-violet-500" /> Reports to: {manager ? manager.name : 'Founder / Board'}
               </p>
               <div className="pt-3 flex flex-wrap gap-1.5">
                 {selectedEmp.skills.map((s) => (
@@ -602,7 +602,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
             <Card className="p-6 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-base flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-[#ea580c]" /> Vault Documents
+                  <FileText className="w-4 h-4 text-indigo-500" /> Vault Documents
                 </h3>
                 <Button size="sm" variant="secondary" onClick={() => navigateTo('payroll', 'vault')}>
                   Manage Vault
@@ -619,7 +619,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
             <Card className="p-6 space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-semibold text-base flex items-center gap-2">
-                  <Laptop className="w-4 h-4 text-[#ea580c]" /> Assigned Assets
+                  <Laptop className="w-4 h-4 text-cyan-500" /> Assigned Assets
                 </h3>
                 <Button size="sm" variant="secondary" onClick={() => navigateTo('time', 'tracking')}>
                   Assign Asset
@@ -821,7 +821,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               setSelectedId(emp.id);
               setProfileTab('profile');
             }}
-            className="p-5 cursor-pointer hover:border-[#ea580c]/60"
+            className="p-5 cursor-pointer hover:border-indigo-500/70 hover:shadow-md border-t-4 border-t-indigo-500/80"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -853,7 +853,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
       >
         <form onSubmit={handleCreateEmployee} className="space-y-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#ea580c] mb-3">1. Basic Profile & Role</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-3">1. Basic Profile & Role</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <InputField label="Full Name" required placeholder="e.g., Aarav Patel" value={newEmp.name} onChange={(e) => setNewEmp({ ...newEmp, name: e.target.value })} />
               <InputField label="Work Email (Login ID)" type="email" required placeholder="aarav@trilumina.in" value={newEmp.email} onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })} />
@@ -872,7 +872,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           </div>
 
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#ea580c] mb-3">2. Statutory & Salary Bank (Optional)</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600 mb-3">2. Statutory & Salary Bank (Optional)</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <InputField label="PAN Number" placeholder="ABCDE1234F" value={newEmp.pan} onChange={(e) => setNewEmp({ ...newEmp, pan: e.target.value })} />
               <InputField label="EPFO UAN" placeholder="101234567890" value={newEmp.uan} onChange={(e) => setNewEmp({ ...newEmp, uan: e.target.value })} />
@@ -884,7 +884,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           </div>
 
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#ea580c] mb-3">3. Profile, PAN & Aadhaar Images (Optional)</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-violet-600 mb-3">3. Profile, PAN & Aadhaar Images (Optional)</p>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
               {[
                 { key: 'profileImage', label: 'Profile Photo', max: 500 },
@@ -893,7 +893,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               ].map((imgField) => (
                 <label
                   key={imgField.key}
-                  className="p-3 rounded-xl border border-dashed border-stone-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:border-[#ea580c] text-center"
+                  className="p-3 rounded-xl border border-dashed border-slate-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:border-indigo-500 text-center"
                 >
                   {newEmp[imgField.key] ? (
                     <img src={newEmp[imgField.key]} alt={imgField.label} className="w-16 h-12 object-cover rounded-lg" />

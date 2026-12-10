@@ -145,10 +145,10 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
             onClick={() => setCat(c)}
             className={`px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
               cat === c
-                ? 'bg-[#ea580c] text-white'
+                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
                 : isLight
-                ? 'bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50'
-                : 'bg-[#141519] border border-[#25272e] text-zinc-400 hover:text-white'
+                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+                : 'bg-[#141519] border border-[#25272e] text-slate-400 hover:text-white'
             }`}
           >
             {c}
@@ -164,7 +164,7 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
             <Card key={doc.id} className="p-5 flex flex-col justify-between">
               <div>
                 <div className="flex items-start justify-between gap-2">
-                  <div className="w-10 h-10 rounded-xl bg-[#ea580c]/15 text-[#fb923c] flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-500 flex items-center justify-center shrink-0">
                     <FileText className="w-5 h-5" />
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -223,7 +223,7 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
         {previewDoc && (
           <div className="space-y-4">
             {securitySettings.documentWatermarking && (
-              <div className="px-3.5 py-2 rounded-xl bg-[#ea580c]/10 border border-[#ea580c]/30 text-xs text-[#fb923c] flex items-center justify-between">
+              <div className="px-3.5 py-2 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-xs text-indigo-500 flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 font-medium">
                   <ShieldCheck className="w-4 h-4" /> Watermark Active: {currentUser.name} ({currentUser.id})
                 </span>

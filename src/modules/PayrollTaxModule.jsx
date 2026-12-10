@@ -6,6 +6,7 @@ import {
   ReceiptIndianRupee,
   Lock,
   Save,
+  Play,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -20,6 +21,7 @@ import {
   InputField,
   formatINR,
 } from '../components/UI';
+import { DonutChart, BarChart } from '../components/Charts';
 
 function calcTaxOld(gross, sec80c, sec80d, hraExempt) {
   const stdDed = 50000;
@@ -61,6 +63,9 @@ export default function PayrollTaxModule() {
   const isLight = theme === 'light';
   const [selectedEmpId, setSelectedEmpId] = useState(currentUser.id);
   const [activeSlip, setActiveSlip] = useState(null);
+  const [runModal, setRunModal] = useState(false);
+  const [runForm, setRunForm] = useState({ month: 'December 2026', payDate: '2026-12-31' });
+  const [runningPayroll, setRunningPayroll] = useState(false);
 
   const targetEmp =
     employees.find((e) => e.id === (isPrivileged ? selectedEmpId : currentUser.id)) ||
@@ -153,6 +158,27 @@ export default function PayrollTaxModule() {
 
   const sumObj = (obj) => Object.values(obj).reduce((a, b) => a + Number(b || 0), 0);
 
+  const handleRunPayroll = async (e) => {
+    e.preventDefault();
+    setRunningPayroll(true);
+    try {
+      const res = await api('/api/payroll/run', {
+        method: 'POST',
+        body: JSON.stringify(runForm),
+      });
+      await refreshData();
+      notify(`Generated ${res.count} payslips for ${res.month} (Absent LOP applied)`);
+      setRunModal(false);
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setRunningPayroll(false);
+    }
+  };
+
+  const latestSlip = displaySlips[0];
+  const latestNet = latestSlip ? Math.max(0, sumObj(latestSlip.earnings) - sumObj(latestSlip.deductions)) : 0;
+
   return (
     <div className="space-y-6">
       <SectionHeader
@@ -164,14 +190,21 @@ export default function PayrollTaxModule() {
             : 'View your monthly payslips and tax configuration (tax & salary are fixed by Management / HR)'
         }
         actions={
-          isPrivileged && (
-            <SelectField
-              value={targetEmp.id}
-              onChange={(e) => setSelectedEmpId(e.target.value)}
-              options={employees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
-              className="min-w-[220px]"
-            />
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            {isAdminOrHr && (
+              <Button size="sm" onClick={() => setRunModal(true)}>
+                <Play className="w-3.5 h-3.5" /> Run Monthly Payroll
+              </Button>
+            )}
+            {isPrivileged && (
+              <SelectField
+                value={targetEmp.id}
+                onChange={(e) => setSelectedEmpId(e.target.value)}
+                options={employees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
+                className="min-w-[220px]"
+              />
+            )}
+          </div>
         }
       />
 
@@ -179,12 +212,12 @@ export default function PayrollTaxModule() {
       {canSeeSalaryAndPayslips ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Card className="p-5">
+            <Card className="p-5 border-t-4 border-t-indigo-500">
               <p className="text-xs text-zinc-500">Annual CTC Package</p>
               <p className="text-2xl font-bold mt-1">{formatINR(effectiveCtc)}</p>
               <p className="text-[11px] text-zinc-400 mt-1">Monthly Gross ~ {formatINR(effectiveCtc / 12)}</p>
             </Card>
-            <Card className="p-5">
+            <Card className="p-5 border-t-4 border-t-violet-500">
               <p className="text-xs text-zinc-500">Selected Tax Regime</p>
               <div className="flex items-center gap-2 mt-1.5">
                 <span className="text-2xl font-bold">{targetEmp.statutory.taxRegime}</span>
@@ -192,7 +225,7 @@ export default function PayrollTaxModule() {
               </div>
               <p className="text-[11px] text-zinc-400 mt-1">PAN: {targetEmp.statutory.pan}</p>
             </Card>
-            <Card className="p-5">
+            <Card className="p-5 border-t-4 border-t-emerald-500">
               <p className="text-xs text-zinc-500">Projected Annual Tax</p>
               <p className="text-2xl font-bold mt-1">
                 {formatINR(targetEmp.statutory.taxRegime === 'New' ? newSim.totalTax : oldSim.totalTax)}
@@ -201,7 +234,7 @@ export default function PayrollTaxModule() {
                 Recommended: {recommendedRegime} Regime
               </p>
             </Card>
-            <Card className="p-5">
+            <Card className="p-5 border-t-4 border-t-cyan-500">
               <p className="text-xs text-zinc-500">Salary Disbursal Bank</p>
               <p className="text-lg font-bold mt-1">{targetEmp.statutory.bank.bankName}</p>
               <p className="text-[11px] text-zinc-400 mt-1">
@@ -210,11 +243,73 @@ export default function PayrollTaxModule() {
             </Card>
           </div>
 
+          {/* Salary Split & Tax Regime Charts */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <Card className="lg:col-span-6 p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold">Latest Paycheck Allocation</h3>
+                  <p className="text-xs text-slate-500">{latestSlip?.month || 'Current Cycle'} Net vs Statutory Deductions</p>
+                </div>
+                <Badge tone="emerald">{formatINR(latestNet)} Net</Badge>
+              </div>
+              {latestSlip && (
+                <DonutChart
+                  size={156}
+                  centerLabel="Gross"
+                  centerValue={formatINR(sumObj(latestSlip.earnings))}
+                  formatValue={(v) => formatINR(v)}
+                  data={[
+                    { label: 'Net Take-Home', value: latestNet, color: '#10b981' },
+                    { label: 'EPF Contribution', value: latestSlip.deductions.epfEmployee, color: '#6366f1' },
+                    { label: 'TDS Income Tax', value: latestSlip.deductions.tdsIncomeTax, color: '#f59e0b' },
+                    {
+                      label: 'PT & Health Ins.',
+                      value: (latestSlip.deductions.professionalTax || 0) + (latestSlip.deductions.healthInsurance || 0),
+                      color: '#ec4899',
+                    },
+                  ]}
+                />
+              )}
+            </Card>
+
+            <Card className="lg:col-span-6 p-6 space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-sm font-semibold">Old vs New Tax Regime (Annual)</h3>
+                  <p className="text-xs text-slate-500">Annual liability comparison with 4% cess</p>
+                </div>
+                <Badge tone="sky">Optimal: {recommendedRegime}</Badge>
+              </div>
+              <BarChart
+                height={155}
+                formatValue={(v) => formatINR(v)}
+                data={[
+                  {
+                    label: 'New Regime',
+                    value: newSim.totalTax,
+                    gradient: 'linear-gradient(135deg, #06b6d4, #6366f1)',
+                  },
+                  {
+                    label: 'Old Regime',
+                    value: oldSim.totalTax,
+                    gradient: 'linear-gradient(135deg, #8b5cf6, #ec4899)',
+                  },
+                  {
+                    label: 'Tax Saved',
+                    value: Math.abs(newSim.totalTax - oldSim.totalTax),
+                    gradient: 'linear-gradient(135deg, #10b981, #14b8a6)',
+                  },
+                ]}
+              />
+            </Card>
+          </div>
+
           {/* Payslips History */}
           <Card className="overflow-x-auto">
             <div className="px-6 py-4 border-b border-zinc-800/40 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <ReceiptIndianRupee className="w-4 h-4 text-[#fb923c]" />
+                <ReceiptIndianRupee className="w-4 h-4 text-indigo-500" />
                 <h2 className="text-base font-semibold">Monthly Payslips — {targetEmp.name}</h2>
               </div>
               <Badge tone="neutral">{displaySlips.length} statements</Badge>
@@ -337,7 +432,7 @@ export default function PayrollTaxModule() {
           <div
             className={`p-5 rounded-xl border ${
               targetEmp.statutory?.taxRegime === 'New'
-                ? 'border-[#ea580c] bg-[#ea580c]/5'
+                ? 'border-indigo-500 bg-indigo-500/5'
                 : isLight
                 ? 'border-zinc-200 bg-zinc-50'
                 : 'border-[#25272e] bg-[#101115]'
@@ -352,7 +447,7 @@ export default function PayrollTaxModule() {
               <div className="flex justify-between"><span className="text-zinc-400">Taxable Income</span><span>{formatINR(newSim.taxable)}</span></div>
               <div className="flex justify-between pt-2 border-t border-zinc-800/40 font-bold text-sm">
                 <span>Annual Tax + Cess (4%)</span>
-                <span className="text-[#fb923c]">{formatINR(newSim.totalTax)}</span>
+                <span className="text-indigo-500">{formatINR(newSim.totalTax)}</span>
               </div>
               <div className="flex justify-between text-zinc-400">
                 <span>Est. Monthly TDS</span>
@@ -364,7 +459,7 @@ export default function PayrollTaxModule() {
           <div
             className={`p-5 rounded-xl border ${
               targetEmp.statutory?.taxRegime === 'Old'
-                ? 'border-[#ea580c] bg-[#ea580c]/5'
+                ? 'border-violet-500 bg-violet-500/5'
                 : isLight
                 ? 'border-zinc-200 bg-zinc-50'
                 : 'border-[#25272e] bg-[#101115]'
@@ -379,7 +474,7 @@ export default function PayrollTaxModule() {
               <div className="flex justify-between"><span className="text-zinc-400">Taxable Income</span><span>{formatINR(oldSim.taxable)}</span></div>
               <div className="flex justify-between pt-2 border-t border-zinc-800/40 font-bold text-sm">
                 <span>Annual Tax + Cess (4%)</span>
-                <span className="text-[#fb923c]">{formatINR(oldSim.totalTax)}</span>
+                <span className="text-violet-500">{formatINR(oldSim.totalTax)}</span>
               </div>
               <div className="flex justify-between text-zinc-400">
                 <span>Est. Monthly TDS</span>
@@ -464,6 +559,41 @@ export default function PayrollTaxModule() {
             </div>
           </div>
         )}
+      </Modal>
+
+      {/* Run Monthly Payroll Modal (Owner / HR) */}
+      <Modal
+        open={runModal}
+        onClose={() => setRunModal(false)}
+        title="Run Monthly Payroll Batch"
+        subtitle="Calculates Basic/HRA/Allowances, EPF, TDS and deducts unexcused Absent days as LOP across active employees"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleRunPayroll} className="space-y-4">
+          <InputField
+            label="Payroll Month Label"
+            required
+            value={runForm.month}
+            onChange={(e) => setRunForm({ ...runForm, month: e.target.value })}
+            placeholder="December 2026"
+          />
+          <InputField
+            label="Salary Credit Date"
+            type="date"
+            required
+            value={runForm.payDate}
+            onChange={(e) => setRunForm({ ...runForm, payDate: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setRunModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={runningPayroll}>
+              <Play className="w-4 h-4" />
+              {runningPayroll ? 'Processing...' : 'Generate Payslips'}
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );
