@@ -185,9 +185,6 @@ export default function OverviewModule() {
             <p className="text-sm font-serif italic text-indigo-100">
               Where thoughtful teams do their best work.
             </p>
-            <p className="text-xs text-indigo-200">
-              {currentUser.role} • {currentUser.department} • {currentUser.location}
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">

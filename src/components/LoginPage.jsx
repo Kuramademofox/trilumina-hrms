@@ -77,9 +77,6 @@ export default function LoginPage() {
               Where thoughtful teams do their{' '}
               <span className={`italic ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>best work.</span>
             </h1>
-            <p className={`text-sm mt-3 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
-              Sign in with your Trilumina credentials. People records, WFH rhythm, payslips, and private statutory documents are cleanly scoped by role.
-            </p>
           </div>
 
           {/* Quick Directory Reference for Testing */}
@@ -94,7 +91,6 @@ export default function LoginPage() {
               <span className={`text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
                 <KeyRound className="w-3.5 h-3.5" /> Employee Accounts (Click to Fill)
               </span>
-              <span className={`text-[11px] font-mono ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Pass: Trilumina@2026</span>
             </div>
 
             <div className="space-y-1.5">
