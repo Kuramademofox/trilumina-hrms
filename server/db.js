@@ -5,9 +5,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const fallbackFile = process.env.VERCEL ? 'file:/tmp/trilumina_hrms.db' : `file:${path.join(__dirname, 'trilumina_hrms.db')}`;
-const url = process.env.TURSO_DATABASE_URL || fallbackFile;
+const TURSO_CLOUD_URL = 'libsql://trilumina-kuramademonfox.aws-ap-south-1.turso.io';
 const authToken = process.env.TURSO_AUTH_TOKEN || undefined;
+const fallbackFile = process.env.VERCEL
+  ? 'file:/tmp/trilumina_hrms.db'
+  : `file:${path.join(__dirname, 'trilumina_hrms.db')}`;
+const url = process.env.TURSO_DATABASE_URL || (authToken ? TURSO_CLOUD_URL : fallbackFile);
 
 export const db = createClient({
   url,
