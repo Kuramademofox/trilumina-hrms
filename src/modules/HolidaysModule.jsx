@@ -120,7 +120,7 @@ export default function HolidaysModule() {
           }`}
         >
           <h2 className="text-base font-bold flex items-center gap-2">
-            <CalendarDays className="w-4 h-4 text-[#F26522]" />
+            <CalendarDays className="w-4 h-4 text-indigo-500" />
             Holidays List
           </h2>
           <span className="text-xs text-slate-500">
@@ -163,10 +163,10 @@ export default function HolidaysModule() {
                 setPage(1);
               }}
               placeholder="Search holidays..."
-              className={`w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs outline-none focus:border-[#F26522] ${
+              className={`w-full pl-8 pr-3 py-1.5 rounded-lg border text-xs outline-none focus:border-indigo-500 ${
                 isDark
                   ? 'bg-[#10131A] border-[#2B303D] text-slate-100 placeholder:text-slate-500'
-                  : 'bg-white border-[#E5E7EB] text-[#111827] placeholder:text-slate-400'
+                  : 'bg-white border-indigo-200/80 text-slate-900 placeholder:text-slate-400'
               }`}
             />
           </div>
@@ -228,15 +228,9 @@ export default function HolidaysModule() {
                       {h.declaredBy || 'HR Operations'}
                     </td>
                     <td className="px-5 py-3.5">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-semibold text-white ${
-                          h.type === 'Declared Holiday'
-                            ? 'bg-[#03C95A]'
-                            : 'bg-[#03C95A]'
-                        }`}
-                      >
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold text-white bg-emerald-500">
                         <span className="w-1.5 h-1.5 rounded-full bg-white" />
-                        Active
+                        {h.type === 'Declared Holiday' ? 'Declared Active' : 'Active'}
                       </span>
                     </td>
                     {isAdminOrHr && (
@@ -289,7 +283,7 @@ export default function HolidaysModule() {
             >
               Previous
             </button>
-            <span className="px-3 py-1 rounded-lg bg-[#F26522] text-white font-semibold">
+            <span className="px-3 py-1 rounded-lg bg-indigo-600 text-white font-semibold">
               {safePage}
             </span>
             <button

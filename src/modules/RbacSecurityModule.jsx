@@ -159,7 +159,7 @@ export default function RbacSecurityModule() {
               <button
                 onClick={() => toggleSecurityFlag(ctrl.key, ctrl.label)}
                 className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                  active ? 'bg-[#F26522]' : 'bg-zinc-700'
+                  active ? 'bg-indigo-600' : 'bg-zinc-700'
                 }`}
                 aria-label={ctrl.label}
               >
@@ -190,10 +190,10 @@ export default function RbacSecurityModule() {
                 onClick={() => setSelectedRoleTab(r)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
                   selectedRoleTab === r
-                    ? 'bg-[#F26522] text-white shadow-xs'
+                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
                     : isLight
-                    ? 'bg-[#F3F4F6] text-slate-700 hover:bg-[#E5E7EB]'
-                    : 'bg-[#1F232D] text-slate-400 hover:text-white'
+                    ? 'bg-slate-100 text-slate-700 hover:bg-indigo-50'
+                    : 'bg-[#1a1b21] text-slate-400 hover:text-white'
                 }`}
               >
                 {r}

@@ -221,10 +221,10 @@ export default function PerformanceModule() {
           onClick={() => setTab('okrs')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
             tab === 'okrs'
-              ? 'bg-[#F26522] text-white shadow-xs'
+              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
               : isLight
-              ? 'bg-white border border-[#E5E7EB] text-slate-700 hover:bg-[#F3F4F6]'
-              : 'bg-[#171A21] border border-[#272B36] text-slate-400'
+              ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+              : 'bg-[#141519] border border-[#25272e] text-slate-400'
           }`}
         >
           Objectives & Key Results ({visibleObjectives.length})
@@ -233,10 +233,10 @@ export default function PerformanceModule() {
           onClick={() => setTab('reviews')}
           className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
             tab === 'reviews'
-              ? 'bg-[#F26522] text-white shadow-xs'
+              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
               : isLight
-              ? 'bg-white border border-[#E5E7EB] text-slate-700 hover:bg-[#F3F4F6]'
-              : 'bg-[#171A21] border border-[#272B36] text-slate-400'
+              ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+              : 'bg-[#141519] border border-[#25272e] text-slate-400'
           }`}
         >
           Appraisal Reviews ({visibleReviews.length})

@@ -45,54 +45,56 @@ export default function LoginPage() {
     <div
       className={`min-h-screen relative flex items-center justify-center p-4 sm:p-8 ${
         isDark
-          ? 'bg-[#0F1218] text-slate-100'
-          : 'bg-[#F7F8FA] text-[#111827]'
+          ? 'bg-gradient-to-br from-[#0b1020] via-[#151430] to-[#0c1729] text-slate-100'
+          : 'bg-gradient-to-br from-[#dce3f3] via-[#e4dff3] to-[#d8e8f0] text-slate-900'
       }`}
     >
       <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Left Brand & Info */}
         <div className="lg:col-span-6 space-y-6">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-full bg-[#F26522] text-white text-xl font-bold flex items-center justify-center shadow-sm">
+            <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-pink-500 text-white font-serif text-2xl font-bold flex items-center justify-center shadow-lg shadow-indigo-500/25">
               T
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-xl tracking-tight">Trilumina</span>
-                <span className="font-bold text-lg text-[#F26522]">HRMS</span>
+                <span className="font-serif italic text-lg bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent font-semibold">
+                  PeopleOS
+                </span>
               </div>
-              <p className={`text-[11px] uppercase tracking-widest ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                PeopleOS Workspace • Hyderabad
+              <p className={`text-[11px] uppercase tracking-widest ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                Employee & HR Portal • Hyderabad
               </p>
             </div>
           </div>
 
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] mb-2 text-[#F26522]">
-              Trilumina Studio Portal
+            <p className={`text-[11px] font-semibold uppercase tracking-[0.18em] mb-2.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
+              Trilumina Studio Workspace
             </p>
-            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight leading-[1.15]">
+            <h1 className="text-3xl sm:text-4xl font-serif font-medium tracking-tight leading-[1.15]">
               Where thoughtful teams do their{' '}
-              <span className="text-[#F26522]">best work.</span>
+              <span className={`italic ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>best work.</span>
             </h1>
-            <p className={`text-sm mt-3 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
-              Sign in with your Trilumina credentials. Employees, attendance, holidays, WFH screen monitoring, payroll, and goals in one structured portal.
+            <p className={`text-sm mt-3 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+              Sign in with your Trilumina credentials. People records, WFH rhythm, payslips, and private statutory documents are cleanly scoped by role.
             </p>
           </div>
 
           {/* Quick Directory Reference for Testing */}
           <div
-            className={`p-4 rounded-xl border space-y-3 ${
+            className={`p-4 rounded-2xl border space-y-3 ${
               isDark
-                ? 'bg-[#171A21] border-[#272B36]'
-                : 'bg-white border-[#E5E7EB] shadow-xs'
+                ? 'bg-gradient-to-br from-[#13182b] to-[#101425] border-indigo-400/20'
+                : 'bg-gradient-to-br from-[#f7f9ff] to-[#eef2fc] border-indigo-200/80 shadow-sm'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#F26522] inline-flex items-center gap-1.5">
+              <span className={`text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
                 <KeyRound className="w-3.5 h-3.5" /> Employee Accounts (Click to Fill)
               </span>
-              <span className={`text-[11px] font-mono ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>Pass: Trilumina@2026</span>
+              <span className={`text-[11px] font-mono ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Pass: Trilumina@2026</span>
             </div>
 
             <div className="space-y-1.5">
@@ -101,19 +103,19 @@ export default function LoginPage() {
                   key={acc.email}
                   type="button"
                   onClick={() => fillDemo(acc.email)}
-                  className={`w-full text-left px-3 py-2 rounded-lg border text-xs flex items-center justify-between gap-2 cursor-pointer transition-all ${
+                  className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer transition-all ${
                     email === acc.email
-                      ? 'border-[#F26522] bg-[#FFF3ED] text-[#111827]'
+                      ? 'border-indigo-500 bg-indigo-500/15 shadow-xs'
                       : isDark
-                      ? 'border-[#272B36] hover:border-[#F26522]/60'
-                      : 'border-[#E5E7EB] bg-white hover:bg-[#F7F8FA]'
+                      ? 'border-[#252f44] hover:border-indigo-400/50'
+                      : 'border-indigo-200/70 bg-white/70 hover:bg-indigo-50'
                   }`}
                 >
                   <div>
                     <span className="font-semibold">{acc.name}</span>
-                    <span className={`ml-1.5 ${email === acc.email ? 'text-slate-600' : isDark ? 'text-slate-400' : 'text-slate-500'}`}>({acc.email})</span>
+                    <span className={`ml-1.5 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>({acc.email})</span>
                   </div>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-md border shrink-0 ${acc.badge}`}>
+                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${acc.badge}`}>
                     {acc.role}
                   </span>
                 </button>
@@ -124,15 +126,15 @@ export default function LoginPage() {
 
         {/* Right Sign-In Card */}
         <div
-          className={`lg:col-span-6 p-7 sm:p-8 rounded-xl border shadow-sm space-y-6 relative overflow-hidden ${
+          className={`lg:col-span-6 p-7 sm:p-8 rounded-2xl border shadow-xl space-y-6 relative overflow-hidden ${
             isDark
-              ? 'bg-[#171A21] border-[#272B36]'
-              : 'bg-white border-[#E5E7EB]'
+              ? 'bg-gradient-to-br from-[#13182b] to-[#101425] border-indigo-400/20'
+              : 'bg-gradient-to-br from-[#f8faff] to-[#eef2fc] border-indigo-200/80'
           }`}
         >
-          <div className="absolute top-0 left-0 right-0 h-1 bg-[#F26522]" />
+          <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500" />
           <div>
-            <h2 className="text-xl font-bold">Employee Sign In</h2>
+            <h2 className="text-xl font-serif font-medium">Employee Sign In</h2>
             <p className="text-xs text-slate-500 mt-1">
               Authenticated against Trilumina Turso Cloud HR Database
             </p>
