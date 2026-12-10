@@ -192,3 +192,28 @@ CREATE TABLE IF NOT EXISTS wfh_activity (
   last_active_at TEXT,
   status TEXT NOT NULL DEFAULT 'Active'
 );
+
+CREATE TABLE IF NOT EXISTS todos (
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL,
+  title TEXT NOT NULL,
+  priority TEXT NOT NULL DEFAULT 'Medium',
+  due_date TEXT,
+  done INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS leads (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  company TEXT NOT NULL,
+  email TEXT,
+  phone TEXT,
+  source TEXT NOT NULL DEFAULT 'Inbound',
+  stage TEXT NOT NULL DEFAULT 'New',
+  value_inr INTEGER NOT NULL DEFAULT 0,
+  owner_id TEXT,
+  follow_up TEXT,
+  notes TEXT,
+  created_at TEXT NOT NULL
+);

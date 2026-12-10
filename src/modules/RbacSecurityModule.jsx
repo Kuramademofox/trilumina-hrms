@@ -6,11 +6,13 @@ import {
   FileWarning,
   KeyRound,
   Check,
+  Crown,
+  UserPlus,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
 import { MODULES } from '../data/mockData';
-import { Card, SectionHeader, Badge } from '../components/UI';
+import { Card, SectionHeader, Badge, Button, Avatar, Modal, InputField } from '../components/UI';
 
 const PERM_KEYS = [
   { key: 'view', label: 'View' },
@@ -26,6 +28,8 @@ export default function RbacSecurityModule() {
     activeRole,
     rolesConfig,
     securitySettings,
+    employees,
+    isOwner,
     auditLogs,
     can,
     notify,
@@ -35,7 +39,44 @@ export default function RbacSecurityModule() {
 
   const isLight = theme === 'light';
   const [selectedRoleTab, setSelectedRoleTab] = useState('HR');
+  const [coOwnerOpen, setCoOwnerOpen] = useState(false);
+  const [coOwnerForm, setCoOwnerForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'Co-Founder & Managing Partner',
+    phone: '+91 ',
+  });
   const canEditRbac = can('rbac', 'edit');
+  const ownerAccounts = employees.filter((e) => e.rbacRole === 'Owner');
+
+  const handleAddCoOwner = async (e) => {
+    e.preventDefault();
+    if (!coOwnerForm.name.trim() || !coOwnerForm.email.trim()) return;
+    try {
+      const res = await api('/api/employees', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...coOwnerForm,
+          rbacRole: 'Owner',
+          department: 'Executive Leadership',
+          workMode: 'Hybrid',
+        }),
+      });
+      await refreshData();
+      notify(`Added Workspace Owner: ${res.employee.name} (${res.employee.id})`);
+      setCoOwnerOpen(false);
+      setCoOwnerForm({
+        name: '',
+        email: '',
+        password: '',
+        role: 'Co-Founder & Managing Partner',
+        phone: '+91 ',
+      });
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
 
   const togglePermission = async (roleName, modId, permKey) => {
     if (!canEditRbac) {
@@ -99,9 +140,54 @@ export default function RbacSecurityModule() {
         actions={
           <div className="flex items-center gap-2">
             <Badge tone="terracotta">Active Session: {activeRole}</Badge>
+            {isOwner && (
+              <Button size="sm" onClick={() => setCoOwnerOpen(true)}>
+                <UserPlus className="w-3.5 h-3.5" /> Add Another Owner
+              </Button>
+            )}
           </div>
         }
       />
+
+      {/* Workspace Owners & Co-Owners */}
+      {isOwner && (
+        <Card className="p-6 space-y-4 border-l-4 border-l-indigo-500">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold flex items-center gap-2">
+                <Crown className="w-4 h-4 text-amber-500" />
+                Workspace Owners & Co-Owners ({ownerAccounts.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Owners hold unrestricted governance access and remain excluded from Employee lists
+              </p>
+            </div>
+            <Button size="sm" variant="secondary" onClick={() => setCoOwnerOpen(true)}>
+              <UserPlus className="w-3.5 h-3.5" /> Add Co-Owner
+            </Button>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {ownerAccounts.map((ow) => (
+              <div
+                key={ow.id}
+                className={`p-3.5 rounded-xl border flex items-center gap-3 ${
+                  isLight ? 'bg-slate-50/70 border-indigo-200/70' : 'bg-[#101425] border-indigo-400/20'
+                }`}
+              >
+                <Avatar name={ow.name} color={ow.avatarColor} src={ow.profileImage} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <p className="text-xs font-semibold truncate">{ow.name}</p>
+                    <Badge tone="terracotta">Owner</Badge>
+                  </div>
+                  <p className="text-[11px] text-slate-500 truncate">{ow.email}</p>
+                  <p className="text-[10px] text-slate-400 truncate">{ow.role} • {ow.id}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Security & Privacy Toggles */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -291,6 +377,54 @@ export default function RbacSecurityModule() {
           </tbody>
         </table>
       </Card>
+
+      {/* Add Co-Owner Modal */}
+      <Modal
+        open={coOwnerOpen}
+        onClose={() => setCoOwnerOpen(false)}
+        title="Add Another Workspace Owner"
+        subtitle="Grants full Owner governance, RBAC, payroll, and employee management privileges"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleAddCoOwner} className="space-y-4">
+          <InputField
+            label="Full Name"
+            required
+            placeholder="e.g., Siddharth Verma"
+            value={coOwnerForm.name}
+            onChange={(e) => setCoOwnerForm({ ...coOwnerForm, name: e.target.value })}
+          />
+          <InputField
+            label="Work Email (Login ID)"
+            type="email"
+            required
+            placeholder="partner@trilumina.in"
+            value={coOwnerForm.email}
+            onChange={(e) => setCoOwnerForm({ ...coOwnerForm, email: e.target.value })}
+          />
+          <InputField
+            label="Initial Password (min 6 chars)"
+            type="password"
+            placeholder="Default: Trilumina@2026"
+            value={coOwnerForm.password}
+            onChange={(e) => setCoOwnerForm({ ...coOwnerForm, password: e.target.value })}
+          />
+          <InputField
+            label="Executive Title"
+            value={coOwnerForm.role}
+            onChange={(e) => setCoOwnerForm({ ...coOwnerForm, role: e.target.value })}
+          />
+          <InputField
+            label="Phone Number"
+            value={coOwnerForm.phone}
+            onChange={(e) => setCoOwnerForm({ ...coOwnerForm, phone: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setCoOwnerOpen(false)}>Cancel</Button>
+            <Button type="submit"><UserPlus className="w-4 h-4" /> Create Owner Account</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

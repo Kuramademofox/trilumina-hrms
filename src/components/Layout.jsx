@@ -24,6 +24,10 @@ import {
   FolderLock,
   LifeBuoy,
   CalendarDays,
+  ListTodo,
+  Briefcase,
+  BarChart2,
+  Cpu,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
@@ -36,6 +40,15 @@ const NAV_GROUPS = [
     items: [
       { id: 'overview', label: 'Overview', icon: LayoutDashboard, permMod: 'dashboard', activeBg: 'from-indigo-500 to-violet-500 shadow-indigo-500/30', iconBg: 'text-indigo-300' },
       { id: 'people', label: 'Employee Directory', icon: Users, permMod: 'directory', activeBg: 'from-cyan-500 to-blue-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
+      { id: 'todos', label: 'My To-Do List', icon: ListTodo, permMod: 'dashboard', nonOwnerOnly: true, activeBg: 'from-emerald-500 to-cyan-500 shadow-emerald-500/30', iconBg: 'text-emerald-300' },
+    ],
+  },
+  {
+    title: 'Dashboards & CRM',
+    items: [
+      { id: 'attdashboard', label: 'Attendance Dashboard', icon: BarChart2, permMod: 'attendance', activeBg: 'from-violet-500 to-indigo-600 shadow-violet-500/30', iconBg: 'text-violet-300' },
+      { id: 'leads', label: 'Leads DB', icon: Briefcase, permMod: 'dashboard', activeBg: 'from-sky-500 to-indigo-600 shadow-sky-500/30', iconBg: 'text-sky-300' },
+      { id: 'itadmin', label: 'IT Admin', icon: Cpu, permMod: 'tracking', privilegedOnly: true, activeBg: 'from-cyan-500 to-teal-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
     ],
   },
   {
@@ -64,89 +77,24 @@ const NAV_GROUPS = [
   },
 ];
 
-export default function Layout({ children, globalSearch, setGlobalSearch }) {
-  const {
-    activeSpace,
-    setActiveSpace,
-    activeRole,
-    currentUser,
-    isOwner,
-    isPrivileged,
-    canAccessPrivate,
-    canViewTeamRecord,
-    theme,
-    setTheme,
-    can,
-    leaveRequests,
-    tickets,
-    clockedInToday,
-    clockInTime,
-    wfhLive,
-    navigateTo,
-    refreshData,
-    logout,
-    notify,
-    toast,
-    resetDemoData,
-  } = useHrms();
-
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [pwdModal, setPwdModal] = useState(false);
-  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
-  const searchInputRef = useRef(null);
-  const isDark = theme === 'dark';
-
-  useEffect(() => {
-    const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
-        e.preventDefault();
-        searchInputRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, []);
-
-  const pendingLeavesCount = leaveRequests.filter(
-    (l) => l.status === 'Pending' && canViewTeamRecord(l.employeeId)
-  ).length;
-  const openTicketsCount = tickets.filter(
-    (t) => t.status !== 'Resolved' && canAccessPrivate(t.requesterId)
-  ).length;
-
-  const handleToggleClock = async () => {
-    try {
-      const res = await api('/api/attendance/clock', {
-        method: 'POST',
-        body: JSON.stringify({ action: clockedInToday ? 'out' : 'in' }),
-      });
-      await refreshData();
-      notify(
-        clockedInToday
-          ? `Clocked out at ${res.clockOutTime} IST`
-          : `Clocked in at ${res.clockInTime} IST`
-      );
-    } catch (err) {
-      notify(err.message, 'error');
-    }
-  };
-
-  const handleChangePassword = async (e) => {
-    e.preventDefault();
-    try {
-      await api('/api/auth/change-password', {
-        method: 'POST',
-        body: JSON.stringify(pwdForm),
-      });
-      notify('Password updated in database');
-      setPwdModal(false);
-      setPwdForm({ currentPassword: '', newPassword: '' });
-    } catch (err) {
-      notify(err.message, 'error');
-    }
-  };
-
-  const SidebarContent = ({ isMobileDrawer = false }) => (
+// Extracted outside Layout so re-renders (e.g., 2s WFH ticks or search) never reset sidebar scrollTop
+function SidebarRail({
+  isMobileDrawer = false,
+  activeSpace,
+  setActiveSpace,
+  setMobileOpen,
+  can,
+  isPrivileged,
+  isOwner,
+  pendingLeavesCount,
+  openTicketsCount,
+  pendingTodosCount,
+  currentUser,
+  activeRole,
+  onOpenPassword,
+  onLogout,
+}) {
+  return (
     <div className="flex flex-col h-full text-slate-100 select-none">
       {/* Brand Header */}
       <div
@@ -166,9 +114,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             }
           >
             <div className="flex items-center gap-1.5">
-              <span className="font-bold text-sm tracking-tight text-white">
-                Trilumina
-              </span>
+              <span className="font-bold text-sm tracking-tight text-white">Trilumina</span>
               <span className="font-serif italic text-xs text-cyan-300">PeopleOS</span>
             </div>
             <p className="text-[10px] tracking-wider uppercase text-indigo-300/80 flex items-center gap-1">
@@ -188,11 +134,12 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         )}
       </div>
 
-      {/* Navigation Groups */}
+      {/* Scrollable Nav Items (preserves scroll position cleanly across renders) */}
       <nav className="flex-1 px-2.5 py-4 space-y-4 overflow-y-auto overflow-x-hidden">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => {
             if (item.privilegedOnly && !isPrivileged) return false;
+            if (item.nonOwnerOnly && isOwner) return false;
             if (item.hideIfDenied && !can(item.permMod, 'view')) return false;
             return true;
           });
@@ -223,6 +170,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                 let badge = null;
                 if (space.id === 'attendance' && pendingLeavesCount > 0) badge = pendingLeavesCount;
                 if (space.id === 'tickets' && openTicketsCount > 0) badge = openTicketsCount;
+                if (space.id === 'todos' && pendingTodosCount > 0) badge = pendingTodosCount;
 
                 return (
                   <button
@@ -233,7 +181,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                       setActiveSpace(space.id);
                       setMobileOpen(false);
                     }}
-                    className={`relative w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`relative w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                       isMobileDrawer
                         ? 'justify-between'
                         : 'justify-center group-hover/sidebar:justify-between'
@@ -302,22 +250,18 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           </div>
         </div>
 
-        <div
-          className={`gap-2 ${
-            isMobileDrawer ? 'flex' : 'hidden group-hover/sidebar:flex'
-          }`}
-        >
+        <div className={`gap-2 ${isMobileDrawer ? 'flex' : 'hidden group-hover/sidebar:flex'}`}>
           <button
             onClick={() => {
               setMobileOpen(false);
-              setPwdModal(true);
+              onOpenPassword();
             }}
             className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl border border-white/15 bg-white/5 text-indigo-100 hover:bg-white/15 text-[11px] font-semibold cursor-pointer"
           >
             <KeyRound className="w-3 h-3" /> Password
           </button>
           <button
-            onClick={logout}
+            onClick={onLogout}
             className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl border border-rose-400/30 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 text-[11px] font-semibold cursor-pointer"
           >
             <Power className="w-3 h-3" /> Sign Out
@@ -326,19 +270,120 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       </div>
     </div>
   );
+}
+
+export default function Layout({ children, globalSearch, setGlobalSearch }) {
+  const {
+    activeSpace,
+    setActiveSpace,
+    activeRole,
+    currentUser,
+    isOwner,
+    isPrivileged,
+    canAccessPrivate,
+    canViewTeamRecord,
+    theme,
+    setTheme,
+    can,
+    leaveRequests,
+    tickets,
+    todos,
+    clockedInToday,
+    clockInTime,
+    wfhLive,
+    navigateTo,
+    refreshData,
+    logout,
+    notify,
+    toast,
+    resetDemoData,
+  } = useHrms();
+
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [pwdModal, setPwdModal] = useState(false);
+  const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
+  const searchInputRef = useRef(null);
+  const isDark = theme === 'dark';
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === '/') {
+        e.preventDefault();
+        searchInputRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const pendingLeavesCount = leaveRequests.filter(
+    (l) => l.status === 'Pending' && canViewTeamRecord(l.employeeId)
+  ).length;
+  const openTicketsCount = tickets.filter(
+    (t) => t.status !== 'Resolved' && canAccessPrivate(t.requesterId)
+  ).length;
+  const pendingTodosCount = isOwner ? 0 : todos.filter((td) => !td.done).length;
+
+  const handleToggleClock = async () => {
+    try {
+      const res = await api('/api/attendance/clock', {
+        method: 'POST',
+        body: JSON.stringify({ action: clockedInToday ? 'out' : 'in' }),
+      });
+      await refreshData();
+      notify(
+        clockedInToday
+          ? `Clocked out at ${res.clockOutTime} IST`
+          : `Clocked in at ${res.clockInTime} IST`
+      );
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleChangePassword = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(pwdForm),
+      });
+      notify('Password updated in database');
+      setPwdModal(false);
+      setPwdForm({ currentPassword: '', newPassword: '' });
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const sidebarProps = {
+    activeSpace,
+    setActiveSpace,
+    setMobileOpen,
+    can,
+    isPrivileged,
+    isOwner,
+    pendingLeavesCount,
+    openTicketsCount,
+    pendingTodosCount,
+    currentUser,
+    activeRole,
+    onOpenPassword: () => setPwdModal(true),
+    onLogout: logout,
+  };
 
   const mobileQuickItems = [
     { id: 'overview', label: 'Home', icon: LayoutDashboard },
     { id: 'people', label: isPrivileged ? 'Team' : 'Profile', icon: Users },
-    { id: 'attendance', label: 'Attendance', icon: CalendarClock },
-    { id: 'payroll', label: 'Payroll', icon: Landmark },
+    { id: 'attdashboard', label: 'Attendance', icon: BarChart2 },
+    { id: isOwner ? 'leads' : 'todos', label: isOwner ? 'Leads' : 'To-Do', icon: isOwner ? Briefcase : ListTodo },
   ];
 
   return (
     <div className={`min-h-screen flex ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
       {/* Desktop Left Hover-Expandable Navbar */}
-      <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-gradient-to-b from-[#13152a] via-[#181936] to-[#0f1221] border-r border-indigo-950/60 shadow-xl transition-all duration-300 ease-out overflow-hidden z-40">
-        <SidebarContent isMobileDrawer={false} />
+      <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-gradient-to-b from-[#13152a] via-[#181936] to-[#0f1221] border-r border-indigo-950/60 shadow-xl transition-[width] duration-300 ease-out overflow-hidden z-40">
+        <SidebarRail isMobileDrawer={false} {...sidebarProps} />
       </aside>
 
       {/* Mobile Full Slide-Over Menu Drawer */}
@@ -346,7 +391,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/55" onClick={() => setMobileOpen(false)} />
           <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-gradient-to-b from-[#13152a] via-[#181936] to-[#0f1221] border-r border-indigo-950/60 shadow-2xl">
-            <SidebarContent isMobileDrawer={true} />
+            <SidebarRail isMobileDrawer={true} {...sidebarProps} />
           </aside>
         </div>
       )}

@@ -30,6 +30,8 @@ export function HrmsProvider({ children }) {
   const [onboarding, setOnboarding] = useState([]);
   const [assets, setAssets] = useState([]);
   const [wfhActivity, setWfhActivity] = useState([]);
+  const [todos, setTodos] = useState([]);
+  const [leads, setLeads] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
   const [toast, setToast] = useState(null);
   const [wfhLive, setWfhLive] = useState({
@@ -68,6 +70,8 @@ export function HrmsProvider({ children }) {
     setOnboarding(data.onboarding || []);
     setAssets(data.assets || []);
     setWfhActivity(data.wfhActivity || []);
+    setTodos(data.todos || []);
+    setLeads(data.leads || []);
     setRolesConfig(data.rolesConfig || {});
     setSecuritySettings(data.securitySettings || {});
     setAuditLogs(data.auditLogs || []);
@@ -412,6 +416,8 @@ export function HrmsProvider({ children }) {
         setAssets,
         wfhActivity,
         wfhLive,
+        todos,
+        leads,
         auditLogs,
         logAudit,
         clockedInToday,

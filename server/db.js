@@ -37,6 +37,8 @@ export async function initSchema() {
   // Fast path: if latest tables already exist and are populated, skip 20+ cold-start DDL round-trips
   try {
     await db.execute('SELECT 1 FROM wfh_activity LIMIT 1');
+    await db.execute('SELECT 1 FROM todos LIMIT 1');
+    await db.execute('SELECT 1 FROM leads LIMIT 1');
     await db.execute('SELECT is_active, token_version FROM employees LIMIT 1');
     return;
   } catch {

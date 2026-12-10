@@ -20,6 +20,7 @@ import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
 import { Card, StatCard, Badge, Button, Avatar } from '../components/UI';
 import { DonutChart, BarChart, AreaTrendChart } from '../components/Charts';
+import { TodoWidget } from './TodoListModule';
 
 const DEPT_COLORS = [
   'linear-gradient(135deg, #6366f1, #8b5cf6)',
@@ -488,6 +489,9 @@ export default function OverviewModule() {
           </Card>
         </div>
       </div>
+
+      {/* Personal To-Do List for everyone except Owner */}
+      <TodoWidget compact />
     </div>
   );
 }

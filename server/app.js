@@ -420,6 +420,43 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     status: w.status || 'Active',
   }));
 
+  const todos =
+    user.rbacRole === 'Owner'
+      ? []
+      : (
+          await queryAll(
+            'SELECT * FROM todos WHERE employee_id = ? ORDER BY done ASC, created_at DESC',
+            [user.id]
+          )
+        ).map((td) => ({
+          id: td.id,
+          employeeId: td.employee_id,
+          title: td.title,
+          priority: td.priority,
+          dueDate: td.due_date || '',
+          done: Boolean(td.done),
+          createdAt: td.created_at,
+        }));
+
+  const leads = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM leads ORDER BY created_at DESC, id DESC')
+      : await queryAll('SELECT * FROM leads WHERE owner_id = ? ORDER BY created_at DESC', [user.id])
+  ).map((ld) => ({
+    id: ld.id,
+    name: ld.name,
+    company: ld.company,
+    email: ld.email || '',
+    phone: ld.phone || '',
+    source: ld.source,
+    stage: ld.stage,
+    valueInr: Number(ld.value_inr || 0),
+    ownerId: ld.owner_id,
+    followUp: ld.follow_up || '',
+    notes: ld.notes || '',
+    createdAt: ld.created_at,
+  }));
+
   return res.json({
     dbTarget: DB_TARGET,
     user,
@@ -428,6 +465,8 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     leaveRequests,
     holidays,
     wfhActivity,
+    todos,
+    leads,
     documents,
     payslips,
     tickets,
@@ -451,14 +490,21 @@ app.post('/api/employees', authMiddleware, async (req, res) => {
   if (!b.name || !b.email) {
     return res.status(400).json({ error: 'Name and email are required' });
   }
+  if (b.rbacRole === 'Owner' && req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an existing Owner can add another Owner' });
+  }
   const existingEmail = await queryOne('SELECT id FROM employees WHERE lower(email) = lower(?)', [
     b.email.trim(),
   ]);
   if (existingEmail) {
     return res.status(409).json({ error: 'An employee with this email already exists' });
   }
-  const countRow = await queryOne('SELECT COUNT(*) as cnt FROM employees');
-  const nextNum = String(Number(countRow?.cnt || 0) + 1).padStart(3, '0');
+  const allIds = await queryAll('SELECT id FROM employees');
+  const maxNum = allIds.reduce((m, r) => {
+    const n = Number(String(r.id || '').replace(/\D/g, '')) || 0;
+    return Math.max(m, n);
+  }, 0);
+  const nextNum = String(maxNum + 1).padStart(3, '0');
   const id = `TRI-${nextNum}`;
   const rawPwd = b.password && String(b.password).length >= 6 ? String(b.password) : 'Trilumina@2026';
   const pwdHash = bcrypt.hashSync(rawPwd, 10);
@@ -1228,8 +1274,8 @@ app.patch('/api/onboarding/:trackId/steps/:stepId', authMiddleware, async (req, 
 });
 
 app.post('/api/assets', authMiddleware, async (req, res) => {
-  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
-    return res.status(403).json({ error: 'Only Owner or HR can assign assets' });
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner, HR, or IT Manager can assign assets' });
   }
   const b = req.body || {};
   const id = `AST-${Math.floor(510 + Math.random() * 489)}`;
@@ -1238,6 +1284,120 @@ app.post('/api/assets', authMiddleware, async (req, res) => {
     [id, b.name, b.category || 'Laptop', b.serial || `TRIL-${Date.now().toString().slice(-5)}`, b.assignedTo, '2026-12-10', b.condition || 'New', '2029-12-10']
   );
   return res.status(201).json({ id });
+});
+
+// --- PERSONAL TO-DO LIST (Everyone except Owner) ---
+app.post('/api/todos', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole === 'Owner') {
+    return res.status(403).json({ error: 'Personal To-Do list is reserved for employees, managers, and HR' });
+  }
+  const b = req.body || {};
+  if (!b.title || !String(b.title).trim()) {
+    return res.status(400).json({ error: 'Task title is required' });
+  }
+  const id = `TD-${Date.now().toString().slice(-5)}-${Math.floor(10 + Math.random() * 89)}`;
+  const createdAt = new Date().toISOString().slice(0, 10);
+  await execSql(
+    'INSERT INTO todos (id, employee_id, title, priority, due_date, done, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
+    [id, req.user.id, String(b.title).trim(), b.priority || 'Medium', b.dueDate || createdAt, createdAt]
+  );
+  return res.status(201).json({ id });
+});
+
+app.patch('/api/todos/:id', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole === 'Owner') {
+    return res.status(403).json({ error: 'Forbidden for Owner' });
+  }
+  const row = await queryOne('SELECT * FROM todos WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Todo not found' });
+  if (row.employee_id !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
+  const b = req.body || {};
+  const nextDone = b.done !== undefined ? (b.done ? 1 : 0) : row.done;
+  const nextTitle = b.title !== undefined ? String(b.title).trim() : row.title;
+  const nextPriority = b.priority || row.priority;
+  const nextDue = b.dueDate !== undefined ? b.dueDate : row.due_date;
+  await execSql('UPDATE todos SET title = ?, priority = ?, due_date = ?, done = ? WHERE id = ?', [
+    nextTitle,
+    nextPriority,
+    nextDue,
+    nextDone,
+    req.params.id,
+  ]);
+  return res.json({ ok: true, done: Boolean(nextDone) });
+});
+
+app.delete('/api/todos/:id', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole === 'Owner') {
+    return res.status(403).json({ error: 'Forbidden for Owner' });
+  }
+  const row = await queryOne('SELECT * FROM todos WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Todo not found' });
+  if (row.employee_id !== req.user.id) return res.status(403).json({ error: 'Forbidden' });
+  await execSql('DELETE FROM todos WHERE id = ?', [req.params.id]);
+  return res.json({ ok: true });
+});
+
+// --- LEADS DB (CRM) ---
+app.post('/api/leads', authMiddleware, async (req, res) => {
+  const b = req.body || {};
+  if (!b.name || !b.company) {
+    return res.status(400).json({ error: 'Lead name and company are required' });
+  }
+  const id = `LD-${Date.now().toString().slice(-4)}-${Math.floor(10 + Math.random() * 89)}`;
+  const createdAt = new Date().toISOString().slice(0, 10);
+  await execSql(
+    'INSERT INTO leads (id, name, company, email, phone, source, stage, value_inr, owner_id, follow_up, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [
+      id,
+      String(b.name).trim(),
+      String(b.company).trim(),
+      b.email || '',
+      b.phone || '',
+      b.source || 'Inbound Web',
+      b.stage || 'New',
+      Number(b.valueInr || 0),
+      b.ownerId || req.user.id,
+      b.followUp || createdAt,
+      b.notes || '',
+      createdAt,
+    ]
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Added Lead ${b.name} (${b.company})`, id, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+app.put('/api/leads/:id', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM leads WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Lead not found' });
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole) && row.owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  const b = req.body || {};
+  await execSql(
+    'UPDATE leads SET name = ?, company = ?, email = ?, phone = ?, source = ?, stage = ?, value_inr = ?, owner_id = ?, follow_up = ?, notes = ? WHERE id = ?',
+    [
+      b.name ?? row.name,
+      b.company ?? row.company,
+      b.email ?? row.email,
+      b.phone ?? row.phone,
+      b.source ?? row.source,
+      b.stage ?? row.stage,
+      b.valueInr !== undefined ? Number(b.valueInr) : row.value_inr,
+      b.ownerId !== undefined ? b.ownerId : row.owner_id,
+      b.followUp ?? row.follow_up,
+      b.notes ?? row.notes,
+      req.params.id,
+    ]
+  );
+  return res.json({ ok: true });
+});
+
+app.delete('/api/leads/:id', authMiddleware, async (req, res) => {
+  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner, HR, or Manager can delete leads' });
+  }
+  await execSql('DELETE FROM leads WHERE id = ?', [req.params.id]);
+  return res.json({ ok: true });
 });
 
 // --- RBAC, SECURITY & AUDIT ---

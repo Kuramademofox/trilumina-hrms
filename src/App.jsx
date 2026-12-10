@@ -6,10 +6,14 @@ import OverviewModule from './modules/OverviewModule';
 import PeopleHubModule from './modules/PeopleHubModule';
 import HolidaysModule from './modules/HolidaysModule';
 import AttendanceLeaveModule from './modules/AttendanceLeaveModule';
+import AttendanceDashboardModule from './modules/AttendanceDashboardModule';
 import TrackingModule from './modules/TrackingModule';
 import PayrollTaxModule from './modules/PayrollTaxModule';
 import PerformanceModule from './modules/PerformanceModule';
 import TicketingModule from './modules/TicketingModule';
+import TodoListModule from './modules/TodoListModule';
+import LeadsDbModule from './modules/LeadsDbModule';
+import ItAdminModule from './modules/ItAdminModule';
 import {
   PayrollVaultHub,
   SecurityRbacHub,
@@ -20,6 +24,10 @@ import { Lock } from 'lucide-react';
 const SPACE_PERM_MAP = {
   overview: 'dashboard',
   people: 'directory',
+  todos: 'dashboard',
+  leads: 'dashboard',
+  attdashboard: 'attendance',
+  itadmin: 'tracking',
   holidays: 'attendance',
   attendance: 'attendance',
   tracking: 'tracking',
@@ -71,6 +79,14 @@ function PortalRouter() {
         return <OverviewModule />;
       case 'people':
         return <PeopleHubModule globalSearch={globalSearch} />;
+      case 'todos':
+        return <TodoListModule />;
+      case 'leads':
+        return <LeadsDbModule />;
+      case 'attdashboard':
+        return <AttendanceDashboardModule />;
+      case 'itadmin':
+        return <ItAdminModule />;
       case 'holidays':
         return <HolidaysModule />;
       case 'attendance':
