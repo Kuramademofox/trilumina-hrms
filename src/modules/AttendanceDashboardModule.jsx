@@ -118,12 +118,12 @@ export default function AttendanceDashboardModule() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <Card className="lg:col-span-5 p-6 space-y-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        <Card className="lg:col-span-5 p-5 space-y-2 self-start">
           <h3 className="text-sm font-semibold">On-Time Punctuality % by Department</h3>
           <p className="text-xs text-slate-500">Share of shifts clocked in by 09:45 AM grace cutoff</p>
           <BarChart
-            height={165}
+            height={110}
             formatValue={(v) => `${v}%`}
             data={deptPunctuality}
           />
