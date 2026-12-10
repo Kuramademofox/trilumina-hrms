@@ -171,23 +171,20 @@ export default function OverviewModule() {
   return (
     <div className="space-y-7">
       {/* Aesthetic Studio Twilight Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1e1b4b] via-[#312e81] to-[#4338ca] p-6 sm:p-8 text-white shadow-lg shadow-indigo-950/15 border border-white/10">
-        <div className="pointer-events-none absolute -right-14 -top-14 w-64 h-64 rounded-full bg-indigo-400/15 blur-3xl" />
-        <div className="pointer-events-none absolute right-28 -bottom-20 w-52 h-52 rounded-full bg-cyan-400/15 blur-3xl" />
-
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#1e1b4b] via-[#3730a3] to-[#5b21b6] p-6 sm:p-8 text-white shadow-lg shadow-indigo-950/20 border border-white/15">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 backdrop-blur-xs text-[11px] font-medium tracking-wider uppercase text-indigo-100">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-medium tracking-wider uppercase text-indigo-100">
               <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
               Trilumina PeopleOS • {activeRole}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-serif font-medium tracking-tight">
+            <h1 className="text-2xl sm:text-3xl font-serif font-medium tracking-tight text-white">
               Good day, {currentUser.name.split(' ')[0]}
             </h1>
-            <p className="text-sm font-serif italic text-indigo-100/95">
+            <p className="text-sm font-serif italic text-indigo-100">
               Where thoughtful teams do their best work.
             </p>
-            <p className="text-xs text-indigo-200/80">
+            <p className="text-xs text-indigo-200">
               {currentUser.role} • {currentUser.department} • {currentUser.location}
             </p>
           </div>
@@ -196,21 +193,21 @@ export default function OverviewModule() {
             {isAdminOrHr && can('directory', 'create') ? (
               <button
                 onClick={() => navigateTo('people')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" /> Add Employee
               </button>
             ) : (
               <button
                 onClick={() => navigateTo('people')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs transition-all cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
               >
                 <User className="w-3.5 h-3.5" /> My Profile
               </button>
             )}
             <button
               onClick={() => navigateTo('payroll', 'payslips')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 backdrop-blur-xs transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
             >
               <ReceiptIndianRupee className="w-3.5 h-3.5" /> My Payslips
             </button>

@@ -235,10 +235,10 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <header
-          className={`no-print sticky top-0 z-30 border-b backdrop-blur-xl px-4 sm:px-8 h-16 flex items-center justify-between gap-4 ${
+          className={`no-print sticky top-0 z-30 border-b px-4 sm:px-8 h-16 flex items-center justify-between gap-4 ${
             isDark
-              ? 'bg-[#0b0e17]/85 border-white/[0.07]'
-              : 'bg-white/80 border-slate-200/75'
+              ? 'bg-gradient-to-r from-[#0e1326] via-[#131530] to-[#0f172a] border-indigo-400/15'
+              : 'bg-gradient-to-r from-[#eef1fa] via-[#f1edf9] to-[#e9f2f7] border-indigo-200/70'
           }`}
         >
           <div className="flex items-center gap-3 flex-1 max-w-md">

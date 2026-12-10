@@ -43,15 +43,12 @@ export default function LoginPage() {
 
   return (
     <div
-      className={`min-h-screen relative overflow-hidden flex items-center justify-center p-4 sm:p-8 ${
+      className={`min-h-screen relative flex items-center justify-center p-4 sm:p-8 ${
         isDark
-          ? 'bg-gradient-to-br from-[#0b0f19] via-[#131836] to-[#1a1033] text-slate-100'
-          : 'bg-gradient-to-br from-indigo-50 via-[#f3f5fb] to-rose-50 text-slate-900'
+          ? 'bg-gradient-to-br from-[#0b1020] via-[#151430] to-[#0c1729] text-slate-100'
+          : 'bg-gradient-to-br from-[#dce3f3] via-[#e4dff3] to-[#d8e8f0] text-slate-900'
       }`}
     >
-      <div className="pointer-events-none absolute -top-24 -left-24 w-96 h-96 rounded-full bg-indigo-500/15 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-pink-500/15 blur-3xl" />
-
       <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         {/* Left Brand & Info */}
         <div className="lg:col-span-6 space-y-6">
@@ -62,40 +59,42 @@ export default function LoginPage() {
             <div>
               <div className="flex items-center gap-1.5">
                 <span className="font-bold text-xl tracking-tight">Trilumina</span>
-                <span className="font-serif italic text-lg bg-gradient-to-r from-indigo-600 to-pink-600 bg-clip-text text-transparent font-semibold">
+                <span className="font-serif italic text-lg bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent font-semibold">
                   PeopleOS
                 </span>
               </div>
-              <p className="text-[11px] uppercase tracking-widest text-slate-500">
+              <p className={`text-[11px] uppercase tracking-widest ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                 Employee & HR Portal • Hyderabad
               </p>
             </div>
           </div>
 
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-indigo-600 dark:text-indigo-400 mb-2.5">
+            <p className={`text-[11px] font-semibold uppercase tracking-[0.18em] mb-2.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
               Trilumina Studio Workspace
             </p>
             <h1 className="text-3xl sm:text-4xl font-serif font-medium tracking-tight leading-[1.15]">
               Where thoughtful teams do their{' '}
-              <span className="italic text-indigo-600 dark:text-indigo-400">best work.</span>
+              <span className={`italic ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>best work.</span>
             </h1>
-            <p className="text-sm text-slate-500 mt-3 leading-relaxed">
+            <p className={`text-sm mt-3 leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
               Sign in with your Trilumina credentials. People records, WFH rhythm, payslips, and private statutory documents are cleanly scoped by role.
             </p>
           </div>
 
           {/* Quick Directory Reference for Testing */}
           <div
-            className={`p-4 rounded-2xl border space-y-3 backdrop-blur-sm ${
-              isDark ? 'bg-[#121826]/90 border-[#252f44]' : 'bg-white/90 border-slate-200/90 shadow-sm'
+            className={`p-4 rounded-2xl border space-y-3 ${
+              isDark
+                ? 'bg-gradient-to-br from-[#13182b] to-[#101425] border-indigo-400/20'
+                : 'bg-gradient-to-br from-[#f7f9ff] to-[#eef2fc] border-indigo-200/80 shadow-sm'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600 inline-flex items-center gap-1.5">
+              <span className={`text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
                 <KeyRound className="w-3.5 h-3.5" /> Employee Accounts (Click to Fill)
               </span>
-              <span className="text-[11px] font-mono text-slate-500">Pass: Trilumina@2026</span>
+              <span className={`text-[11px] font-mono ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>Pass: Trilumina@2026</span>
             </div>
 
             <div className="space-y-1.5">
@@ -106,15 +105,15 @@ export default function LoginPage() {
                   onClick={() => fillDemo(acc.email)}
                   className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer transition-all ${
                     email === acc.email
-                      ? 'border-indigo-500 bg-indigo-500/10 shadow-xs'
+                      ? 'border-indigo-500 bg-indigo-500/15 shadow-xs'
                       : isDark
-                      ? 'border-[#252f44] hover:border-indigo-500/50'
-                      : 'border-slate-200/80 hover:bg-indigo-50/50'
+                      ? 'border-[#252f44] hover:border-indigo-400/50'
+                      : 'border-indigo-200/70 bg-white/70 hover:bg-indigo-50'
                   }`}
                 >
                   <div>
                     <span className="font-semibold">{acc.name}</span>
-                    <span className="text-slate-500 ml-1.5">({acc.email})</span>
+                    <span className={`ml-1.5 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>({acc.email})</span>
                   </div>
                   <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${acc.badge}`}>
                     {acc.role}
@@ -128,7 +127,9 @@ export default function LoginPage() {
         {/* Right Sign-In Card */}
         <div
           className={`lg:col-span-6 p-7 sm:p-8 rounded-2xl border shadow-xl space-y-6 relative overflow-hidden ${
-            isDark ? 'bg-[#121826]/95 border-[#252f44]' : 'bg-white/95 border-slate-200'
+            isDark
+              ? 'bg-gradient-to-br from-[#13182b] to-[#101425] border-indigo-400/20'
+              : 'bg-gradient-to-br from-[#f8faff] to-[#eef2fc] border-indigo-200/80'
           }`}
         >
           <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-indigo-500 via-violet-500 to-pink-500" />

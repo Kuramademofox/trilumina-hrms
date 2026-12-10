@@ -19,8 +19,8 @@ export function Card({ children, className = '', onClick }) {
       onClick={onClick}
       className={`rounded-2xl border transition-all duration-200 ${
         isDark
-          ? 'bg-[#121624] border-white/[0.08] shadow-[0_4px_20px_-4px_rgba(0,0,0,0.45)]'
-          : 'bg-white border-slate-200/75 shadow-[0_1px_2px_rgba(15,23,42,0.03),0_8px_24px_-12px_rgba(79,70,229,0.07)]'
+          ? 'bg-gradient-to-br from-[#13182b] to-[#101425] border-indigo-400/20 text-slate-100 shadow-[0_6px_22px_-6px_rgba(0,0,0,0.5)]'
+          : 'bg-gradient-to-br from-[#f8faff] to-[#f2f5fc] border-indigo-200/80 text-slate-900 shadow-[0_4px_18px_-6px_rgba(67,56,202,0.12)]'
       } ${className}`}
     >
       {children}
@@ -219,14 +219,14 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'terracotta', 
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className={`text-xs font-semibold ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>
+          <p className={`text-xs font-semibold ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
             {label}
           </p>
           <p className={`text-2xl font-bold mt-1.5 tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             {value}
           </p>
           {hint && (
-            <p className={`text-[11px] mt-1.5 ${isDark ? 'text-zinc-400' : 'text-slate-500'}`}>
+            <p className={`text-[11px] mt-1.5 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
               {hint}
             </p>
           )}
