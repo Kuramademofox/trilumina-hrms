@@ -4,6 +4,7 @@ import Layout from './components/Layout';
 import LoginPage from './components/LoginPage';
 import OverviewModule from './modules/OverviewModule';
 import PeopleHubModule from './modules/PeopleHubModule';
+import HolidaysModule from './modules/HolidaysModule';
 import AttendanceLeaveModule from './modules/AttendanceLeaveModule';
 import TrackingModule from './modules/TrackingModule';
 import PayrollTaxModule from './modules/PayrollTaxModule';
@@ -19,6 +20,7 @@ import { Lock } from 'lucide-react';
 const SPACE_PERM_MAP = {
   overview: 'dashboard',
   people: 'directory',
+  holidays: 'attendance',
   attendance: 'attendance',
   tracking: 'tracking',
   screentime: 'tracking',
@@ -69,6 +71,8 @@ function PortalRouter() {
         return <OverviewModule />;
       case 'people':
         return <PeopleHubModule globalSearch={globalSearch} />;
+      case 'holidays':
+        return <HolidaysModule />;
       case 'attendance':
         return <AttendanceLeaveModule />;
       case 'tracking':

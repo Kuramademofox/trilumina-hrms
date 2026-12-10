@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
-import { Card, StatCard, Badge, Button, Avatar } from '../components/UI';
+import { Card, StatCard, SectionHeader, Badge, Button, Avatar } from '../components/UI';
 import { DonutChart, BarChart, AreaTrendChart } from '../components/Charts';
 
 const DEPT_COLORS = [
@@ -169,57 +169,77 @@ export default function OverviewModule() {
   };
 
   return (
-    <div className="space-y-7">
-      {/* Aesthetic Studio Twilight Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#1e1b4b] via-[#3730a3] to-[#5b21b6] p-6 sm:p-8 text-white shadow-lg shadow-indigo-950/20 border border-white/15">
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-medium tracking-wider uppercase text-indigo-100">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
-              Trilumina PeopleOS • {activeRole}
+    <div className="space-y-6">
+      <SectionHeader
+        eyebrow="Dashboard"
+        title={isAdminOrHr ? 'Admin Dashboard' : isManager ? 'Manager Dashboard' : 'Employee Dashboard'}
+        actions={
+          <>
+            <Button variant="secondary" size="sm" onClick={() => navigateTo('holidays')}>
+              <Clock className="w-3.5 h-3.5" /> Holidays ({holidays.length})
+            </Button>
+            {isAdminOrHr && can('directory', 'create') ? (
+              <Button size="sm" onClick={() => navigateTo('people')}>
+                <UserPlus className="w-3.5 h-3.5" /> Add Employee
+              </Button>
+            ) : (
+              <Button size="sm" onClick={() => navigateTo('time', 'leaves')}>
+                <CalendarPlus className="w-3.5 h-3.5" /> Apply Leave
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {/* SmartHR-Style Horizontal Welcome Card */}
+      <Card className="p-5 sm:p-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-4">
+            <Avatar
+              name={currentUser.name}
+              color={currentUser.avatarColor}
+              src={currentUser.profileImage}
+              size="lg"
+            />
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-xl font-bold tracking-tight">
+                  Welcome Back, {currentUser.name.split(' ')[0]}
+                </h2>
+                <Badge tone="terracotta">{activeRole}</Badge>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                You have{' '}
+                <button
+                  onClick={() => navigateTo('attendance')}
+                  className="text-[#F26522] font-semibold underline cursor-pointer"
+                >
+                  {pendingLeaves.length} Pending Leave Approvals
+                </button>{' '}
+                &{' '}
+                <button
+                  onClick={() => navigateTo('tickets')}
+                  className="text-[#F26522] font-semibold underline cursor-pointer"
+                >
+                  {openTickets.length} Open Tickets
+                </button>
+                <span className="hidden md:inline text-slate-400 ml-2">
+                  • Where thoughtful teams do their best work.
+                </span>
+              </p>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-serif font-medium tracking-tight text-white">
-              Good day, {currentUser.name.split(' ')[0]}
-            </h1>
-            <p className="text-sm font-serif italic text-indigo-100">
-              Where thoughtful teams do their best work.
-            </p>
-            <p className="text-xs text-indigo-200">
-              {currentUser.role} • {currentUser.department} • {currentUser.location}
-            </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            {isAdminOrHr && can('directory', 'create') ? (
-              <button
-                onClick={() => navigateTo('people')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Add Employee
-              </button>
-            ) : (
-              <button
-                onClick={() => navigateTo('people')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
-              >
-                <User className="w-3.5 h-3.5" /> My Profile
-              </button>
-            )}
-            <button
-              onClick={() => navigateTo('payroll', 'payslips')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
-            >
+            <Button variant="secondary" size="sm" onClick={() => navigateTo('payroll', 'payslips')}>
               <ReceiptIndianRupee className="w-3.5 h-3.5" /> My Payslips
-            </button>
-            <button
-              onClick={() => navigateTo('time', 'leaves')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 shadow-md transition-all cursor-pointer"
-            >
+            </Button>
+            <Button size="sm" onClick={() => navigateTo('time', 'leaves')}>
               <CalendarPlus className="w-3.5 h-3.5" /> Apply Leave
-            </button>
+            </Button>
           </div>
         </div>
-      </div>
+      </Card>
 
       {/* 4 Role-Scoped KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -346,8 +366,8 @@ export default function OverviewModule() {
               <p className="text-xs text-slate-500">Ticket lifecycle distribution</p>
             </div>
             <button
-              onClick={() => navigateTo('growth', 'tickets')}
-              className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+              onClick={() => navigateTo('tickets')}
+              className="text-xs font-semibold text-[#F26522] hover:underline cursor-pointer"
             >
               View All
             </button>
@@ -376,8 +396,8 @@ export default function OverviewModule() {
               </p>
             </div>
             <button
-              onClick={() => navigateTo('time', 'attendance')}
-              className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              onClick={() => navigateTo('attendance')}
+              className="text-xs font-semibold text-[#F26522] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               Open Time & Leave <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -464,14 +484,14 @@ export default function OverviewModule() {
           <Card className="p-6 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-indigo-600" />
+                <Clock className="w-4 h-4 text-[#F26522]" />
                 <h2 className="text-base font-semibold">Upcoming Studio Holidays</h2>
               </div>
               <button
-                onClick={() => navigateTo('time', 'attendance')}
-                className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                onClick={() => navigateTo('holidays')}
+                className="text-xs font-semibold text-[#F26522] hover:underline cursor-pointer"
               >
-                Calendar
+                View All Holidays
               </button>
             </div>
             <div className="space-y-2.5">

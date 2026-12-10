@@ -309,10 +309,10 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                 onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
                   tab === t.id
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                    ? 'bg-[#F26522] text-white shadow-xs'
                     : isLight
-                    ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
-                    : 'bg-[#141519] border border-[#25272e] text-slate-400 hover:text-white'
+                    ? 'bg-white border border-[#E5E7EB] text-slate-700 hover:bg-[#F3F4F6]'
+                    : 'bg-[#171A21] border-[#272B36] text-slate-400 hover:text-white'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
