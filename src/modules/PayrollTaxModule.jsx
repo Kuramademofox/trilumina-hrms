@@ -229,8 +229,8 @@ export default function PayrollTaxModule() {
               </h2>
               <p className="text-xs text-slate-600 mt-1">
                 Generates itemized Basic/HRA/Allowances, EPF, Telangana PT, and TDS for all{' '}
-                <strong>{staffEmployees.length} active employees</strong>, deducting{' '}
-                <strong>{totalAbsentDays} unexcused absent day(s)</strong> as LOP automatically.
+                <strong>{staffEmployees.length} active employees</strong>, deducting only{' '}
+                <strong>{totalAbsentDays} unexcused absent day(s)</strong> as LOP (late logins incur ₹0 deduction).
               </p>
             </div>
             <form onSubmit={handleRunPayroll} className="flex flex-wrap items-end gap-2.5">
@@ -668,7 +668,7 @@ export default function PayrollTaxModule() {
         open={runModal}
         onClose={() => setRunModal(false)}
         title="Run Monthly Payroll Batch"
-        subtitle="Calculates Basic/HRA/Allowances, EPF, TDS and deducts unexcused Absent days as LOP across active employees"
+        subtitle="Calculates Basic/HRA/Allowances, EPF, TDS and deducts only unexcused Absent days as LOP (no salary deduction for late logins)"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleRunPayroll} className="space-y-4">

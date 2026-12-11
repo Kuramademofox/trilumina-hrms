@@ -1,16 +1,8 @@
 import React, { useRef, useState } from 'react';
-import { Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck, Users } from 'lucide-react';
+import { Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { COMPANY_INFO } from '../data/mockData';
 import { Button } from './UI';
-
-const TEAM_DIRECTORY_HINTS = [
-  { role: 'Owner', name: 'Vikram Sharma', email: 'vikram@techinfo.co', badge: 'bg-indigo-100 text-indigo-700 border-indigo-200' },
-  { role: 'HR', name: 'Ayesha', email: 'ayesha@techinfo.co', badge: 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' },
-  { role: 'Manager', name: 'Naveen', email: 'naveen@techinfo.co', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
-  { role: 'Employee', name: 'Shalini', email: 'shalini@techinfo.co', badge: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
-  { role: 'Employee', name: 'Kavya', email: 'kavya@techinfo.co', badge: 'bg-cyan-100 text-cyan-700 border-cyan-200' },
-];
 
 export default function LoginPage() {
   const { login, theme } = useHrms();
@@ -41,14 +33,6 @@ export default function LoginPage() {
     }
   };
 
-  // Never auto-fill passwords when selecting an email — always require manual password entry
-  const selectWorkEmail = (selectedEmail) => {
-    setEmail(selectedEmail);
-    setPassword('');
-    setError('');
-    setTimeout(() => passwordInputRef.current?.focus(), 0);
-  };
-
   return (
     <div
       className={`min-h-screen relative flex items-center justify-center p-4 sm:p-8 ${
@@ -58,7 +42,7 @@ export default function LoginPage() {
       }`}
     >
       <div className="relative z-10 w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-        {/* Left Brand & Info */}
+        {/* Left Brand */}
         <div className="lg:col-span-6 space-y-6">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-indigo-600 via-violet-600 to-pink-500 text-white font-serif text-2xl font-bold flex items-center justify-center shadow-lg shadow-indigo-500/25">
@@ -85,46 +69,6 @@ export default function LoginPage() {
               Where thoughtful teams do their{' '}
               <span className={`italic ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>best work.</span>
             </h1>
-          </div>
-
-          {/* Work Email Directory (password never auto-filled) */}
-          <div
-            className={`p-4 rounded-2xl border space-y-3 ${
-              isDark
-                ? 'bg-gradient-to-br from-[#13182b] to-[#101425] border-indigo-400/20'
-                : 'bg-gradient-to-br from-[#f7f9ff] to-[#eef2fc] border-indigo-200/80 shadow-sm'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
-                <Users className="w-3.5 h-3.5" /> Work Email Directory (Password Required)
-              </span>
-            </div>
-
-            <div className="space-y-1.5">
-              {TEAM_DIRECTORY_HINTS.map((acc) => (
-                <button
-                  key={acc.email}
-                  type="button"
-                  onClick={() => selectWorkEmail(acc.email)}
-                  className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer transition-all ${
-                    email === acc.email
-                      ? 'border-indigo-500 bg-indigo-500/15 shadow-xs'
-                      : isDark
-                      ? 'border-[#252f44] hover:border-indigo-400/50'
-                      : 'border-indigo-200/70 bg-white/70 hover:bg-indigo-50'
-                  }`}
-                >
-                  <div>
-                    <span className="font-semibold">{acc.name}</span>
-                    <span className={`ml-1.5 ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>({acc.email})</span>
-                  </div>
-                  <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border shrink-0 ${acc.badge}`}>
-                    {acc.role}
-                  </span>
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 

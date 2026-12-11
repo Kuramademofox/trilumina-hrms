@@ -86,6 +86,8 @@ const RBAC_ROLES_SEED = {
 
 const ROLE_BY_EMP_ID = {
   'TRI-001': 'Owner',
+  'TRI-011': 'Owner',
+  'TRI-012': 'Owner',
   'TRI-002': 'Manager',
   'TRI-003': 'HR',
 };

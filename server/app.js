@@ -1021,6 +1021,7 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
 
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
+    // Only unexcused Absent days count as LOP; Late logins & 15-min grace punches incur 0 salary deduction
     const absRow = await queryOne(
       "SELECT COUNT(*) as cnt FROM attendance_logs WHERE employee_id = ? AND status = 'Absent' AND date LIKE ?",
       [emp.id, `${monthPrefix}%`]
