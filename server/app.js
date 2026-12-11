@@ -1167,16 +1167,20 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
   const activeEmps = await queryAll("SELECT * FROM employees WHERE is_active = 1 AND rbac_role != 'Owner'");
   let generatedCount = 0;
 
+  const LOP_PCT_PER_DAY = 4.55;
+  const WORKING_DAYS_PER_MONTH = 22;
+
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
-    // Only weekday unexcused Absent / Unpaid Leave days count as LOP; Weekends, Holidays & Late logins incur 0 deduction
+    // Only weekday unexcused Absent / Unpaid Leave days count as LOP at 4.55%/day; Weekends, Holidays & Late logins incur 0% deduction
     const absRows = await queryAll(
       "SELECT date FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Unpaid Leave') AND date LIKE ?",
       [emp.id, `${monthPrefix}%`]
     );
     const lopDays = absRows.filter((r) => !isWeekendIso(r.date)).length;
-    const paidDays = Math.max(0, 30 - lopDays);
-    const factor = paidDays / 30;
+    const paidDays = Math.max(0, WORKING_DAYS_PER_MONTH - lopDays);
+    const lopPct = Math.min(100, Number((lopDays * LOP_PCT_PER_DAY).toFixed(2)));
+    const factor = Math.max(0, (100 - lopPct) / 100);
 
     const monthlyGross = (emp.ctcAnnual || 1200000) / 12;
     const earnings = {

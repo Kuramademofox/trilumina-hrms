@@ -94,7 +94,7 @@ export default function PayrollTaxModule() {
           employeeId: targetEmp.id,
           month: 'November 2026',
           payDate: '2026-11-30',
-          paidDays: 30,
+          paidDays: 22,
           lopDays: 0,
           bankRef: 'HDFC-NEFT-883920999',
           earnings: {
@@ -229,8 +229,9 @@ export default function PayrollTaxModule() {
               </h2>
               <p className="text-xs text-slate-600 mt-1">
                 Generates itemized Basic/HRA/Allowances, EPF, Telangana PT, and TDS for all{' '}
-                <strong>{staffEmployees.length} active employees</strong>, deducting only{' '}
-                <strong>{totalAbsentDays} unexcused absent day(s)</strong> as LOP (late logins incur ₹0 deduction).
+                <strong>{staffEmployees.length} active employees</strong>, deducting{' '}
+                <strong>4.55% per LOP day</strong> across <strong>{totalAbsentDays} unexcused absent day(s)</strong>{' '}
+                (weekends &amp; late logins incur 0% deduction).
               </p>
             </div>
             <form onSubmit={handleRunPayroll} className="flex flex-wrap items-end gap-2.5">
@@ -283,7 +284,12 @@ export default function PayrollTaxModule() {
                         <td className="px-3 py-2 font-semibold">{emp?.name || slip.employeeId}</td>
                         <td className="px-3 py-2">{slip.month}</td>
                         <td className="px-3 py-2">
-                          {slip.paidDays}d {slip.lopDays > 0 && <Badge tone="rose">LOP {slip.lopDays}d</Badge>}
+                          {slip.paidDays}d{' '}
+                          {slip.lopDays > 0 && (
+                            <Badge tone="rose">
+                              LOP {slip.lopDays}d ({(slip.lopDays * 4.55).toFixed(2)}%)
+                            </Badge>
+                          )}
                         </td>
                         <td className="px-3 py-2">{formatINR(g)}</td>
                         <td className="px-3 py-2 text-rose-500">-{formatINR(d)}</td>
@@ -439,7 +445,10 @@ export default function PayrollTaxModule() {
                         <p className="font-semibold">{slip.month}</p>
                         <p className="text-[11px] text-zinc-500">Credited {slip.payDate}</p>
                       </td>
-                      <td className="px-5 py-3.5">{slip.paidDays} days (LOP {slip.lopDays})</td>
+                      <td className="px-5 py-3.5">
+                        {slip.paidDays} days (LOP {slip.lopDays}
+                        {slip.lopDays > 0 ? ` • ${(slip.lopDays * 4.55).toFixed(2)}%` : ''})
+                      </td>
                       <td className="px-5 py-3.5 font-medium">{formatINR(gross)}</td>
                       <td className="px-5 py-3.5 text-rose-500">-{formatINR(ded)}</td>
                       <td className="px-5 py-3.5 font-bold text-emerald-500">{formatINR(net)}</td>
@@ -603,7 +612,13 @@ export default function PayrollTaxModule() {
               <div><span className="text-zinc-500">PAN:</span> <strong className="font-mono">{targetEmp.statutory.pan}</strong></div>
               <div><span className="text-zinc-500">UAN:</span> <strong className="font-mono">{targetEmp.statutory.uan}</strong></div>
               <div><span className="text-zinc-500">Bank:</span> <strong>{targetEmp.statutory.bank.bankName} ({targetEmp.statutory.bank.accountMasked})</strong></div>
-              <div><span className="text-zinc-500">Paid Days:</span> <strong>{activeSlip.paidDays} / LOP {activeSlip.lopDays}</strong></div>
+              <div>
+                <span className="text-zinc-500">Paid Days:</span>{' '}
+                <strong>
+                  {activeSlip.paidDays} / LOP {activeSlip.lopDays}
+                  {activeSlip.lopDays > 0 ? ` (${(activeSlip.lopDays * 4.55).toFixed(2)}% @ 4.55%/day)` : ''}
+                </strong>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -668,7 +683,7 @@ export default function PayrollTaxModule() {
         open={runModal}
         onClose={() => setRunModal(false)}
         title="Run Monthly Payroll Batch"
-        subtitle="Calculates Basic/HRA/Allowances, EPF, TDS and deducts only unexcused Absent days as LOP (no salary deduction for late logins)"
+        subtitle="Calculates Basic/HRA/Allowances, EPF, TDS and deducts 4.55% per LOP day for unexcused absences (0% deduction for weekends & late logins)"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleRunPayroll} className="space-y-4">
