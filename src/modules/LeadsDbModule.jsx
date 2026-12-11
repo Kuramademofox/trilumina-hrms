@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Plus, Search, Trash2, Edit3, Briefcase, IndianRupee, TrendingUp, Phone, Mail } from 'lucide-react';
+import { Plus, Search, Trash2, Edit3, Briefcase, Phone, Mail, ClipboardList } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
 import {
@@ -14,6 +14,7 @@ import {
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
 import { getTodayIst, addDaysIso } from '../utils/istDate';
+import { TaskSheetPanel } from './TaskSheetModule';
 
 const STAGES = ['All', 'New', 'Contacted', 'Qualified', 'Proposal', 'Won', 'Lost'];
 
@@ -27,9 +28,11 @@ const STAGE_TONE = {
 };
 
 export default function LeadsDbModule() {
-  const { leads, staffEmployees, employees, isPrivileged, currentUser, notify, refreshData, theme } = useHrms();
+  const { leads, taskSheet, staffEmployees, employees, isPrivileged, currentUser, notify, refreshData, theme } = useHrms();
   const isDark = theme === 'dark';
 
+  const [activeTab, setActiveTab] = useState('leads'); // 'leads' | 'tasks'
+  const [leadTaskFilter, setLeadTaskFilter] = useState('ALL');
   const [stageFilter, setStageFilter] = useState('All');
   const [search, setSearch] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
@@ -149,18 +152,66 @@ export default function LeadsDbModule() {
     }
   };
 
+  const taskCountByLead = useMemo(() => {
+    const counts = {};
+    taskSheet.forEach((t) => {
+      if (t.leadId) counts[t.leadId] = (counts[t.leadId] || 0) + 1;
+    });
+    return counts;
+  }, [taskSheet]);
+
   return (
     <div className="space-y-6">
       <SectionHeader
-        eyebrow="CRM & Pipeline"
-        title="Leads DB"
-        subtitle="Manage client inquiries, deal stages, pipeline value (INR), and follow-ups in Turso Cloud"
+        eyebrow="CRM, Pipeline & Execution"
+        title="Leads DB & Task Sheet"
+        subtitle="Manage client inquiries, deal stages, follow-ups, and linked CRM tasks in Turso Cloud"
         actions={
-          <Button onClick={openAdd}>
-            <Plus className="w-4 h-4" /> Add Lead
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-xl border border-indigo-400/25 p-1 bg-indigo-500/5">
+              <button
+                type="button"
+                onClick={() => setActiveTab('leads')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  activeTab === 'leads'
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-500 hover:text-indigo-400'
+                }`}
+              >
+                <Briefcase className="w-3.5 h-3.5" /> Leads Pipeline ({leads.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLeadTaskFilter('ALL');
+                  setActiveTab('tasks');
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors ${
+                  activeTab === 'tasks'
+                    ? 'bg-indigo-600 text-white shadow'
+                    : 'text-slate-500 hover:text-indigo-400'
+                }`}
+              >
+                <ClipboardList className="w-3.5 h-3.5" /> Task Sheet ({taskSheet.length})
+              </button>
+            </div>
+            {activeTab === 'leads' && (
+              <Button onClick={openAdd}>
+                <Plus className="w-4 h-4" /> Add Lead
+              </Button>
+            )}
+          </div>
         }
       />
+
+      {activeTab === 'tasks' ? (
+        <TaskSheetPanel
+          embedded
+          leadFilter={leadTaskFilter}
+          onLeadFilterChange={setLeadTaskFilter}
+        />
+      ) : (
+        <>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <Card className="p-5 border-t-4 border-t-indigo-500">
@@ -270,12 +321,14 @@ export default function LeadsDbModule() {
               <th className="px-4 py-3">Owner</th>
               <th className="px-4 py-3">Stage</th>
               <th className="px-4 py-3">Follow-Up</th>
+              <th className="px-4 py-3">Task Sheet</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200/60 dark:divide-indigo-400/15">
             {filtered.map((lead) => {
               const owner = employees.find((e) => e.id === lead.ownerId);
+              const linkedTasks = taskCountByLead[lead.id] || 0;
               return (
                 <tr key={lead.id} className="hover:bg-indigo-500/5">
                   <td className="px-4 py-3">
@@ -308,6 +361,19 @@ export default function LeadsDbModule() {
                     </select>
                   </td>
                   <td className="px-4 py-3 font-mono text-slate-500">{lead.followUp || '—'}</td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLeadTaskFilter(lead.id);
+                        setActiveTab('tasks');
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 hover:bg-indigo-500/20 cursor-pointer"
+                    >
+                      <ClipboardList className="w-3 h-3" />
+                      {linkedTasks > 0 ? `${linkedTasks} Tasks` : '+ Task'}
+                    </button>
+                  </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <div className="inline-flex items-center gap-1">
                       <button
@@ -367,6 +433,8 @@ export default function LeadsDbModule() {
           </div>
         </form>
       </Modal>
+        </>
+      )}
     </div>
   );
 }

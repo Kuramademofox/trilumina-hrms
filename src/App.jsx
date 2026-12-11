@@ -14,6 +14,7 @@ import PerformanceModule from './modules/PerformanceModule';
 import TicketingModule from './modules/TicketingModule';
 import TodoListModule from './modules/TodoListModule';
 import LeadsDbModule from './modules/LeadsDbModule';
+import TaskSheetModule from './modules/TaskSheetModule';
 import ItAdminModule from './modules/ItAdminModule';
 import {
   PayrollVaultHub,
@@ -27,6 +28,7 @@ const SPACE_PERM_MAP = {
   people: 'directory',
   todos: 'dashboard',
   leads: 'dashboard',
+  tasksheet: 'dashboard',
   attdashboard: 'attendance',
   ownersheet: 'attendance',
   itadmin: 'tracking',
@@ -85,6 +87,8 @@ function PortalRouter() {
         return <TodoListModule />;
       case 'leads':
         return <LeadsDbModule />;
+      case 'tasksheet':
+        return <TaskSheetModule />;
       case 'attdashboard':
         return <AttendanceDashboardModule />;
       case 'ownersheet':

@@ -169,7 +169,7 @@ export async function seedDatabase(force = false) {
       'security_settings',
       'audit_logs',
     ];
-    for (const t of tables.concat(['holidays', 'wfh_activity', 'todos', 'leads'])) {
+    for (const t of tables.concat(['holidays', 'wfh_activity', 'todos', 'leads', 'task_sheet'])) {
       await db.execute(`DELETE FROM ${t}`);
     }
   }

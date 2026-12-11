@@ -219,3 +219,18 @@ CREATE TABLE IF NOT EXISTS leads (
   notes TEXT,
   created_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS task_sheet (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  lead_id TEXT DEFAULT '',
+  assignee_id TEXT,
+  category TEXT NOT NULL DEFAULT 'CRM Follow-Up',
+  priority TEXT NOT NULL DEFAULT 'Medium',
+  status TEXT NOT NULL DEFAULT 'Pending',
+  due_date TEXT,
+  hours_spent REAL NOT NULL DEFAULT 0,
+  notes TEXT DEFAULT '',
+  created_by TEXT,
+  created_at TEXT NOT NULL
+);

@@ -578,6 +578,30 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     createdAt: ld.created_at,
   }));
 
+  const taskSheet = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM task_sheet ORDER BY due_date ASC, created_at DESC, id DESC')
+      : await queryAll(
+          `SELECT * FROM task_sheet
+           WHERE assignee_id = ? OR created_by = ? OR lead_id IN (SELECT id FROM leads WHERE owner_id = ?)
+           ORDER BY due_date ASC, created_at DESC, id DESC`,
+          [user.id, user.id, user.id]
+        )
+  ).map((ts) => ({
+    id: ts.id,
+    title: ts.title,
+    leadId: ts.lead_id || '',
+    assigneeId: ts.assignee_id || '',
+    category: ts.category || 'CRM Follow-Up',
+    priority: ts.priority || 'Medium',
+    status: ts.status || 'Pending',
+    dueDate: ts.due_date || '',
+    hoursSpent: Number(ts.hours_spent || 0),
+    notes: ts.notes || '',
+    createdBy: ts.created_by || '',
+    createdAt: ts.created_at,
+  }));
+
   return res.json({
     dbTarget: DB_TARGET,
     user,
@@ -588,6 +612,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     wfhActivity,
     todos,
     leads,
+    taskSheet,
     documents,
     payslips,
     tickets,
@@ -1709,7 +1734,84 @@ app.delete('/api/leads/:id', authMiddleware, async (req, res) => {
   if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner, HR, or Manager can delete leads' });
   }
+  await execSql("UPDATE task_sheet SET lead_id = '' WHERE lead_id = ?", [req.params.id]);
   await execSql('DELETE FROM leads WHERE id = ?', [req.params.id]);
+  return res.json({ ok: true });
+});
+
+// --- TASK SHEET (Standalone + Linked to Leads DB) ---
+app.post('/api/task-sheet', authMiddleware, async (req, res) => {
+  const b = req.body || {};
+  if (!b.title || !String(b.title).trim()) {
+    return res.status(400).json({ error: 'Task title is required' });
+  }
+  const id = `TSK-${Date.now().toString().slice(-4)}-${Math.floor(10 + Math.random() * 89)}`;
+  const createdAt = getIstDate();
+  const assigneeId = PRIVILEGED_ROLES.has(req.user.rbacRole) ? (b.assigneeId || req.user.id) : req.user.id;
+  await execSql(
+    `INSERT INTO task_sheet (id, title, lead_id, assignee_id, category, priority, status, due_date, hours_spent, notes, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      String(b.title).trim(),
+      b.leadId || '',
+      assigneeId,
+      b.category || (b.leadId ? 'CRM Follow-Up' : 'Operations'),
+      b.priority || 'Medium',
+      b.status || 'Pending',
+      b.dueDate || createdAt,
+      Number(b.hoursSpent || 0),
+      b.notes || '',
+      req.user.id,
+      createdAt,
+    ]
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Added Task Sheet Row: ${String(b.title).trim()}`, id, 'Info', req.ip);
+  return res.status(201).json({ id });
+});
+
+app.put('/api/task-sheet/:id', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM task_sheet WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Task row not found' });
+  if (
+    !PRIVILEGED_ROLES.has(req.user.rbacRole) &&
+    row.assignee_id !== req.user.id &&
+    row.created_by !== req.user.id
+  ) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  const b = req.body || {};
+  await execSql(
+    `UPDATE task_sheet
+     SET title = ?, lead_id = ?, assignee_id = ?, category = ?, priority = ?, status = ?, due_date = ?, hours_spent = ?, notes = ?
+     WHERE id = ?`,
+    [
+      b.title !== undefined ? String(b.title).trim() : row.title,
+      b.leadId !== undefined ? b.leadId : row.lead_id,
+      b.assigneeId !== undefined ? b.assigneeId : row.assignee_id,
+      b.category ?? row.category,
+      b.priority ?? row.priority,
+      b.status ?? row.status,
+      b.dueDate ?? row.due_date,
+      b.hoursSpent !== undefined ? Number(b.hoursSpent || 0) : row.hours_spent,
+      b.notes !== undefined ? b.notes : row.notes,
+      req.params.id,
+    ]
+  );
+  return res.json({ ok: true });
+});
+
+app.delete('/api/task-sheet/:id', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM task_sheet WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Task row not found' });
+  if (
+    !PRIVILEGED_ROLES.has(req.user.rbacRole) &&
+    row.assignee_id !== req.user.id &&
+    row.created_by !== req.user.id
+  ) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  await execSql('DELETE FROM task_sheet WHERE id = ?', [req.params.id]);
   return res.json({ ok: true });
 });
 

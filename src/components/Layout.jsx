@@ -29,6 +29,7 @@ import {
   BarChart2,
   Cpu,
   Table2,
+  ClipboardList,
   Coffee,
   Play,
 } from 'lucide-react';
@@ -51,6 +52,7 @@ const NAV_GROUPS = [
     items: [
       { id: 'attdashboard', label: 'Attendance Dashboard', icon: BarChart2, permMod: 'attendance', activeBg: 'from-violet-500 to-indigo-600 shadow-violet-500/30', iconBg: 'text-violet-300' },
       { id: 'ownersheet', label: 'Attendance Sheet', icon: Table2, permMod: 'attendance', ownerOnly: true, activeBg: 'from-teal-500 to-emerald-600 shadow-teal-500/30', iconBg: 'text-teal-300' },
+      { id: 'tasksheet', label: 'Task Sheet', icon: ClipboardList, permMod: 'dashboard', activeBg: 'from-cyan-500 to-teal-500 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
       { id: 'leads', label: 'Leads DB', icon: Briefcase, permMod: 'dashboard', activeBg: 'from-sky-500 to-indigo-600 shadow-sky-500/30', iconBg: 'text-sky-300' },
       { id: 'itadmin', label: 'IT Admin', icon: Cpu, permMod: 'tracking', privilegedOnly: true, activeBg: 'from-cyan-500 to-teal-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
     ],
