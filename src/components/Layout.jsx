@@ -29,6 +29,8 @@ import {
   BarChart2,
   Cpu,
   Table2,
+  Coffee,
+  Play,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
@@ -294,6 +296,9 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     clockedInToday,
     clockInTime,
     todayShiftLog,
+    onBreakToday,
+    breakStartedAt,
+    clockAction,
     wfhLive,
     navigateTo,
     refreshData,
@@ -330,23 +335,9 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
   const shiftCompletedToday = Boolean(todayShiftLog && todayShiftLog.clockOut && todayShiftLog.clockOut !== '—');
 
-  const handleToggleClock = async () => {
-    if (shiftCompletedToday && !clockedInToday) {
-      navigateTo('attendance');
-      notify(`Today's shift already logged (${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} IST • ${todayShiftLog.hours})`);
-      return;
-    }
+  const runClockAction = async (action) => {
     try {
-      const res = await api('/api/attendance/clock', {
-        method: 'POST',
-        body: JSON.stringify({ action: clockedInToday ? 'out' : 'in' }),
-      });
-      await refreshData();
-      notify(
-        clockedInToday
-          ? `Clocked out at ${res.clockOutTime} IST • Net: ${res.worked}${res.lunchExempted ? ' (1h lunch exempted)' : ''}`
-          : `Clocked in at ${res.clockInTime} IST (${res.status})`
-      );
+      await clockAction(action);
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -468,36 +459,79 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               </button>
             )}
 
-            <button
-              onClick={handleToggleClock}
-              className={`inline-flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                clockedInToday
-                  ? isDark
+            {clockedInToday ? (
+              <div className="flex items-center gap-1.5">
+                {onBreakToday ? (
+                  <button
+                    onClick={() => runClockAction('break_end')}
+                    title="Resume work from break"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
+                      isDark
+                        ? 'bg-amber-500/15 border-amber-500/35 text-amber-300 hover:bg-amber-500/25'
+                        : 'bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100'
+                    }`}
+                  >
+                    <Play className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Resume ({breakStartedAt})</span>
+                    <span className="sm:hidden">Resume</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => runClockAction('break_start')}
+                    title={`Clocked in ${clockInTime} IST — Click to pause for break`}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
+                      isDark
+                        ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
+                        : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className="hidden md:inline">{clockInTime} •</span>
+                    <Coffee className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Break</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => runClockAction('out')}
+                  title="End workday shift (does not sign you out)"
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
+                    isDark
+                      ? 'bg-rose-500/15 border-rose-500/30 text-rose-300 hover:bg-rose-500/25'
+                      : 'bg-rose-50 border-rose-200 text-rose-700 hover:bg-rose-100'
+                  }`}
+                >
+                  <Clock className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">End Shift</span>
+                </button>
+              </div>
+            ) : shiftCompletedToday ? (
+              <button
+                onClick={() => {
+                  navigateTo('attendance');
+                  notify(`Today's shift logged (${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} IST • ${todayShiftLog.hours})`);
+                }}
+                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
+                  isDark
                     ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
                     : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                  : isDark
-                  ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
-                  : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
-              }`}
-            >
-              {clockedInToday ? (
-                <>
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                  <span className="hidden sm:inline">Clocked in {clockInTime}</span>
-                  <LogOut className="w-3.5 h-3.5" />
-                </>
-              ) : shiftCompletedToday ? (
-                <>
-                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                  <span className="hidden sm:inline">Logged {todayShiftLog.hours}</span>
-                </>
-              ) : (
-                <>
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Clock In</span>
-                </>
-              )}
-            </button>
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                <span className="hidden sm:inline">Logged {todayShiftLog.hours}</span>
+              </button>
+            ) : (
+              <button
+                onClick={() => runClockAction('in')}
+                className={`inline-flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+                  isDark
+                    ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
+                    : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                }`}
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Clock In</span>
+              </button>
+            )}
 
             <button
               onClick={() => setTheme(isDark ? 'light' : 'dark')}

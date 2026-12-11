@@ -213,6 +213,34 @@ export function HrmsProvider({ children }) {
   const todayShiftLog = openShiftLog || todayLogs[0] || null;
   const clockedInToday = Boolean(openShiftLog);
   const clockInTime = openShiftLog?.clockIn || '—';
+  const onBreakToday = Boolean(openShiftLog?.breakStartedAt);
+  const breakStartedAt = openShiftLog?.breakStartedAt || '';
+  const breakMinutesToday = Number(openShiftLog?.breakMinutes || 0);
+
+  const clockAction = useCallback(
+    async (action) => {
+      const res = await api('/api/attendance/clock', {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      });
+      await refreshData();
+      if (action === 'in') {
+        notify(`Clocked in at ${res.clockInTime} IST (${res.status})`);
+      } else if (action === 'break_start') {
+        notify(`Break started at ${res.breakStartedAt} IST (shift paused)`);
+      } else if (action === 'break_end') {
+        notify(`Resumed work at ${res.resumedAt} IST • Total break: ${res.totalBreakMinutes}m`);
+      } else {
+        notify(
+          `Shift ended at ${res.clockOutTime} IST • Net worked: ${res.worked}${
+            res.lunchExempted ? ' (1h lunch exempted)' : ''
+          }`
+        );
+      }
+      return res;
+    },
+    [refreshData, notify]
+  );
 
   // Global privacy-safe WFH screen activity tracker (active only for Remote / Hybrid employees)
   const wfhEligible = Boolean(currentUser && ['Remote', 'Hybrid'].includes(currentUser.workMode));
@@ -427,6 +455,10 @@ export function HrmsProvider({ children }) {
         clockedInToday,
         clockInTime,
         todayShiftLog,
+        onBreakToday,
+        breakStartedAt,
+        breakMinutesToday,
+        clockAction,
         can,
         notify,
         toast,

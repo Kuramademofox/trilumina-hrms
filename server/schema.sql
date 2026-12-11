@@ -39,7 +39,9 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
   hours TEXT,
   mode TEXT,
   status TEXT,
-  note TEXT
+  note TEXT,
+  break_started_at TEXT DEFAULT '',
+  break_minutes INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS leave_requests (

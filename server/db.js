@@ -40,6 +40,7 @@ export async function initSchema() {
     await db.execute('SELECT 1 FROM todos LIMIT 1');
     await db.execute('SELECT 1 FROM leads LIMIT 1');
     await db.execute('SELECT is_active, token_version FROM employees LIMIT 1');
+    await db.execute('SELECT break_started_at, break_minutes FROM attendance_logs LIMIT 1');
     return;
   } catch {
     // Table or migrated column missing — run full schema & safe migrations below
@@ -72,6 +73,18 @@ export async function initSchema() {
   ];
   for (const [col, alterSql] of migrations) {
     if (!cols.includes(col)) {
+      await db.execute(alterSql);
+    }
+  }
+
+  const attInfo = await db.execute('PRAGMA table_info(attendance_logs)');
+  const attCols = attInfo.rows.map((c) => c.name);
+  const attMigrations = [
+    ['break_started_at', "ALTER TABLE attendance_logs ADD COLUMN break_started_at TEXT DEFAULT ''"],
+    ['break_minutes', 'ALTER TABLE attendance_logs ADD COLUMN break_minutes INTEGER NOT NULL DEFAULT 0'],
+  ];
+  for (const [col, alterSql] of attMigrations) {
+    if (!attCols.includes(col)) {
       await db.execute(alterSql);
     }
   }

@@ -48,6 +48,10 @@ export default function AttendanceLeaveModule() {
     clockedInToday,
     clockInTime,
     todayShiftLog,
+    onBreakToday,
+    breakStartedAt,
+    breakMinutesToday,
+    clockAction,
     theme,
   } = useHrms();
 
@@ -233,18 +237,9 @@ export default function AttendanceLeaveModule() {
     }
   };
 
-  const toggleShift = async () => {
+  const handleClockAction = async (action) => {
     try {
-      const res = await api('/api/attendance/clock', {
-        method: 'POST',
-        body: JSON.stringify({ action: clockedInToday ? 'out' : 'in' }),
-      });
-      await refreshData();
-      notify(
-        clockedInToday
-          ? `Clocked out at ${res.clockOutTime} IST • Net worked: ${res.worked}${res.lunchExempted ? ' (1h lunch exempted)' : ''}`
-          : `Clocked in at ${res.clockInTime} IST (${res.status})`
-      );
+      await clockAction(action);
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -284,7 +279,9 @@ export default function AttendanceLeaveModule() {
                 Today’s Shift • {todayIst}
               </p>
               <h3 className="text-xl font-bold mt-1">
-                {clockedInToday
+                {onBreakToday
+                  ? `On Break since ${breakStartedAt} IST`
+                  : clockedInToday
                   ? `Active since ${clockInTime} IST`
                   : shiftCompletedToday
                   ? `${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} IST`
@@ -296,16 +293,31 @@ export default function AttendanceLeaveModule() {
             </div>
             <Clock className="w-6 h-6 text-indigo-500" />
           </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             {shiftCompletedToday ? (
               <Badge tone="emerald">Shift Completed • Net {todayShiftLog.hours}</Badge>
+            ) : clockedInToday ? (
+              <>
+                {onBreakToday ? (
+                  <Button onClick={() => handleClockAction('break_end')} variant="success" size="sm">
+                    Resume Work
+                  </Button>
+                ) : (
+                  <Button onClick={() => handleClockAction('break_start')} variant="secondary" size="sm">
+                    Take Break
+                  </Button>
+                )}
+                <Button onClick={() => handleClockAction('out')} variant="danger" size="sm">
+                  End Shift
+                </Button>
+              </>
             ) : (
-              <Button onClick={toggleShift} variant={clockedInToday ? 'danger' : 'success'} size="sm">
-                {clockedInToday ? 'Clock Out Now' : 'Clock In Now'}
+              <Button onClick={() => handleClockAction('in')} variant="success" size="sm">
+                Clock In Now
               </Button>
             )}
-            <Badge tone={clockedInToday ? 'emerald' : shiftCompletedToday ? 'sky' : 'neutral'}>
-              {clockedInToday ? 'Shift Running' : shiftCompletedToday ? todayShiftLog.status : 'Off Duty'}
+            <Badge tone={onBreakToday ? 'amber' : clockedInToday ? 'emerald' : shiftCompletedToday ? 'sky' : 'neutral'}>
+              {onBreakToday ? `On Break (${breakMinutesToday}m prior)` : clockedInToday ? 'Shift Running' : shiftCompletedToday ? todayShiftLog.status : 'Off Duty'}
             </Badge>
           </div>
         </Card>

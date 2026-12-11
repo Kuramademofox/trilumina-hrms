@@ -156,15 +156,16 @@ function computeAttendanceStatus(clockIn) {
   return 'Late';
 }
 
-function computeWorkedDuration(clockIn, clockOut, exemptLunch = true) {
+function computeWorkedDuration(clockIn, clockOut, exemptLunch = true, breakMinutes = 0) {
   const s = toMins(clockIn);
   const e = toMins(clockOut);
   if (s === null || e === null || e < s) return '0h 00m';
   let diff = e - s;
-  // Exempt standard 1-hour (60 min) lunch break on shifts exceeding 5 hours (300 mins)
-  if (exemptLunch && diff > 300) {
-    diff = Math.max(0, diff - 60);
-  }
+  const loggedBreak = Math.max(0, Number(breakMinutes || 0));
+  // 1-hour (60m) lunch break exempted automatically on shifts > 5 hours (300m); if logged break exceeds 60m, deduct full break
+  const deductMins =
+    exemptLunch && diff > 300 ? Math.max(60, loggedBreak) : Math.min(diff, loggedBreak);
+  diff = Math.max(0, diff - deductMins);
   const hrs = Math.floor(diff / 60);
   const mins = diff % 60;
   return `${hrs}h ${String(mins).padStart(2, '0')}m`;
@@ -318,6 +319,8 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     mode: a.mode,
     status: a.status,
     note: a.note,
+    breakStartedAt: a.break_started_at || '',
+    breakMinutes: Number(a.break_minutes || 0),
   }));
 
   const leaveRequests = (
@@ -909,11 +912,45 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
         ? 'Clock-in past 09:45 grace (₹0 deduction)'
         : 'On-time Clock-In';
     await execSql(
-      'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [id, req.user.id, today, nowStr, '—', 'In Progress', req.user.workMode || 'Studio', status, note]
+      'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note, break_started_at, break_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+      [id, req.user.id, today, nowStr, '—', 'In Progress', req.user.workMode || 'Studio', status, note, '']
     );
     await addAudit(`${req.user.name} (${req.user.id})`, `Clocked In at ${nowStr} (${status})`, req.user.id, 'Info', req.ip);
     return res.json({ clockInTime: nowStr, status, id, date: today });
+  } else if (action === 'break_start') {
+    const openLog = await queryOne(
+      "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY date DESC, id DESC LIMIT 1",
+      [req.user.id]
+    );
+    if (!openLog) return res.status(400).json({ error: 'Clock in first before starting a break' });
+    if (openLog.break_started_at) {
+      return res.status(409).json({ error: `Already on break since ${openLog.break_started_at} IST` });
+    }
+    await execSql("UPDATE attendance_logs SET break_started_at = ?, hours = 'On Break' WHERE id = ?", [
+      nowStr,
+      openLog.id,
+    ]);
+    await addAudit(`${req.user.name} (${req.user.id})`, `Started Break at ${nowStr}`, req.user.id, 'Info', req.ip);
+    return res.json({ breakStartedAt: nowStr, id: openLog.id, date: openLog.date });
+  } else if (action === 'break_end') {
+    const openLog = await queryOne(
+      "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY date DESC, id DESC LIMIT 1",
+      [req.user.id]
+    );
+    if (!openLog || !openLog.break_started_at) {
+      return res.status(400).json({ error: 'You are not currently on a break' });
+    }
+    const addedMins = Math.max(0, (toMins(nowStr) ?? 0) - (toMins(openLog.break_started_at) ?? 0));
+    const totalBreakMins = Number(openLog.break_minutes || 0) + addedMins;
+    const breakNote = `Break: ${totalBreakMins}m (${totalBreakMins <= 60 ? 'within 1h exempted' : `${totalBreakMins - 60}m over 1h`})`;
+    const cleanBase = String(openLog.note || '').replace(/\s*•?\s*Break:[^•]*/g, '').trim();
+    const nextNote = cleanBase ? `${cleanBase} • ${breakNote}` : breakNote;
+    await execSql(
+      "UPDATE attendance_logs SET break_started_at = '', break_minutes = ?, hours = 'In Progress', note = ? WHERE id = ?",
+      [totalBreakMins, nextNote, openLog.id]
+    );
+    await addAudit(`${req.user.name} (${req.user.id})`, `Resumed Shift from Break at ${nowStr} (+${addedMins}m break)`, req.user.id, 'Info', req.ip);
+    return res.json({ resumedAt: nowStr, breakAdded: addedMins, totalBreakMinutes: totalBreakMins });
   } else {
     const openLog = await queryOne(
       "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY date DESC, id DESC LIMIT 1",
@@ -922,20 +959,22 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
     if (!openLog) {
       return res.status(400).json({ error: 'No active Clock-In session found' });
     }
+    let totalBreakMins = Number(openLog.break_minutes || 0);
+    if (openLog.break_started_at) {
+      totalBreakMins += Math.max(0, (toMins(nowStr) ?? 0) - (toMins(openLog.break_started_at) ?? 0));
+    }
     const grossMins = Math.max(0, (toMins(nowStr) ?? 0) - (toMins(openLog.clock_in) ?? 0));
     const lunchExempted = grossMins > 300;
-    const worked = computeWorkedDuration(openLog.clock_in, nowStr, true);
-    const updatedNote = lunchExempted
+    const worked = computeWorkedDuration(openLog.clock_in, nowStr, true, totalBreakMins);
+    const updatedNote = lunchExempted && !String(openLog.note || '').includes('lunch')
       ? `${openLog.note ? openLog.note + ' • ' : ''}1h lunch break exempted`
       : openLog.note;
-    await execSql('UPDATE attendance_logs SET clock_out = ?, hours = ?, note = ? WHERE id = ?', [
-      nowStr,
-      worked,
-      updatedNote,
-      openLog.id,
-    ]);
+    await execSql(
+      "UPDATE attendance_logs SET clock_out = ?, hours = ?, note = ?, break_started_at = '', break_minutes = ? WHERE id = ?",
+      [nowStr, worked, updatedNote, totalBreakMins, openLog.id]
+    );
     await addAudit(`${req.user.name} (${req.user.id})`, `Clocked Out at ${nowStr} (${worked} net)`, req.user.id, 'Info', req.ip);
-    return res.json({ clockOutTime: nowStr, worked, lunchExempted, date: openLog.date });
+    return res.json({ clockOutTime: nowStr, worked, lunchExempted, totalBreakMinutes: totalBreakMins, date: openLog.date });
   }
 });
 
