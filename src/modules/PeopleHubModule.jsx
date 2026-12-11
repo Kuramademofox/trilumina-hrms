@@ -710,7 +710,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                     label="Department"
                     value={editForm.department || 'Engineering'}
                     onChange={(e) => setEditForm({ ...editForm, department: e.target.value })}
-                    options={['Engineering', 'Design & UX', 'Strategy & Consulting', 'Human Resources', 'Quality Assurance', 'Infrastructure', 'Finance & Payroll']}
+                    options={['Talent Acquisition', 'Bench Sales', 'Human Resources', 'Engineering', 'Finance & Payroll']}
                   />
                   <SelectField
                     label="Reporting Manager"
@@ -963,7 +963,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               <InputField label="Login Password" type="password" placeholder="Default: Trilumina@2026" value={newEmp.password} onChange={(e) => setNewEmp({ ...newEmp, password: e.target.value })} />
               <SelectField label="Portal Access Role" value={newEmp.rbacRole} onChange={(e) => setNewEmp({ ...newEmp, rbacRole: e.target.value })} options={isOwner ? ['Employee', 'Manager', 'HR', 'Owner'] : ['Employee', 'Manager']} />
               <InputField label="Role / Title" required placeholder="Frontend Engineer" value={newEmp.role} onChange={(e) => setNewEmp({ ...newEmp, role: e.target.value })} />
-              <SelectField label="Department" value={newEmp.department} onChange={(e) => setNewEmp({ ...newEmp, department: e.target.value })} options={['Engineering', 'Design & UX', 'Strategy & Consulting', 'Human Resources', 'Quality Assurance', 'Infrastructure', 'Finance & Payroll']} />
+              <SelectField label="Department" value={newEmp.department} onChange={(e) => setNewEmp({ ...newEmp, department: e.target.value })} options={['Talent Acquisition', 'Bench Sales', 'Human Resources', 'Engineering', 'Finance & Payroll']} />
               <SelectField
                 label="Work Mode"
                 value={newEmp.workMode}

@@ -438,7 +438,7 @@ export default function DirectoryModule({ globalSearch = '' }) {
               label="Department"
               value={newEmp.department}
               onChange={(e) => setNewEmp({ ...newEmp, department: e.target.value })}
-              options={['Engineering', 'Design & UX', 'Strategy & Consulting', 'Human Resources', 'Quality Assurance', 'Infrastructure', 'Finance & Payroll']}
+              options={['Talent Acquisition', 'Bench Sales', 'Human Resources', 'Engineering', 'Finance & Payroll']}
             />
             <SelectField
               label="Work Mode"

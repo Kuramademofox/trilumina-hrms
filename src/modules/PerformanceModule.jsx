@@ -697,7 +697,7 @@ export default function PerformanceModule() {
               label="Department"
               value={okrForm.department}
               onChange={(e) => setOkrForm({ ...okrForm, department: e.target.value })}
-              options={['Engineering', 'Design & UX', 'Strategy & Consulting', 'Human Resources', 'Quality Assurance', 'Infrastructure']}
+              options={['Talent Acquisition', 'Bench Sales', 'Human Resources', 'Engineering', 'Finance & Payroll']}
             />
             <InputField
               label="Cycle"
