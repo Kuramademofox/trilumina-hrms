@@ -32,6 +32,7 @@ import {
   ClipboardList,
   Coffee,
   Play,
+  RefreshCw,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
@@ -304,6 +305,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     wfhLive,
     navigateTo,
     refreshData,
+    syncing,
+    lastSyncedAt,
     logout,
     notify,
     toast,
@@ -442,6 +445,20 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           </div>
 
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => refreshData().catch(() => {})}
+              title={`Turso Cloud auto-sync every 12s${lastSyncedAt ? ` (last synced ${lastSyncedAt} IST)` : ''} • Click to sync now`}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer transition-all ${
+                isDark
+                  ? 'bg-[#121826] border-[#252f44] text-emerald-300 hover:border-emerald-400/50'
+                  : 'bg-white border-indigo-200 text-slate-700 hover:bg-indigo-50'
+              }`}
+            >
+              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin text-indigo-500' : 'text-emerald-500'}`} />
+              <span className="hidden lg:inline">{syncing ? 'Syncing…' : lastSyncedAt ? `Live ${lastSyncedAt}` : 'Live'}</span>
+            </button>
+
             {wfhLive?.isWfhEligible && (
               <button
                 onClick={() => navigateTo(isPrivileged ? 'screentime' : 'tracking')}

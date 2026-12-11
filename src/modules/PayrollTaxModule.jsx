@@ -327,10 +327,49 @@ export default function PayrollTaxModule() {
 
           {allStaffSlips.length > 0 && (
             <div className="overflow-x-auto border-t border-slate-200/70 pt-4">
-              <div className="flex items-center justify-between mb-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                   Generated Payroll Register ({allStaffSlips.length} payslips stored in Turso DB)
                 </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  onClick={() => {
+                    const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+                    const header = ['Employee ID', 'Employee Name', 'Bank Name', 'Account', 'IFSC', 'Month', 'Pay Date', 'Paid Days', 'LOP Days', 'Gross INR', 'Deductions INR', 'Net Payout INR', 'Bank Ref'];
+                    const rows = allStaffSlips.map((slip) => {
+                      const emp = staffEmployees.find((e) => e.id === slip.employeeId);
+                      const g = sumObj(slip.earnings);
+                      const d = sumObj(slip.deductions);
+                      return [
+                        slip.employeeId,
+                        emp?.name || slip.employeeId,
+                        emp?.statutory?.bank?.bankName || '—',
+                        emp?.statutory?.bank?.accountMasked || '—',
+                        emp?.statutory?.bank?.ifsc || '—',
+                        slip.month,
+                        slip.payDate,
+                        slip.paidDays,
+                        slip.lopDays,
+                        g,
+                        d,
+                        Math.max(0, g - d),
+                        slip.bankRef,
+                      ];
+                    });
+                    const csv = [header.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
+                    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `trilumina-neft-payout-${runForm.payDate}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    notify('Exported Bank NEFT Payout CSV');
+                  }}
+                >
+                  <Download className="w-3.5 h-3.5" /> Export NEFT CSV
+                </Button>
               </div>
               <table className="w-full text-left text-xs">
                 <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#25272e]'}`}>

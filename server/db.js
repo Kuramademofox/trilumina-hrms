@@ -40,8 +40,10 @@ export async function initSchema() {
     await db.execute('SELECT 1 FROM todos LIMIT 1');
     await db.execute('SELECT 1 FROM leads LIMIT 1');
     await db.execute('SELECT 1 FROM task_sheet LIMIT 1');
+    await db.execute('SELECT 1 FROM app_config LIMIT 1');
     await db.execute('SELECT is_active, token_version FROM employees LIMIT 1');
     await db.execute('SELECT break_started_at, break_minutes FROM attendance_logs LIMIT 1');
+    await db.execute('SELECT file_name, mime_type, file_data FROM documents LIMIT 1');
     return;
   } catch {
     // Table or migrated column missing — run full schema & safe migrations below
@@ -62,31 +64,32 @@ export async function initSchema() {
     }
   }
 
-  // Safe migrations if migrating from an older local DB
-  const info = await db.execute('PRAGMA table_info(employees)');
-  const cols = info.rows.map((c) => c.name);
-  const migrations = [
+  const ensureColumns = async (table, migrations) => {
+    const info = await db.execute(`PRAGMA table_info(${table})`);
+    const cols = info.rows.map((c) => c.name);
+    for (const [col, alterSql] of migrations) {
+      if (!cols.includes(col)) {
+        await db.execute(alterSql);
+      }
+    }
+  };
+
+  await ensureColumns('employees', [
     ['profile_image', 'ALTER TABLE employees ADD COLUMN profile_image TEXT'],
     ['pan_image', 'ALTER TABLE employees ADD COLUMN pan_image TEXT'],
     ['aadhaar_image', 'ALTER TABLE employees ADD COLUMN aadhaar_image TEXT'],
     ['is_active', 'ALTER TABLE employees ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1'],
     ['token_version', 'ALTER TABLE employees ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1'],
-  ];
-  for (const [col, alterSql] of migrations) {
-    if (!cols.includes(col)) {
-      await db.execute(alterSql);
-    }
-  }
+  ]);
 
-  const attInfo = await db.execute('PRAGMA table_info(attendance_logs)');
-  const attCols = attInfo.rows.map((c) => c.name);
-  const attMigrations = [
+  await ensureColumns('attendance_logs', [
     ['break_started_at', "ALTER TABLE attendance_logs ADD COLUMN break_started_at TEXT DEFAULT ''"],
     ['break_minutes', 'ALTER TABLE attendance_logs ADD COLUMN break_minutes INTEGER NOT NULL DEFAULT 0'],
-  ];
-  for (const [col, alterSql] of attMigrations) {
-    if (!attCols.includes(col)) {
-      await db.execute(alterSql);
-    }
-  }
+  ]);
+
+  await ensureColumns('documents', [
+    ['file_name', 'ALTER TABLE documents ADD COLUMN file_name TEXT'],
+    ['mime_type', 'ALTER TABLE documents ADD COLUMN mime_type TEXT'],
+    ['file_data', 'ALTER TABLE documents ADD COLUMN file_data TEXT'],
+  ]);
 }

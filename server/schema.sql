@@ -69,7 +69,10 @@ CREATE TABLE IF NOT EXISTS documents (
   status TEXT,
   access_level TEXT,
   expiry_date TEXT,
-  summary TEXT
+  summary TEXT,
+  file_name TEXT,
+  mime_type TEXT,
+  file_data TEXT
 );
 
 CREATE TABLE IF NOT EXISTS payslips (
@@ -233,4 +236,9 @@ CREATE TABLE IF NOT EXISTS task_sheet (
   notes TEXT DEFAULT '',
   created_by TEXT,
   created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_config (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
 );

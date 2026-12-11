@@ -35,6 +35,9 @@ export function HrmsProvider({ children }) {
   const [leads, setLeads] = useState([]);
   const [taskSheet, setTaskSheet] = useState([]);
   const [auditLogs, setAuditLogs] = useState([]);
+  const [syncing, setSyncing] = useState(false);
+  const [lastSyncedAt, setLastSyncedAt] = useState('');
+  const syncInFlightRef = useRef(null);
   const [toast, setToast] = useState(null);
   const [wfhLive, setWfhLive] = useState({
     isWfhEligible: false,
@@ -78,12 +81,31 @@ export function HrmsProvider({ children }) {
     setRolesConfig(data.rolesConfig || {});
     setSecuritySettings(data.securitySettings || {});
     setAuditLogs(data.auditLogs || []);
+    setLastSyncedAt(
+      new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: false,
+      }).format(new Date())
+    );
   }, []);
 
   const refreshData = useCallback(async () => {
-    const data = await api('/api/bootstrap');
-    applyBootstrap(data);
-    return data;
+    if (syncInFlightRef.current) return syncInFlightRef.current;
+    setSyncing(true);
+    const reqPromise = api('/api/bootstrap')
+      .then((data) => {
+        applyBootstrap(data);
+        return data;
+      })
+      .finally(() => {
+        syncInFlightRef.current = null;
+        setSyncing(false);
+      });
+    syncInFlightRef.current = reqPromise;
+    return reqPromise;
   }, [applyBootstrap]);
 
   useEffect(() => {
@@ -204,7 +226,7 @@ export function HrmsProvider({ children }) {
   const resetDemoData = useCallback(async () => {
     await api('/api/admin/reset', { method: 'POST' });
     await refreshData();
-    notify('SQLite database reset to Trilumina sample dataset');
+    notify('Turso Cloud workspace restored cleanly');
   }, [refreshData, notify]);
 
   const todayIst = getTodayIst();
@@ -393,6 +415,24 @@ export function HrmsProvider({ children }) {
     };
   }, [wfhEligible, currentUser?.id]);
 
+  // Live background cross-user sync for Vercel + Turso Cloud (12s interval + focus/visibility re-sync)
+  useEffect(() => {
+    if (!currentUser?.id) return;
+    const poll = () => {
+      if (document.visibilityState === 'visible') {
+        refreshData().catch(() => {});
+      }
+    };
+    const intervalId = setInterval(poll, 12000);
+    window.addEventListener('focus', poll);
+    document.addEventListener('visibilitychange', poll);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('focus', poll);
+      document.removeEventListener('visibilitychange', poll);
+    };
+  }, [currentUser?.id, refreshData]);
+
   return (
     <HrmsContext.Provider
       value={{
@@ -401,6 +441,8 @@ export function HrmsProvider({ children }) {
         login,
         logout,
         refreshData,
+        syncing,
+        lastSyncedAt,
         activeSpace,
         setActiveSpace,
         subTabs,

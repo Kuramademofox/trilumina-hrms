@@ -8,6 +8,7 @@ import {
   Lock,
   CheckCircle2,
   Clock,
+  Trash2,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -46,6 +47,8 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
   const isLight = theme === 'light';
   const [cat, setCat] = useState('All');
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [previewFile, setPreviewFile] = useState(null);
+  const [loadingFile, setLoadingFile] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
 
   const [docForm, setDocForm] = useState({
@@ -55,6 +58,10 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
     accessLevel: 'Confidential',
     expiryDate: '—',
     summary: '',
+    fileName: '',
+    mimeType: '',
+    fileData: '',
+    size: '',
   });
 
   const filtered = useMemo(() => {
@@ -74,6 +81,28 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
     });
   }, [documents, cat, can, currentUser.id, globalSearch]);
 
+  const handleFileSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2.5 * 1024 * 1024) {
+      notify('File must be 2.5 MB or smaller for serverless upload', 'error');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const sizeKb = Math.max(1, Math.round(file.size / 1024));
+      setDocForm((prev) => ({
+        ...prev,
+        title: prev.title || file.name.replace(/\.[^.]+$/, ''),
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        fileData: String(reader.result || ''),
+        size: sizeKb >= 1024 ? `${(sizeKb / 1024).toFixed(1)} MB` : `${sizeKb} KB`,
+      }));
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleUpload = async (e) => {
     e.preventDefault();
     if (!docForm.title.trim()) return;
@@ -92,9 +121,28 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
         accessLevel: 'Confidential',
         expiryDate: '—',
         summary: '',
+        fileName: '',
+        mimeType: '',
+        fileData: '',
+        size: '',
       });
     } catch (err) {
       notify(err.message, 'error');
+    }
+  };
+
+  const openPreview = async (doc) => {
+    setPreviewDoc(doc);
+    setPreviewFile(null);
+    if (!doc.hasAttachment) return;
+    setLoadingFile(true);
+    try {
+      const res = await api(`/api/documents/${doc.id}/file`);
+      setPreviewFile(res);
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setLoadingFile(false);
     }
   };
 
@@ -109,17 +157,46 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
     }
   };
 
-  const handleDownload = (doc) => {
-    const content = `TRILUMINA PEOPLEOS — ENCRYPTED DOCUMENT RECORD\nDocument ID: ${doc.id}\nTitle: ${doc.title}\nCategory: ${doc.category}\nAccess Level: ${doc.accessLevel}\nStatus: ${doc.status}\nUploaded By: ${doc.uploadedBy} on ${doc.uploadedAt}\nSummary: ${doc.summary}\n${securitySettings.documentWatermarking ? `\n[WATERMARK: Viewed/Exported by ${currentUser.name} (${currentUser.id})]` : ''}`;
-    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${doc.id}_${doc.title.replace(/[^a-z0-9]/gi, '_').slice(0, 32)}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-    logAudit(`Downloaded Document ${doc.id}`, 'Document Vault', 'Sensitive');
-    notify(`Downloaded ${doc.id}`);
+  const handleDeleteDoc = async (doc) => {
+    try {
+      await api(`/api/documents/${doc.id}`, { method: 'DELETE' });
+      await refreshData();
+      notify(`Deleted document ${doc.id}`);
+      if (previewDoc?.id === doc.id) {
+        setPreviewDoc(null);
+        setPreviewFile(null);
+      }
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleDownload = async (doc) => {
+    try {
+      if (doc.hasAttachment) {
+        const res = previewFile?.id === doc.id ? previewFile : await api(`/api/documents/${doc.id}/file`);
+        if (res?.fileData) {
+          const a = document.createElement('a');
+          a.href = res.fileData;
+          a.download = res.fileName || `${doc.id}_${doc.title.replace(/[^a-z0-9]/gi, '_')}`;
+          a.click();
+          notify(`Downloaded ${res.fileName || doc.id}`);
+          return;
+        }
+      }
+      const content = `TRILUMINA PEOPLEOS — ENCRYPTED DOCUMENT RECORD\nDocument ID: ${doc.id}\nTitle: ${doc.title}\nCategory: ${doc.category}\nAccess Level: ${doc.accessLevel}\nStatus: ${doc.status}\nUploaded By: ${doc.uploadedBy} on ${doc.uploadedAt}\nSummary: ${doc.summary}\n${securitySettings.documentWatermarking ? `\n[WATERMARK: Viewed/Exported by ${currentUser.name} (${currentUser.id})]` : ''}`;
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${doc.id}_${doc.title.replace(/[^a-z0-9]/gi, '_').slice(0, 32)}.txt`;
+      a.click();
+      URL.revokeObjectURL(url);
+      logAudit(`Downloaded Document ${doc.id}`, 'Document Vault', 'Sensitive');
+      notify(`Downloaded ${doc.id}`);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
   };
 
   return (
@@ -199,12 +276,17 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
                     <Clock className="w-3 h-3" /> {doc.uploadedAt}
                   </span>
                   <div className="flex items-center gap-1.5">
-                    <Button size="sm" variant="secondary" onClick={() => setPreviewDoc(doc)}>
-                      <Eye className="w-3.5 h-3.5" /> Preview
+                    <Button size="sm" variant="secondary" onClick={() => openPreview(doc)}>
+                      <Eye className="w-3.5 h-3.5" /> {doc.hasAttachment ? 'Open File' : 'Preview'}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleDownload(doc)}>
+                    <Button size="sm" variant="ghost" onClick={() => handleDownload(doc)} title="Download">
                       <Download className="w-3.5 h-3.5" />
                     </Button>
+                    {(can('vault', 'approve') || doc.ownerId === currentUser.id) && (
+                      <Button size="sm" variant="ghost" onClick={() => handleDeleteDoc(doc)} title="Delete Document">
+                        <Trash2 className="w-3.5 h-3.5 text-rose-500" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -216,7 +298,10 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
       {/* Preview Modal */}
       <Modal
         open={Boolean(previewDoc)}
-        onClose={() => setPreviewDoc(null)}
+        onClose={() => {
+          setPreviewDoc(null);
+          setPreviewFile(null);
+        }}
         title={previewDoc?.title || ''}
         subtitle={previewDoc ? `${previewDoc.id} • ${previewDoc.category} • ${previewDoc.accessLevel}` : ''}
       >
@@ -232,15 +317,39 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
             )}
 
             <div
-              className={`p-6 rounded-xl border min-h-[180px] space-y-3 text-sm ${
+              className={`p-5 rounded-xl border min-h-[160px] space-y-3 text-sm ${
                 isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#0e0f12] border-[#25272e]'
               }`}
             >
               <p className="text-xs font-mono text-zinc-500">
-                TRILUMINA IT LABS SOLUTIONS PVT. LTD. — DOCUMENT METADATA PREVIEW
+                TRILUMINA IT LABS SOLUTIONS PVT. LTD. — DOCUMENT RECORD
               </p>
+              {loadingFile && (
+                <p className="text-xs text-indigo-500">Loading attached file from Turso Cloud…</p>
+              )}
+              {!loadingFile && previewFile?.fileData && (
+                <div className="rounded-lg overflow-hidden border border-indigo-400/25 bg-black/5">
+                  {String(previewFile.mimeType).startsWith('image/') ? (
+                    <img
+                      src={previewFile.fileData}
+                      alt={previewFile.fileName || previewDoc.title}
+                      className="max-h-72 w-full object-contain mx-auto"
+                    />
+                  ) : String(previewFile.mimeType).includes('pdf') ? (
+                    <iframe
+                      title={previewFile.fileName || previewDoc.title}
+                      src={previewFile.fileData}
+                      className="w-full h-72"
+                    />
+                  ) : (
+                    <p className="p-3 text-xs text-slate-500">
+                      Attached file: <strong>{previewFile.fileName}</strong> ({previewDoc.size}) — click Download File below.
+                    </p>
+                  )}
+                </div>
+              )}
               <p className="leading-relaxed">{previewDoc.summary}</p>
-              <div className="grid grid-cols-2 gap-3 pt-3 text-xs text-zinc-500">
+              <div className="grid grid-cols-2 gap-3 pt-2 text-xs text-zinc-500">
                 <p>Uploaded By: <strong className={isLight ? 'text-zinc-900' : 'text-zinc-200'}>{previewDoc.uploadedBy}</strong></p>
                 <p>Upload Date: <strong className={isLight ? 'text-zinc-900' : 'text-zinc-200'}>{previewDoc.uploadedAt}</strong></p>
                 <p>Expiry / Review: <strong className={isLight ? 'text-zinc-900' : 'text-zinc-200'}>{previewDoc.expiryDate}</strong></p>
@@ -257,11 +366,17 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
                 <div />
               )}
               <div className="flex gap-2">
-                <Button variant="secondary" onClick={() => setPreviewDoc(null)}>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setPreviewDoc(null);
+                    setPreviewFile(null);
+                  }}
+                >
                   Close
                 </Button>
                 <Button onClick={() => handleDownload(previewDoc)}>
-                  <Download className="w-4 h-4" /> Download Copy
+                  <Download className="w-4 h-4" /> {previewDoc.hasAttachment ? 'Download File' : 'Download Record'}
                 </Button>
               </div>
             </div>
@@ -274,9 +389,25 @@ export default function DocumentVaultModule({ globalSearch = '' }) {
         open={uploadOpen}
         onClose={() => setUploadOpen(false)}
         title="Upload Document to Vault"
-        subtitle="Files are classified by access level and linked to the employee record"
+        subtitle="Attach PDF, image, or document file (max 2.5 MB) stored securely in Turso Cloud"
       >
         <form onSubmit={handleUpload} className="space-y-4">
+          <div className="space-y-1.5">
+            <label className="text-xs font-medium text-slate-500 block">
+              Attach File (PDF / PNG / JPG / Doc • max 2.5 MB)
+            </label>
+            <input
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.doc,.docx"
+              onChange={handleFileSelect}
+              className="w-full text-xs file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-500/15 file:text-indigo-500 hover:file:bg-indigo-500/25 cursor-pointer"
+            />
+            {docForm.fileName && (
+              <p className="text-[11px] text-emerald-500 font-medium">
+                Ready: {docForm.fileName} ({docForm.size})
+              </p>
+            )}
+          </div>
           <InputField
             label="Document Title"
             required

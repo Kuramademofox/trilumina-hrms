@@ -3,14 +3,51 @@ import express from 'express';
 import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import crypto from 'node:crypto';
 import { DB_TARGET, initSchema, queryAll, queryOne, execSql } from './db.js';
 import { seedDatabase, backfillMissingAttendance } from './seed.js';
 
 export { DB_TARGET };
 
-const JWT_SECRET = process.env.JWT_SECRET || process.env.TRILUMINA_JWT_SECRET || 'trilumina_peopleos_dev_secret_2026';
+const ENV_JWT_SECRET = process.env.JWT_SECRET || process.env.TRILUMINA_JWT_SECRET || '';
+let cachedJwtSecret = ENV_JWT_SECRET;
 const PRIVILEGED_ROLES = new Set(['Owner', 'HR', 'Manager']);
 const ADMIN_HR_ROLES = new Set(['Owner', 'HR']);
+
+async function getJwtSecret() {
+  if (cachedJwtSecret) return cachedJwtSecret;
+  const row = await queryOne("SELECT value FROM app_config WHERE key = 'jwt_secret'");
+  if (row?.value) {
+    cachedJwtSecret = row.value;
+    return cachedJwtSecret;
+  }
+  const generated = crypto.randomBytes(48).toString('hex');
+  await execSql("INSERT OR IGNORE INTO app_config (key, value) VALUES ('jwt_secret', ?)", [generated]);
+  const stored = await queryOne("SELECT value FROM app_config WHERE key = 'jwt_secret'");
+  cachedJwtSecret = stored?.value || generated;
+  return cachedJwtSecret;
+}
+
+const loginAttempts = new Map();
+const LOGIN_WINDOW_MS = 10 * 60 * 1000;
+const MAX_LOGIN_FAILS = 10;
+
+function checkLoginRateLimit(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) return false;
+  return entry.count >= MAX_LOGIN_FAILS;
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const entry = loginAttempts.get(key);
+  if (!entry || now - entry.firstAt > LOGIN_WINDOW_MS) {
+    loginAttempts.set(key, { count: 1, firstAt: now });
+  } else {
+    entry.count += 1;
+  }
+}
 
 let readyPromise = null;
 export function ensureReady() {
@@ -45,13 +82,22 @@ export function ensureReady() {
 export const ready = ensureReady();
 
 const app = express();
+app.disable('x-powered-by');
 app.use(cors());
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=()');
+  next();
+});
 app.use(express.json({ limit: '15mb' }));
 
 app.get('/api/health', async (_req, res) => {
   try {
     await ensureReady();
-    return res.json({ ok: true, dbTarget: DB_TARGET });
+    await queryOne('SELECT 1 AS ok');
+    return res.json({ ok: true, dbTarget: DB_TARGET, timestamp: new Date().toISOString() });
   } catch (err) {
     return res.status(500).json({ ok: false, error: err.message });
   }
@@ -265,7 +311,8 @@ async function authMiddleware(req, res, next) {
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
   if (!token) return res.status(401).json({ error: 'Authentication required' });
   try {
-    const payload = jwt.verify(token, JWT_SECRET);
+    const secret = await getJwtSecret();
+    const payload = jwt.verify(token, secret);
     const row = await queryOne('SELECT * FROM employees WHERE id = ?', [payload.sub]);
     if (!row) return res.status(401).json({ error: 'Account no longer exists' });
     if (Number(row.is_active ?? 1) === 0) {
@@ -287,17 +334,23 @@ app.post('/api/auth/login', async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ error: 'Email and password are required' });
   }
-  const row = await queryOne('SELECT * FROM employees WHERE lower(email) = lower(?)', [
-    String(email).trim(),
-  ]);
+  const cleanEmail = String(email).trim().toLowerCase();
+  const limitKey = `${req.ip || 'ip'}:${cleanEmail}`;
+  if (checkLoginRateLimit(limitKey)) {
+    return res.status(429).json({ error: 'Too many failed login attempts. Try again in 10 minutes.' });
+  }
+  const row = await queryOne('SELECT * FROM employees WHERE lower(email) = lower(?)', [cleanEmail]);
   if (!row || !bcrypt.compareSync(String(password), row.password_hash)) {
+    recordLoginFailure(limitKey);
     return res.status(401).json({ error: 'Invalid email or password' });
   }
   if (Number(row.is_active ?? 1) === 0) {
     return res.status(403).json({ error: 'Account is deactivated / offboarded. Contact Owner or HR.' });
   }
+  loginAttempts.delete(limitKey);
   const user = mapEmployee(row);
-  const token = jwt.sign({ sub: user.id, role: user.rbacRole, tv: user.tokenVersion }, JWT_SECRET, {
+  const secret = await getJwtSecret();
+  const token = jwt.sign({ sub: user.id, role: user.rbacRole, tv: user.tokenVersion }, secret, {
     expiresIn: '7d',
   });
   await addAudit(`${user.name} (${user.id})`, 'Signed In via Login Page', user.rbacRole, 'Security', req.ip);
@@ -371,10 +424,12 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     approverId: l.approver_id,
   }));
 
+  const docCols = `id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary, file_name, mime_type,
+    CASE WHEN file_data IS NOT NULL AND length(file_data) > 0 THEN 1 ELSE 0 END AS has_file`;
   const documents = (
     isOwnerHr
-      ? await queryAll('SELECT * FROM documents ORDER BY uploaded_at DESC')
-      : await queryAll("SELECT * FROM documents WHERE owner_id = ? OR owner_id = 'All Employees' ORDER BY uploaded_at DESC", [user.id])
+      ? await queryAll(`SELECT ${docCols} FROM documents ORDER BY uploaded_at DESC`)
+      : await queryAll(`SELECT ${docCols} FROM documents WHERE owner_id = ? OR owner_id = 'All Employees' ORDER BY uploaded_at DESC`, [user.id])
   ).map((d) => ({
     id: d.id,
     title: d.title,
@@ -388,6 +443,9 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     accessLevel: d.access_level,
     expiryDate: d.expiry_date,
     summary: d.summary,
+    fileName: d.file_name || '',
+    mimeType: d.mime_type || '',
+    hasAttachment: Boolean(d.has_file),
   }));
 
   const payslips = (
@@ -1349,15 +1407,65 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
 // --- DOCUMENT VAULT ---
 app.post('/api/documents', authMiddleware, async (req, res) => {
   const b = req.body || {};
-  const id = `DOC-${Math.floor(300 + Math.random() * 699)}`;
+  if (!b.title || !String(b.title).trim()) {
+    return res.status(400).json({ error: 'Document title is required' });
+  }
+  const fileData = b.fileData ? String(b.fileData) : '';
+  if (fileData.length > 4 * 1024 * 1024) {
+    return res.status(413).json({ error: 'Uploaded file exceeds 2.5 MB limit for serverless vault storage' });
+  }
+  const id = `DOC-${Date.now().toString().slice(-4)}-${Math.floor(10 + Math.random() * 89)}`;
   const ownerId = PRIVILEGED_ROLES.has(req.user.rbacRole) ? (b.ownerId || req.user.id) : req.user.id;
   const status = ADMIN_HR_ROLES.has(req.user.rbacRole) ? 'Verified' : 'Pending Review';
+  const fileName = b.fileName ? String(b.fileName).slice(0, 180) : '';
+  const extMatch = fileName.includes('.') ? fileName.split('.').pop().toUpperCase().slice(0, 8) : '';
+  const format = extMatch || b.format || 'RECORD';
+  const size = b.size || (fileData ? `${Math.max(1, Math.round((fileData.length * 0.75) / 1024))} KB` : 'Metadata');
+
   await execSql(
-    'INSERT INTO documents (id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, b.title, b.category, ownerId, req.user.name, getIstDate(), '1.2 MB', 'PDF', status, b.accessLevel || 'Confidential', b.expiryDate || '—', b.summary || '']
+    `INSERT INTO documents (id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary, file_name, mime_type, file_data)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      String(b.title).trim(),
+      b.category || 'Identity & KYC',
+      ownerId,
+      req.user.name,
+      getIstDate(),
+      size,
+      format,
+      status,
+      b.accessLevel || 'Confidential',
+      b.expiryDate || '—',
+      b.summary || '',
+      fileName,
+      b.mimeType || '',
+      fileData || null,
+    ]
   );
   await addAudit(`${req.user.name} (${req.user.id})`, `Uploaded Document ${id}`, ownerId, 'Info', req.ip);
   return res.status(201).json({ id });
+});
+
+app.get('/api/documents/:id/file', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM documents WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Document not found' });
+  if (
+    !ADMIN_HR_ROLES.has(req.user.rbacRole) &&
+    row.owner_id !== req.user.id &&
+    row.owner_id !== 'All Employees'
+  ) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  await addAudit(`${req.user.name} (${req.user.id})`, `Accessed Document File ${row.id}`, row.owner_id, 'Sensitive', req.ip);
+  return res.json({
+    id: row.id,
+    title: row.title,
+    fileName: row.file_name || '',
+    mimeType: row.mime_type || '',
+    fileData: row.file_data || '',
+    summary: row.summary || '',
+  });
 });
 
 app.patch('/api/documents/:id/verify', authMiddleware, async (req, res) => {
@@ -1366,6 +1474,17 @@ app.patch('/api/documents/:id/verify', authMiddleware, async (req, res) => {
   }
   await execSql("UPDATE documents SET status = 'Verified' WHERE id = ?", [req.params.id]);
   await addAudit(`${req.user.name} (${req.user.id})`, `Verified Document ${req.params.id}`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true });
+});
+
+app.delete('/api/documents/:id', authMiddleware, async (req, res) => {
+  const row = await queryOne('SELECT * FROM documents WHERE id = ?', [req.params.id]);
+  if (!row) return res.status(404).json({ error: 'Document not found' });
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole) && row.owner_id !== req.user.id) {
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  await execSql('DELETE FROM documents WHERE id = ?', [req.params.id]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `Deleted Document ${req.params.id}`, row.owner_id, 'Sensitive', req.ip);
   return res.json({ ok: true });
 });
 
