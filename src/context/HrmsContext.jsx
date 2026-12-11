@@ -21,6 +21,7 @@ export function HrmsProvider({ children }) {
   const [employees, setEmployees] = useState([]);
   const [attendanceLogs, setAttendanceLogs] = useState([]);
   const [leaveRequests, setLeaveRequests] = useState([]);
+  const [earlyLogoutRequests, setEarlyLogoutRequests] = useState([]);
   const [holidays, setHolidays] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [payslips, setPayslips] = useState([]);
@@ -65,6 +66,7 @@ export function HrmsProvider({ children }) {
     setEmployees(data.employees || []);
     setAttendanceLogs(data.attendanceLogs || []);
     setLeaveRequests(data.leaveRequests || []);
+    setEarlyLogoutRequests(data.earlyLogoutRequests || []);
     setHolidays(data.holidays || []);
     setDocuments(data.documents || []);
     setPayslips(data.payslips || []);
@@ -233,7 +235,8 @@ export function HrmsProvider({ children }) {
   const todayLogs = attendanceLogs.filter(
     (a) => a.employeeId === currentUser?.id && a.date === todayIst
   );
-  const openShiftLog = todayLogs.find((a) => a.clockOut === '—') || null;
+  // Also preserve active overnight shifts (19:30 PM -> 04:30 AM) across midnight
+  const openShiftLog = attendanceLogs.find((a) => a.employeeId === currentUser?.id && a.clockOut === '—') || null;
   const todayShiftLog = openShiftLog || todayLogs[0] || null;
   const clockedInToday = Boolean(openShiftLog);
   const clockInTime = openShiftLog?.clockIn || '—';
@@ -472,6 +475,8 @@ export function HrmsProvider({ children }) {
         setAttendanceLogs,
         leaveRequests,
         setLeaveRequests,
+        earlyLogoutRequests,
+        setEarlyLogoutRequests,
         holidays,
         setHolidays,
         documents,

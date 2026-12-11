@@ -316,6 +316,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [pwdModal, setPwdModal] = useState(false);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
+  const [earlyModal, setEarlyModal] = useState(false);
+  const [earlyForm, setEarlyForm] = useState({ requestedTime: '', reason: '', shiftDate: '' });
   const searchInputRef = useRef(null);
   const isDark = theme === 'dark';
 
@@ -343,6 +345,31 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   const runClockAction = async (action) => {
     try {
       await clockAction(action);
+    } catch (err) {
+      if (action === 'out' && err.data?.requiresEarlyLogoutApproval) {
+        setEarlyForm({
+          requestedTime: err.data.currentTime || '02:00',
+          shiftDate: err.data.shiftDate || todayShiftLog?.date || '',
+          reason: '',
+        });
+        setEarlyModal(true);
+      }
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleSubmitEarlyLogout = async (e) => {
+    e.preventDefault();
+    if (!earlyForm.reason.trim()) return;
+    try {
+      await api('/api/early-logout-requests', {
+        method: 'POST',
+        body: JSON.stringify(earlyForm),
+      });
+      await refreshData();
+      notify('Early logout request sent to Manager / Owner (salary deduction applies upon approval)');
+      setEarlyModal(false);
+      setEarlyForm({ requestedTime: '', reason: '', shiftDate: '' });
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -634,6 +661,41 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               Cancel
             </Button>
             <Button type="submit">Update Password</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Early Logout Approval Request Modal */}
+      <Modal
+        open={earlyModal}
+        onClose={() => setEarlyModal(false)}
+        title="Early Logout Request Required"
+        subtitle="Shift runs 07:30 PM – 04:30 AM IST • Early logout requires Manager or Owner approval & deducts salary (4.55% default)"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSubmitEarlyLogout} className="space-y-4">
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-600 dark:text-amber-300">
+            Once your Manager or Owner approves this request, click <strong>Clock Out</strong> again to end your shift cleanly. Approved early logouts trigger a salary LOP deduction.
+          </div>
+          <InputField
+            label="Requested Logout Time (IST)"
+            type="time"
+            required
+            value={earlyForm.requestedTime}
+            onChange={(e) => setEarlyForm({ ...earlyForm, requestedTime: e.target.value })}
+          />
+          <InputField
+            label="Reason for Early Logout"
+            required
+            placeholder="e.g., Medical emergency / personal urgency..."
+            value={earlyForm.reason}
+            onChange={(e) => setEarlyForm({ ...earlyForm, reason: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setEarlyModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Send Request to Manager / Owner</Button>
           </div>
         </form>
       </Modal>

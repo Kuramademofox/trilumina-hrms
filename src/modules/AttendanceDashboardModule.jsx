@@ -88,9 +88,9 @@ export default function AttendanceDashboardModule() {
       />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-        <StatCard label="On-Time Present" value={presentTotal} hint="Before 09:30 AM" icon={CalendarCheck} tone="emerald" />
-        <StatCard label="15m Grace Window" value={graceTotal} hint="09:31 – 09:45 AM" icon={Clock} tone="sky" />
-        <StatCard label="Late Arrivals" value={lateTotal} hint="After 09:45 AM" icon={AlertTriangle} tone="amber" />
+        <StatCard label="On-Time Present" value={presentTotal} hint="By 07:30 PM IST" icon={CalendarCheck} tone="emerald" />
+        <StatCard label="15m Grace Window" value={graceTotal} hint="07:31 – 07:45 PM" icon={Clock} tone="sky" />
+        <StatCard label="Late Arrivals" value={lateTotal} hint="After 07:45 PM" icon={AlertTriangle} tone="amber" />
         <StatCard label="On Approved Leave" value={onLeaveTotal} hint={`${pendingLeaves} pending approvals`} icon={CalendarOff} tone="purple" />
         <StatCard label="Unexcused Absent" value={absentTotal} hint="LOP days tracked" icon={UserX} tone="rose" />
       </div>
@@ -123,7 +123,7 @@ export default function AttendanceDashboardModule() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-5 p-5 space-y-2 self-start">
           <h3 className="text-sm font-semibold">On-Time Punctuality % by Department</h3>
-          <p className="text-xs text-slate-500">Share of shifts clocked in by 09:45 AM grace cutoff</p>
+          <p className="text-xs text-slate-500">Share of shifts clocked in by 07:45 PM grace cutoff</p>
           <BarChart
             height={110}
             formatValue={(v) => `${v}%`}
@@ -135,7 +135,7 @@ export default function AttendanceDashboardModule() {
           <div className="px-5 py-4 border-b border-indigo-200/60 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold">Today’s Live Clock-In / Clock-Out Board</h3>
-              <p className="text-xs text-slate-500">{todayIst} • Shift starts 09:30 AM IST</p>
+              <p className="text-xs text-slate-500">{todayIst} • Shift: 07:30 PM – 04:30 AM IST</p>
             </div>
             <Badge tone="emerald">{todayLogs.length} entries</Badge>
           </div>

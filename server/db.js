@@ -41,6 +41,7 @@ export async function initSchema() {
     await db.execute('SELECT 1 FROM leads LIMIT 1');
     await db.execute('SELECT 1 FROM task_sheet LIMIT 1');
     await db.execute('SELECT 1 FROM app_config LIMIT 1');
+    await db.execute('SELECT 1 FROM early_logout_requests LIMIT 1');
     await db.execute('SELECT is_active, token_version FROM employees LIMIT 1');
     await db.execute('SELECT break_started_at, break_minutes FROM attendance_logs LIMIT 1');
     await db.execute('SELECT file_name, mime_type, file_data FROM documents LIMIT 1');

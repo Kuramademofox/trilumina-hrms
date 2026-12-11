@@ -34,6 +34,7 @@ export default function AttendanceLeaveModule() {
   const {
     currentUser,
     isOwner,
+    isManager,
     isAdminOrHr,
     isPrivileged,
     canViewTeamRecord,
@@ -41,6 +42,7 @@ export default function AttendanceLeaveModule() {
     staffEmployees,
     attendanceLogs,
     leaveRequests,
+    earlyLogoutRequests,
     holidays,
     can,
     notify,
@@ -58,6 +60,7 @@ export default function AttendanceLeaveModule() {
   const isLight = theme === 'light';
   const visibleLogs = attendanceLogs.filter((l) => canViewTeamRecord(l.employeeId));
   const visibleLeaves = leaveRequests.filter((l) => canViewTeamRecord(l.employeeId));
+  const visibleEarlyLogouts = earlyLogoutRequests.filter((r) => canViewTeamRecord(r.employeeId));
   const visibleEmployees = staffEmployees.filter((e) => canViewTeamRecord(e.id));
 
   const todayIst = getTodayIst();
@@ -72,6 +75,9 @@ export default function AttendanceLeaveModule() {
   const [markModal, setMarkModal] = useState(false);
   const [holidayModal, setHolidayModal] = useState(false);
   const [editingHolidayId, setEditingHolidayId] = useState(null);
+  const [earlyModal, setEarlyModal] = useState(false);
+  const [earlyForm, setEarlyForm] = useState({ requestedTime: '02:00', reason: '', shiftDate: '' });
+  const [earlyDeductMap, setEarlyDeductMap] = useState({});
 
   const [leaveForm, setLeaveForm] = useState({
     type: 'Casual Leave',
@@ -82,8 +88,8 @@ export default function AttendanceLeaveModule() {
 
   const [regForm, setRegForm] = useState({
     date: addDaysIso(todayIst, -1),
-    clockIn: '09:30',
-    clockOut: '18:45',
+    clockIn: '19:30',
+    clockOut: '04:30',
     note: '',
   });
 
@@ -243,6 +249,52 @@ export default function AttendanceLeaveModule() {
     try {
       await clockAction(action);
     } catch (err) {
+      if (action === 'out' && err.data?.requiresEarlyLogoutApproval) {
+        setEarlyForm({
+          requestedTime: err.data.currentTime || '02:00',
+          shiftDate: err.data.shiftDate || todayShiftLog?.date || todayIst,
+          reason: '',
+        });
+        setEarlyModal(true);
+      }
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleEarlyLogoutSubmit = async (e) => {
+    e.preventDefault();
+    if (!earlyForm.reason.trim()) return;
+    try {
+      await api('/api/early-logout-requests', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...earlyForm,
+          shiftDate: earlyForm.shiftDate || todayShiftLog?.date || todayIst,
+        }),
+      });
+      await refreshData();
+      notify('Early logout request submitted to Manager / Owner (salary deduction applies upon approval)');
+      setEarlyModal(false);
+      setEarlyForm({ requestedTime: '02:00', reason: '', shiftDate: '' });
+      setTab('earlylogout');
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
+  const handleEarlyLogoutAction = async (reqId, status, deductionPct = 4.55) => {
+    try {
+      await api(`/api/early-logout-requests/${reqId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status, deductionPct: Number(deductionPct) }),
+      });
+      await refreshData();
+      notify(
+        status === 'Approved'
+          ? `Approved early logout (-${Number(deductionPct).toFixed(2)}% salary LOP deduction)`
+          : 'Rejected early logout request'
+      );
+    } catch (err) {
       notify(err.message, 'error');
     }
   };
@@ -254,7 +306,7 @@ export default function AttendanceLeaveModule() {
       <SectionHeader
         eyebrow="Time, Absence & Holidays"
         title="Attendance, Absenteeism & Holidays"
-        subtitle="15-min grace window (09:30–09:45 AM), 1h lunch exempted, weekends (Sat–Sun) exempted, and holidays"
+        subtitle="Evening Shift: 07:30 PM – 04:30 AM IST • 15m grace (≤ 07:45 PM), 1h lunch & weekends exempted • Early logout needs Manager/Owner approval"
         actions={
           <>
             {isPrivileged && (
@@ -290,7 +342,7 @@ export default function AttendanceLeaveModule() {
                   : 'Not Clocked In'}
               </h3>
               <p className="text-xs text-zinc-400 mt-1">
-                Shift: 09:30 AM – 06:30 PM IST • <strong>15m Grace (≤ 09:45)</strong> • <strong>1h Lunch Exempted</strong>
+                Shift: 07:30 PM – 04:30 AM IST • <strong>15m Grace (≤ 07:45 PM)</strong> • <strong>1h Lunch Exempted</strong>
               </p>
             </div>
             <Clock className="w-6 h-6 text-indigo-500" />
@@ -309,6 +361,20 @@ export default function AttendanceLeaveModule() {
                 )}
                 <Button onClick={() => handleClockAction('out')} variant="danger" size="sm">
                   Clock Out
+                </Button>
+                <Button
+                  onClick={() => {
+                    setEarlyForm({
+                      requestedTime: '02:00',
+                      shiftDate: todayShiftLog?.date || todayIst,
+                      reason: '',
+                    });
+                    setEarlyModal(true);
+                  }}
+                  variant="secondary"
+                  size="sm"
+                >
+                  Request Early Logout
                 </Button>
               </>
             ) : (
@@ -362,6 +428,7 @@ export default function AttendanceLeaveModule() {
           ...(isOwner ? [{ id: 'ownersheet', label: 'Owner Attendance Sheet' }] : []),
           { id: 'absent', label: `Absent & Attendance Summary (${totalAbsentCount} Absent)` },
           { id: 'leaves', label: `Leave Requests (${visibleLeaves.length})` },
+          { id: 'earlylogout', label: `Early Logout Requests (${visibleEarlyLogouts.length})` },
           { id: 'holidays', label: `Holidays & Declared (${holidays.length})` },
         ].map((t) => (
           <button
@@ -719,6 +786,103 @@ export default function AttendanceLeaveModule() {
         </div>
       )}
 
+      {/* Tab 3b: Early Logout Requests (Employee requests; Manager / Owner approves with salary deduction) */}
+      {tab === 'earlylogout' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-slate-500">
+              Regular shift runs <strong>07:30 PM – 04:30 AM IST</strong>. Logging out before 04:30 AM requires Manager or Owner approval and applies a salary deduction.
+            </p>
+            {clockedInToday && (
+              <Button
+                size="sm"
+                onClick={() => {
+                  setEarlyForm({
+                    requestedTime: '02:00',
+                    shiftDate: todayShiftLog?.date || todayIst,
+                    reason: '',
+                  });
+                  setEarlyModal(true);
+                }}
+              >
+                Request Early Logout
+              </Button>
+            )}
+          </div>
+          {visibleEarlyLogouts.length === 0 ? (
+            <Card className="p-8 text-center text-xs text-slate-500">
+              No early logout requests submitted yet.
+            </Card>
+          ) : (
+            visibleEarlyLogouts.map((req) => {
+              const emp = employees.find((e) => e.id === req.employeeId);
+              const pctVal = earlyDeductMap[req.id] ?? req.deductionPct ?? 4.55;
+              return (
+                <Card key={req.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <Avatar name={emp?.name} color={emp?.avatarColor} src={emp?.profileImage} size="md" />
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-sm">{emp?.name || req.employeeId}</span>
+                        <Badge tone="sky">Shift {req.shiftDate} • Logout {req.requestedTime} IST</Badge>
+                        <Badge
+                          tone={
+                            req.status === 'Approved'
+                              ? 'emerald'
+                              : req.status === 'Rejected'
+                              ? 'rose'
+                              : 'amber'
+                          }
+                        >
+                          {req.status}
+                          {req.status === 'Approved' ? ` (-${Number(req.deductionPct || 4.55).toFixed(2)}% LOP)` : ''}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-zinc-500 mt-1">{req.reason}</p>
+                      {req.reviewedBy && (
+                        <p className="text-[11px] text-zinc-400 mt-0.5">
+                          Reviewed by {req.reviewedBy} at {req.reviewedAt}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {req.status === 'Pending' && req.employeeId !== currentUser.id && (
+                    isOwner || isManager ? (
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <select
+                          value={String(pctVal)}
+                          onChange={(e) => setEarlyDeductMap({ ...earlyDeductMap, [req.id]: Number(e.target.value) })}
+                          className={`px-2 py-1.5 rounded-lg border text-xs outline-none ${
+                            isLight ? 'bg-white border-slate-200 text-slate-800' : 'bg-[#101425] border-indigo-400/25 text-slate-100'
+                          }`}
+                        >
+                          <option value="4.55">Deduct 4.55% (1 LOP Day)</option>
+                          <option value="2.28">Deduct 2.28% (Half Day)</option>
+                          <option value="9.10">Deduct 9.10% (2 Days)</option>
+                        </select>
+                        <Button
+                          size="sm"
+                          variant="success"
+                          onClick={() => handleEarlyLogoutAction(req.id, 'Approved', pctVal)}
+                        >
+                          <Check className="w-3.5 h-3.5" /> Approve &amp; Deduct
+                        </Button>
+                        <Button size="sm" variant="ghost" onClick={() => handleEarlyLogoutAction(req.id, 'Rejected', 0)}>
+                          <X className="w-3.5 h-3.5 text-rose-500" /> Reject
+                        </Button>
+                      </div>
+                    ) : (
+                      <Badge tone="neutral">Manager / Owner approves</Badge>
+                    )
+                  )}
+                </Card>
+              );
+            })
+          )}
+        </div>
+      )}
+
       {/* Tab 4: Holiday Calendar & Declared Holidays */}
       {tab === 'holidays' && (
         <div className="space-y-4">
@@ -947,6 +1111,48 @@ export default function AttendanceLeaveModule() {
               Cancel
             </Button>
             <Button type="submit">{editingHolidayId ? 'Update Holiday' : 'Declare Holiday'}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Early Logout Request Modal */}
+      <Modal
+        open={earlyModal}
+        onClose={() => setEarlyModal(false)}
+        title="Request Early Logout"
+        subtitle="Evening shift is 07:30 PM – 04:30 AM IST • Manager or Owner approval required & triggers salary deduction"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleEarlyLogoutSubmit} className="space-y-4">
+          <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-400/30 text-xs text-amber-600 dark:text-amber-300">
+            Approved early logout deducts salary LOP (<strong>4.55% default</strong> or Manager/Owner selected rate) in monthly payroll.
+          </div>
+          <InputField
+            label="Shift Date"
+            type="date"
+            required
+            value={earlyForm.shiftDate || todayShiftLog?.date || todayIst}
+            onChange={(e) => setEarlyForm({ ...earlyForm, shiftDate: e.target.value })}
+          />
+          <InputField
+            label="Requested Logout Time (IST)"
+            type="time"
+            required
+            value={earlyForm.requestedTime}
+            onChange={(e) => setEarlyForm({ ...earlyForm, requestedTime: e.target.value })}
+          />
+          <InputField
+            label="Reason"
+            required
+            placeholder="Reason for leaving before 04:30 AM IST..."
+            value={earlyForm.reason}
+            onChange={(e) => setEarlyForm({ ...earlyForm, reason: e.target.value })}
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setEarlyModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Submit to Manager / Owner</Button>
           </div>
         </form>
       </Modal>

@@ -242,3 +242,17 @@ CREATE TABLE IF NOT EXISTS app_config (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS early_logout_requests (
+  id TEXT PRIMARY KEY,
+  employee_id TEXT NOT NULL,
+  attendance_id TEXT,
+  shift_date TEXT NOT NULL,
+  requested_time TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'Pending',
+  deduction_pct REAL NOT NULL DEFAULT 4.55,
+  reviewed_by TEXT,
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL
+);

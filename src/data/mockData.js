@@ -519,10 +519,10 @@ export const INITIAL_EMPLOYEES = [
 ];
 
 export const SHIFT_POLICY = {
-  startTime: '09:30',
+  startTime: '19:30',
   graceMinutes: 15,
-  graceEndTime: '09:45',
-  endTime: '18:30',
+  graceEndTime: '19:45',
+  endTime: '04:30',
 };
 
 export const INITIAL_ATTENDANCE_LOGS = [

@@ -56,6 +56,7 @@ export default function PayrollTaxModule() {
     employees,
     staffEmployees,
     attendanceLogs,
+    earlyLogoutRequests,
     isOwner,
     isAdminOrHr,
     isPrivileged,
@@ -91,13 +92,37 @@ export default function PayrollTaxModule() {
     ? runForm.payDate.slice(0, 7)
     : getMonthEndIsoIst().slice(0, 7);
 
-  const countEmpLopDays = (empId) =>
-    attendanceLogs.filter((a) => {
-      if (a.employeeId !== empId || !String(a.date).startsWith(payMonthPrefix)) return false;
-      if (!['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(a.status)) return false;
-      const dow = new Date(`${a.date}T00:00:00Z`).getUTCDay();
-      return dow !== 0 && dow !== 6;
-    }).length;
+  const getEmpLopSummary = (empId) => {
+    const absDates = new Set(
+      attendanceLogs
+        .filter((a) => {
+          if (a.employeeId !== empId || !String(a.date).startsWith(payMonthPrefix)) return false;
+          if (!['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(a.status)) return false;
+          const dow = new Date(`${a.date}T00:00:00Z`).getUTCDay();
+          return dow !== 0 && dow !== 6;
+        })
+        .map((a) => a.date)
+    );
+    let earlyPct = 0;
+    let earlyDays = 0;
+    (earlyLogoutRequests || []).forEach((er) => {
+      if (
+        er.employeeId === empId &&
+        er.status === 'Approved' &&
+        String(er.shiftDate).startsWith(payMonthPrefix) &&
+        !absDates.has(er.shiftDate) &&
+        Number(er.deductionPct || 0) > 0
+      ) {
+        earlyPct += Number(er.deductionPct || 0);
+        earlyDays += 1;
+      }
+    });
+    const days = absDates.size + earlyDays;
+    const pct = Math.min(100, Number((absDates.size * 4.55 + earlyPct).toFixed(2)));
+    return { days, pct };
+  };
+
+  const countEmpLopDays = (empId) => getEmpLopSummary(empId).days;
 
   const openSalaryEditor = (emp) => {
     const ctc = Number(emp.ctcAnnual || 0);
@@ -459,8 +484,7 @@ export default function PayrollTaxModule() {
                 {staffEmployees.map((emp) => {
                   const annual = Number(emp.ctcAnnual || 0);
                   const monthly = Math.round(annual / 12);
-                  const lopDays = countEmpLopDays(emp.id);
-                  const lopPct = lopDays * 4.55;
+                  const { days: lopDays, pct: lopPct } = getEmpLopSummary(emp.id);
                   const monthlyLop = Math.round(monthly * (lopPct / 100));
                   const annualLop = Math.round(annual * (lopPct / 100));
                   return (

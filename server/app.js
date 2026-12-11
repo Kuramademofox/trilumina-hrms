@@ -198,21 +198,46 @@ function toMins(hhmm) {
   return h * 60 + m;
 }
 
+const SHIFT_START_REL_MINS = 19 * 60 + 30; // 19:30 (7:30 PM IST)
+const SHIFT_GRACE_END_REL_MINS = SHIFT_START_REL_MINS + 15; // 19:45 (7:45 PM IST)
+const SHIFT_END_REL_MINS = 28 * 60 + 30; // 04:30 AM IST next day (1440 + 270)
+const SHIFT_SPAN_MINS = 540; // 9h gross (8h net ex-1h lunch)
+
+function toShiftRelMins(hhmm) {
+  const m = toMins(hhmm);
+  if (m === null) return null;
+  // Morning hours (00:00 - 11:59) belong to the overnight tail of a 7:30 PM shift
+  return m < 720 ? m + 1440 : m;
+}
+
+function diffOvernightMins(startStr, endStr) {
+  const s = toMins(startStr);
+  const e = toMins(endStr);
+  if (s === null || e === null) return 0;
+  let diff = e - s;
+  if (diff < 0) diff += 1440;
+  return Math.max(0, diff);
+}
+
+function isEarlyLogoutTime(clockIn, clockOut) {
+  const relOut = toShiftRelMins(clockOut);
+  if (relOut === null) return false;
+  const gross = diffOvernightMins(clockIn, clockOut);
+  return relOut < SHIFT_END_REL_MINS && gross < SHIFT_SPAN_MINS;
+}
+
 function computeAttendanceStatus(clockIn) {
-  const mins = toMins(clockIn);
-  if (mins === null) return 'Present';
-  const shiftStart = 9 * 60 + 30; // 09:30 AM
-  const graceEnd = shiftStart + 15; // 09:45 AM (15-min grace period)
-  if (mins <= shiftStart) return 'Present';
-  if (mins <= graceEnd) return 'Present (Grace)';
+  const rel = toShiftRelMins(clockIn);
+  if (rel === null) return 'Present';
+  if (rel <= SHIFT_START_REL_MINS) return 'Present';
+  if (rel <= SHIFT_GRACE_END_REL_MINS) return 'Present (Grace)';
   return 'Late';
 }
 
 function computeWorkedDuration(clockIn, clockOut, exemptLunch = true, breakMinutes = 0) {
-  const s = toMins(clockIn);
-  const e = toMins(clockOut);
-  if (s === null || e === null || e < s) return '0h 00m';
-  let diff = e - s;
+  if (!clockIn || !clockOut || clockIn === '—' || clockOut === '—') return '0h 00m';
+  let diff = diffOvernightMins(clockIn, clockOut);
+  if (diff === 0 && clockIn !== clockOut) return '0h 00m';
   const loggedBreak = Math.max(0, Number(breakMinutes || 0));
   // 1-hour (60m) lunch break exempted automatically on shifts > 5 hours (300m); if logged break exceeds 60m, deduct full break
   const deductMins =
@@ -262,8 +287,8 @@ async function upsertAttendanceEntry({
   const isNonWorkingStatus = ['Absent', 'On Leave', 'Paid Leave', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(status);
   const cIn = isNonWorkingStatus
     ? '—'
-    : clockIn || (status === 'Late' ? '10:05' : status === 'Present (Grace)' ? '09:38' : '09:20');
-  const cOut = isNonWorkingStatus ? '—' : clockOut || '18:20';
+    : clockIn || (status === 'Late' ? '20:05' : status === 'Present (Grace)' ? '19:38' : '19:30');
+  const cOut = isNonWorkingStatus ? '—' : clockOut || '04:30';
   const hrs = isNonWorkingStatus ? '0h 00m' : computeWorkedDuration(cIn, cOut, true);
   const modeVal =
     status === 'Absent'
@@ -660,12 +685,31 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     createdAt: ts.created_at,
   }));
 
+  const earlyLogoutRequests = (
+    isTeamLead
+      ? await queryAll('SELECT * FROM early_logout_requests ORDER BY created_at DESC, id DESC')
+      : await queryAll('SELECT * FROM early_logout_requests WHERE employee_id = ? ORDER BY created_at DESC, id DESC', [user.id])
+  ).map((er) => ({
+    id: er.id,
+    employeeId: er.employee_id,
+    attendanceId: er.attendance_id || '',
+    shiftDate: er.shift_date,
+    requestedTime: er.requested_time,
+    reason: er.reason,
+    status: er.status,
+    deductionPct: Number(er.deduction_pct ?? 4.55),
+    reviewedBy: er.reviewed_by || '',
+    reviewedAt: er.reviewed_at || '',
+    createdAt: er.created_at,
+  }));
+
   return res.json({
     dbTarget: DB_TARGET,
     user,
     employees,
     attendanceLogs,
     leaveRequests,
+    earlyLogoutRequests,
     holidays,
     wfhActivity,
     todos,
@@ -1032,13 +1076,13 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
   const today = getIstDate();
   if (action === 'in') {
     const existingOpen = await queryOne(
-      "SELECT * FROM attendance_logs WHERE employee_id = ? AND date = ? AND clock_out = '—' ORDER BY id DESC LIMIT 1",
-      [req.user.id, today]
+      "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY date DESC, id DESC LIMIT 1",
+      [req.user.id]
     );
     if (existingOpen) {
       if (existingOpen.break_started_at) {
         // Resuming from break if clocked back in
-        const addedMins = Math.max(0, (toMins(nowStr) ?? 0) - (toMins(existingOpen.break_started_at) ?? 0));
+        const addedMins = diffOvernightMins(existingOpen.break_started_at, nowStr);
         const totalBreakMins = Number(existingOpen.break_minutes || 0) + addedMins;
         await execSql(
           "UPDATE attendance_logs SET break_started_at = '', break_minutes = ?, hours = 'In Progress' WHERE id = ?",
@@ -1049,17 +1093,17 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
         clockInTime: existingOpen.clock_in,
         status: existingOpen.status,
         id: existingOpen.id,
-        date: today,
+        date: existingOpen.date,
       });
     }
     const id = `ATT-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
     const status = computeAttendanceStatus(nowStr);
     const note =
       status === 'Present (Grace)'
-        ? 'Within 15m grace (≤ 09:45) • 1h lunch exempted'
+        ? 'Within 15m grace (≤ 07:45 PM) • 1h lunch exempted'
         : status === 'Late'
-        ? 'Clock-in past 09:45 grace (₹0 deduction)'
-        : 'On-time Clock-In';
+        ? 'Clock-in past 07:45 PM grace (₹0 deduction)'
+        : 'On-time Clock-In (Shift 07:30 PM – 04:30 AM)';
     await execSql(
       'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note, break_started_at, break_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
       [id, req.user.id, today, nowStr, '—', 'In Progress', req.user.workMode || 'Studio', status, note, '']
@@ -1089,7 +1133,7 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
     if (!openLog || !openLog.break_started_at) {
       return res.status(400).json({ error: 'You are not currently on a break' });
     }
-    const addedMins = Math.max(0, (toMins(nowStr) ?? 0) - (toMins(openLog.break_started_at) ?? 0));
+    const addedMins = diffOvernightMins(openLog.break_started_at, nowStr);
     const totalBreakMins = Number(openLog.break_minutes || 0) + addedMins;
     const breakNote = `Break: ${totalBreakMins}m (${totalBreakMins <= 60 ? 'within 1h exempted' : `${totalBreakMins - 60}m over 1h`})`;
     const cleanBase = String(openLog.note || '').replace(/\s*•?\s*Break:[^•]*/g, '').trim();
@@ -1108,22 +1152,61 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
     if (!openLog) {
       return res.status(400).json({ error: 'No active Clock-In session found' });
     }
+    const isEarly = isEarlyLogoutTime(openLog.clock_in, nowStr);
+    let approvedEarly = null;
+    if (isEarly) {
+      approvedEarly = await queryOne(
+        "SELECT * FROM early_logout_requests WHERE employee_id = ? AND shift_date = ? AND status = 'Approved' ORDER BY created_at DESC LIMIT 1",
+        [req.user.id, openLog.date]
+      );
+      if (!approvedEarly && req.user.rbacRole !== 'Owner') {
+        return res.status(403).json({
+          error: 'Early logout before 04:30 AM IST requires Manager or Owner approval. Submit an Early Logout Request first (with salary deduction upon approval).',
+          requiresEarlyLogoutApproval: true,
+          shiftDate: openLog.date,
+          attendanceId: openLog.id,
+          clockIn: openLog.clock_in,
+          currentTime: nowStr,
+        });
+      }
+    }
+
     let totalBreakMins = Number(openLog.break_minutes || 0);
     if (openLog.break_started_at) {
-      totalBreakMins += Math.max(0, (toMins(nowStr) ?? 0) - (toMins(openLog.break_started_at) ?? 0));
+      totalBreakMins += diffOvernightMins(openLog.break_started_at, nowStr);
     }
-    const grossMins = Math.max(0, (toMins(nowStr) ?? 0) - (toMins(openLog.clock_in) ?? 0));
+    const grossMins = diffOvernightMins(openLog.clock_in, nowStr);
     const lunchExempted = grossMins > 300;
     const worked = computeWorkedDuration(openLog.clock_in, nowStr, true, totalBreakMins);
-    const updatedNote = lunchExempted && !String(openLog.note || '').includes('lunch')
+    let updatedNote = lunchExempted && !String(openLog.note || '').includes('lunch')
       ? `${openLog.note ? openLog.note + ' • ' : ''}1h lunch break exempted`
       : openLog.note;
+    if (approvedEarly) {
+      const pct = Number(approvedEarly.deduction_pct ?? 4.55).toFixed(2);
+      updatedNote = `${updatedNote ? updatedNote + ' • ' : ''}Early Logout Approved (-${pct}% LOP)`;
+    }
     await execSql(
       "UPDATE attendance_logs SET clock_out = ?, hours = ?, note = ?, break_started_at = '', break_minutes = ? WHERE id = ?",
       [nowStr, worked, updatedNote, totalBreakMins, openLog.id]
     );
-    await addAudit(`${req.user.name} (${req.user.id})`, `Clocked Out at ${nowStr} (${worked} net)`, req.user.id, 'Info', req.ip);
-    return res.json({ clockOutTime: nowStr, worked, lunchExempted, totalBreakMinutes: totalBreakMins, date: openLog.date });
+    await addAudit(
+      `${req.user.name} (${req.user.id})`,
+      approvedEarly
+        ? `Early Clock-Out Approved at ${nowStr} (-${Number(approvedEarly.deduction_pct ?? 4.55).toFixed(2)}% LOP)`
+        : `Clocked Out at ${nowStr} (${worked} net)`,
+      req.user.id,
+      approvedEarly ? 'Sensitive' : 'Info',
+      req.ip
+    );
+    return res.json({
+      clockOutTime: nowStr,
+      worked,
+      lunchExempted,
+      totalBreakMinutes: totalBreakMins,
+      date: openLog.date,
+      earlyLogoutApproved: Boolean(approvedEarly),
+      deductionPct: approvedEarly ? Number(approvedEarly.deduction_pct ?? 4.55) : 0,
+    });
   }
 });
 
@@ -1335,6 +1418,71 @@ app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
   return res.json({ ok: true, status: nextAction });
 });
 
+// --- EARLY LOGOUT REQUESTS (Employee requests; Manager or Owner approves with salary deduction) ---
+app.post('/api/early-logout-requests', authMiddleware, async (req, res) => {
+  const b = req.body || {};
+  const openLog = await queryOne(
+    "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY date DESC, id DESC LIMIT 1",
+    [req.user.id]
+  );
+  const shiftDate = b.shiftDate || openLog?.date || getIstDate();
+  const requestedTime = b.requestedTime || getIstTime();
+  const reason = String(b.reason || '').trim();
+  if (!reason) {
+    return res.status(400).json({ error: 'Reason for early logout is required' });
+  }
+
+  const existingPending = await queryOne(
+    "SELECT id FROM early_logout_requests WHERE employee_id = ? AND shift_date = ? AND status = 'Pending' LIMIT 1",
+    [req.user.id, shiftDate]
+  );
+  if (existingPending) {
+    return res.status(409).json({ error: `An Early Logout request (${existingPending.id}) is already pending for ${shiftDate}` });
+  }
+
+  const id = `ELR-${Date.now().toString().slice(-4)}-${Math.floor(10 + Math.random() * 89)}`;
+  await execSql(
+    `INSERT INTO early_logout_requests (id, employee_id, attendance_id, shift_date, requested_time, reason, status, deduction_pct, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'Pending', 4.55, ?)`,
+    [id, req.user.id, openLog?.id || b.attendanceId || '', shiftDate, requestedTime, reason, getIstDateTime()]
+  );
+  await addAudit(
+    `${req.user.name} (${req.user.id})`,
+    `Requested Early Logout for ${shiftDate} at ${requestedTime} IST`,
+    id,
+    'Info',
+    req.ip
+  );
+  return res.status(201).json({ id });
+});
+
+app.patch('/api/early-logout-requests/:id', authMiddleware, async (req, res) => {
+  if (!['Owner', 'Manager'].includes(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only a Manager or Workspace Owner can approve or reject early logout requests' });
+  }
+  const existing = await queryOne('SELECT * FROM early_logout_requests WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Early logout request not found' });
+
+  const nextStatus = req.body?.status === 'Rejected' ? 'Rejected' : 'Approved';
+  const rawPct = req.body?.deductionPct !== undefined ? Number(req.body.deductionPct) : 4.55;
+  const deductionPct = nextStatus === 'Approved' ? Math.max(0, Math.min(100, Number.isFinite(rawPct) ? rawPct : 4.55)) : 0;
+
+  await execSql(
+    'UPDATE early_logout_requests SET status = ?, deduction_pct = ?, reviewed_by = ?, reviewed_at = ? WHERE id = ?',
+    [nextStatus, deductionPct, `${req.user.name} (${req.user.rbacRole})`, getIstDateTime(), req.params.id]
+  );
+  await addAudit(
+    `${req.user.name} (${req.user.id})`,
+    nextStatus === 'Approved'
+      ? `Approved Early Logout ${req.params.id} (-${deductionPct}% salary deduction)`
+      : `Rejected Early Logout ${req.params.id}`,
+    existing.employee_id,
+    'Sensitive',
+    req.ip
+  );
+  return res.json({ ok: true, status: nextStatus, deductionPct });
+});
+
 // --- MONTHLY PAYROLL RUN (Owner / HR) ---
 app.post('/api/payroll/run', authMiddleware, async (req, res) => {
   if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
@@ -1352,14 +1500,27 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
 
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
-    // Paid Leave (PL, max 1/mo), Weekends, Holidays & Late logins incur 0% deduction; Absent (AB) and Normal Leave (L) deduct 4.55%/day
+    // Paid Leave (PL, max 1/mo), Weekends, Holidays & Late logins incur 0% deduction; Absent (AB), Normal Leave (L) & Approved Early Logouts deduct LOP
     const absRows = await queryAll(
       "SELECT date FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Leave', 'Normal Leave', 'Unpaid Leave') AND date LIKE ?",
       [emp.id, `${monthPrefix}%`]
     );
-    const lopDays = absRows.filter((r) => !isWeekendIso(r.date)).length;
+    const absWorkingDates = new Set(absRows.map((r) => r.date).filter((d) => !isWeekendIso(d)));
+    const earlyRows = await queryAll(
+      "SELECT shift_date, deduction_pct FROM early_logout_requests WHERE employee_id = ? AND status = 'Approved' AND shift_date LIKE ?",
+      [emp.id, `${monthPrefix}%`]
+    );
+    let earlyLopPct = 0;
+    let earlyCountedDays = 0;
+    for (const er of earlyRows) {
+      if (!absWorkingDates.has(er.shift_date) && Number(er.deduction_pct || 0) > 0) {
+        earlyLopPct += Number(er.deduction_pct || 0);
+        earlyCountedDays += 1;
+      }
+    }
+    const lopDays = absWorkingDates.size + earlyCountedDays;
     const paidDays = Math.max(0, WORKING_DAYS_PER_MONTH - lopDays);
-    const lopPct = Math.min(100, Number((lopDays * LOP_PCT_PER_DAY).toFixed(2)));
+    const lopPct = Math.min(100, Number((absWorkingDates.size * LOP_PCT_PER_DAY + earlyLopPct).toFixed(2)));
 
     const annualGross = emp.ctcAnnual || 1200000;
     const monthlyGross = annualGross / 12;
