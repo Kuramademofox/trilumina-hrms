@@ -28,7 +28,7 @@ export default function HolidaysModule() {
   const isDark = theme === 'dark';
 
   const [search, setSearch] = useState('');
-  const [perPage, setPerPage] = useState(10);
+  const [perPage, setPerPage] = useState(25);
   const [page, setPage] = useState(1);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -122,10 +122,10 @@ export default function HolidaysModule() {
         >
           <h2 className="text-base font-bold flex items-center gap-2">
             <CalendarDays className="w-4 h-4 text-indigo-500" />
-            Holidays List
+            US Holidays Calendar
           </h2>
           <span className="text-xs text-slate-500">
-            {holidays.length} studio & declared holidays synced with Turso Cloud
+            {holidays.length} US Federal &amp; corporate holidays synced with Turso Cloud
           </span>
         </div>
 
@@ -325,7 +325,7 @@ export default function HolidaysModule() {
             label="Holiday Type / Status"
             value={form.type}
             onChange={(e) => setForm({ ...form, type: e.target.value })}
-            options={['Declared Holiday', 'National Holiday', 'Regional Holiday']}
+            options={['US Federal Holiday', 'Declared Holiday', 'Company Holiday']}
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button

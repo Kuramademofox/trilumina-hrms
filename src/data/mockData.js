@@ -562,10 +562,28 @@ export const INITIAL_ATTENDANCE_LOGS = [
 export const INITIAL_LEAVE_REQUESTS = [];
 
 export const HOLIDAYS_2026 = [
-  { date: '2026-12-25', name: 'Christmas Day', type: 'Gazetted Holiday' },
-  { date: '2027-01-01', name: 'New Year’s Day', type: 'Company Holiday' },
-  { date: '2027-01-14', name: 'Makara Sankranti / Pongal', type: 'Telangana Regional' },
-  { date: '2027-01-26', name: 'Republic Day', type: 'National Holiday' },
+  { date: '2026-01-01', name: 'New Year’s Day', type: 'US Federal Holiday' },
+  { date: '2026-01-19', name: 'Martin Luther King Jr. Day', type: 'US Federal Holiday' },
+  { date: '2026-02-16', name: 'Presidents’ Day', type: 'US Federal Holiday' },
+  { date: '2026-05-25', name: 'Memorial Day', type: 'US Federal Holiday' },
+  { date: '2026-06-19', name: 'Juneteenth National Independence Day', type: 'US Federal Holiday' },
+  { date: '2026-07-03', name: 'Independence Day (Observed)', type: 'US Federal Holiday' },
+  { date: '2026-09-07', name: 'Labor Day', type: 'US Federal Holiday' },
+  { date: '2026-10-12', name: 'Columbus Day', type: 'US Federal Holiday' },
+  { date: '2026-11-11', name: 'Veterans Day', type: 'US Federal Holiday' },
+  { date: '2026-11-26', name: 'Thanksgiving Day', type: 'US Federal Holiday' },
+  { date: '2026-12-25', name: 'Christmas Day', type: 'US Federal Holiday' },
+  { date: '2027-01-01', name: 'New Year’s Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-01-18', name: 'Martin Luther King Jr. Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-02-15', name: 'Presidents’ Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-05-31', name: 'Memorial Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-06-18', name: 'Juneteenth (Observed 2027)', type: 'US Federal Holiday' },
+  { date: '2027-07-05', name: 'Independence Day (Observed 2027)', type: 'US Federal Holiday' },
+  { date: '2027-09-06', name: 'Labor Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-10-11', name: 'Columbus Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-11-11', name: 'Veterans Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-11-25', name: 'Thanksgiving Day (2027)', type: 'US Federal Holiday' },
+  { date: '2027-12-24', name: 'Christmas Day (Observed 2027)', type: 'US Federal Holiday' },
 ];
 
 export const INITIAL_DOCUMENTS = [

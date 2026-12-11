@@ -913,11 +913,9 @@ export default function AttendanceLeaveModule() {
             value={holidayForm.type}
             onChange={(e) => setHolidayForm({ ...holidayForm, type: e.target.value })}
             options={[
+              'US Federal Holiday',
               'Declared Holiday',
               'Company Holiday',
-              'Gazetted Holiday',
-              'Telangana Regional',
-              'National Holiday',
             ]}
           />
           <div className="flex justify-end gap-2 pt-2">
