@@ -146,8 +146,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     const now = new Date();
     const nowMins = now.getHours() * 60 + now.getMinutes();
     const startMins = sh * 60 + sm;
-    const diff = Math.max(0, nowMins - startMins);
-    return `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m (live)`;
+    let diff = Math.max(0, nowMins - startMins);
+    if (diff > 300) diff = Math.max(0, diff - 60); // 1h lunch break exempted
+    return `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m (live net)`;
   })();
   const [logModal, setLogModal] = useState(false);
   const [assetModal, setAssetModal] = useState(false);

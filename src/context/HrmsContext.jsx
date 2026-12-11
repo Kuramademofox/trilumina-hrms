@@ -205,9 +205,12 @@ export function HrmsProvider({ children }) {
     notify('SQLite database reset to Trilumina sample dataset');
   }, [refreshData, notify]);
 
-  const openShiftLog = attendanceLogs.find(
-    (a) => a.employeeId === currentUser?.id && a.date === getTodayIst() && a.clockOut === '—'
+  const todayIst = getTodayIst();
+  const todayLogs = attendanceLogs.filter(
+    (a) => a.employeeId === currentUser?.id && a.date === todayIst
   );
+  const openShiftLog = todayLogs.find((a) => a.clockOut === '—') || null;
+  const todayShiftLog = openShiftLog || todayLogs[0] || null;
   const clockedInToday = Boolean(openShiftLog);
   const clockInTime = openShiftLog?.clockIn || '—';
 
@@ -423,6 +426,7 @@ export function HrmsProvider({ children }) {
         logAudit,
         clockedInToday,
         clockInTime,
+        todayShiftLog,
         can,
         notify,
         toast,

@@ -28,6 +28,7 @@ import {
   Briefcase,
   BarChart2,
   Cpu,
+  Table2,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
@@ -47,6 +48,7 @@ const NAV_GROUPS = [
     title: 'Dashboards & CRM',
     items: [
       { id: 'attdashboard', label: 'Attendance Dashboard', icon: BarChart2, permMod: 'attendance', activeBg: 'from-violet-500 to-indigo-600 shadow-violet-500/30', iconBg: 'text-violet-300' },
+      { id: 'ownersheet', label: 'Attendance Sheet', icon: Table2, permMod: 'attendance', ownerOnly: true, activeBg: 'from-teal-500 to-emerald-600 shadow-teal-500/30', iconBg: 'text-teal-300' },
       { id: 'leads', label: 'Leads DB', icon: Briefcase, permMod: 'dashboard', activeBg: 'from-sky-500 to-indigo-600 shadow-sky-500/30', iconBg: 'text-sky-300' },
       { id: 'itadmin', label: 'IT Admin', icon: Cpu, permMod: 'tracking', privilegedOnly: true, activeBg: 'from-cyan-500 to-teal-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
     ],
@@ -138,6 +140,7 @@ function SidebarRail({
       <nav className="flex-1 px-2.5 py-4 space-y-4 overflow-y-auto overflow-x-hidden">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => {
+            if (item.ownerOnly && !isOwner) return false;
             if (item.privilegedOnly && !isPrivileged) return false;
             if (item.nonOwnerOnly && isOwner) return false;
             if (item.hideIfDenied && !can(item.permMod, 'view')) return false;
@@ -290,6 +293,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     todos,
     clockedInToday,
     clockInTime,
+    todayShiftLog,
     wfhLive,
     navigateTo,
     refreshData,
@@ -324,7 +328,14 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   ).length;
   const pendingTodosCount = isOwner ? 0 : todos.filter((td) => !td.done).length;
 
+  const shiftCompletedToday = Boolean(todayShiftLog && todayShiftLog.clockOut && todayShiftLog.clockOut !== '—');
+
   const handleToggleClock = async () => {
+    if (shiftCompletedToday && !clockedInToday) {
+      navigateTo('attendance');
+      notify(`Today's shift already logged (${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} IST • ${todayShiftLog.hours})`);
+      return;
+    }
     try {
       const res = await api('/api/attendance/clock', {
         method: 'POST',
@@ -333,7 +344,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       await refreshData();
       notify(
         clockedInToday
-          ? `Clocked out at ${res.clockOutTime} IST (${res.worked})`
+          ? `Clocked out at ${res.clockOutTime} IST • Net: ${res.worked}${res.lunchExempted ? ' (1h lunch exempted)' : ''}`
           : `Clocked in at ${res.clockInTime} IST (${res.status})`
       );
     } catch (err) {
@@ -474,6 +485,11 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   <span className="hidden sm:inline">Clocked in {clockInTime}</span>
                   <LogOut className="w-3.5 h-3.5" />
+                </>
+              ) : shiftCompletedToday ? (
+                <>
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
+                  <span className="hidden sm:inline">Logged {todayShiftLog.hours}</span>
                 </>
               ) : (
                 <>

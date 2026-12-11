@@ -156,14 +156,67 @@ function computeAttendanceStatus(clockIn) {
   return 'Late';
 }
 
-function computeWorkedDuration(clockIn, clockOut) {
+function computeWorkedDuration(clockIn, clockOut, exemptLunch = true) {
   const s = toMins(clockIn);
   const e = toMins(clockOut);
   if (s === null || e === null || e < s) return '0h 00m';
-  const diff = e - s;
+  let diff = e - s;
+  // Exempt standard 1-hour (60 min) lunch break on shifts exceeding 5 hours (300 mins)
+  if (exemptLunch && diff > 300) {
+    diff = Math.max(0, diff - 60);
+  }
   const hrs = Math.floor(diff / 60);
   const mins = diff % 60;
   return `${hrs}h ${String(mins).padStart(2, '0')}m`;
+}
+
+async function upsertAttendanceEntry({
+  employeeId,
+  date,
+  status,
+  clockIn,
+  clockOut,
+  note,
+  actorName,
+  actorId,
+  ip,
+}) {
+  const isNonWorkingStatus = ['Absent', 'On Leave', 'Unpaid Leave'].includes(status);
+  const cIn = isNonWorkingStatus
+    ? '—'
+    : clockIn || (status === 'Late' ? '10:05' : status === 'Present (Grace)' ? '09:38' : '09:20');
+  const cOut = isNonWorkingStatus ? '—' : clockOut || '18:20';
+  const hrs = isNonWorkingStatus ? '0h 00m' : computeWorkedDuration(cIn, cOut, true);
+  const modeVal =
+    status === 'Absent'
+      ? 'Unplanned'
+      : status === 'On Leave' || status === 'Unpaid Leave'
+      ? 'Leave'
+      : status === 'WFH'
+      ? 'Remote'
+      : 'Studio';
+  const finalNote = note || `Updated to ${status} by ${actorName}`;
+
+  const existing = await queryOne(
+    'SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? LIMIT 1',
+    [employeeId, date]
+  );
+  if (existing) {
+    await execSql(
+      'UPDATE attendance_logs SET clock_in = ?, clock_out = ?, hours = ?, mode = ?, status = ?, note = ? WHERE id = ?',
+      [cIn, cOut, hrs, modeVal, status, finalNote, existing.id]
+    );
+    await addAudit(`${actorName} (${actorId})`, `Updated ${date} to ${status} for ${employeeId}`, employeeId, 'Info', ip);
+    return { id: existing.id, updated: true, hours: hrs };
+  }
+
+  const id = `ATT-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
+  await execSql(
+    'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [id, employeeId, date, cIn, cOut, hrs, modeVal, status, finalNote]
+  );
+  await addAudit(`${actorName} (${actorId})`, `Marked ${status} on ${date} for ${employeeId}`, employeeId, 'Info', ip);
+  return { id, updated: false, hours: hrs };
 }
 
 async function addAudit(actor, action, target, severity = 'Info', ip = '127.0.0.1') {
@@ -838,13 +891,22 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
     if (existingOpen) {
       return res.status(409).json({ error: 'You are already clocked in for today. Click Clock Out when done.' });
     }
+    const existingCompleted = await queryOne(
+      "SELECT id, clock_in, clock_out FROM attendance_logs WHERE employee_id = ? AND date = ? AND clock_out != '—' ORDER BY id DESC LIMIT 1",
+      [req.user.id, today]
+    );
+    if (existingCompleted) {
+      return res.status(409).json({
+        error: `Shift already logged today (${existingCompleted.clock_in} – ${existingCompleted.clock_out} IST). Use Regularize Punch if needed.`,
+      });
+    }
     const id = `ATT-${Date.now().toString().slice(-6)}`;
     const status = computeAttendanceStatus(nowStr);
     const note =
       status === 'Present (Grace)'
-        ? 'Within 15m grace (≤ 09:45)'
+        ? 'Within 15m grace (≤ 09:45) • 1h lunch exempted'
         : status === 'Late'
-        ? 'Clock-in past 09:45 grace'
+        ? 'Clock-in past 09:45 grace (₹0 deduction)'
         : 'On-time Clock-In';
     await execSql(
       'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -860,10 +922,20 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
     if (!openLog) {
       return res.status(400).json({ error: 'No active Clock-In session found' });
     }
-    const worked = computeWorkedDuration(openLog.clock_in, nowStr);
-    await execSql('UPDATE attendance_logs SET clock_out = ?, hours = ? WHERE id = ?', [nowStr, worked, openLog.id]);
-    await addAudit(`${req.user.name} (${req.user.id})`, `Clocked Out at ${nowStr} (${worked})`, req.user.id, 'Info', req.ip);
-    return res.json({ clockOutTime: nowStr, worked, date: openLog.date });
+    const grossMins = Math.max(0, (toMins(nowStr) ?? 0) - (toMins(openLog.clock_in) ?? 0));
+    const lunchExempted = grossMins > 300;
+    const worked = computeWorkedDuration(openLog.clock_in, nowStr, true);
+    const updatedNote = lunchExempted
+      ? `${openLog.note ? openLog.note + ' • ' : ''}1h lunch break exempted`
+      : openLog.note;
+    await execSql('UPDATE attendance_logs SET clock_out = ?, hours = ?, note = ? WHERE id = ?', [
+      nowStr,
+      worked,
+      updatedNote,
+      openLog.id,
+    ]);
+    await addAudit(`${req.user.name} (${req.user.id})`, `Clocked Out at ${nowStr} (${worked} net)`, req.user.id, 'Info', req.ip);
+    return res.json({ clockOutTime: nowStr, worked, lunchExempted, date: openLog.date });
   }
 });
 
@@ -887,33 +959,46 @@ app.post('/api/attendance/mark', authMiddleware, async (req, res) => {
   if (!employeeId || !date || !status) {
     return res.status(400).json({ error: 'Employee, date, and status are required' });
   }
-  const isAbsentOrLeave = status === 'Absent' || status === 'On Leave';
-  const cIn = isAbsentOrLeave ? '—' : clockIn || (status === 'Late' ? '10:05' : status === 'Present (Grace)' ? '09:38' : '09:20');
-  const cOut = isAbsentOrLeave ? '—' : clockOut || '18:30';
-  const hrs = isAbsentOrLeave ? '0h 00m' : computeWorkedDuration(cIn, cOut);
-  const modeVal = status === 'Absent' ? 'Unplanned' : status === 'On Leave' ? 'Leave' : 'Studio';
-  const finalNote = note || `Marked ${status} by ${req.user.name}`;
+  const result = await upsertAttendanceEntry({
+    employeeId,
+    date,
+    status,
+    clockIn,
+    clockOut,
+    note,
+    actorName: req.user.name,
+    actorId: req.user.id,
+    ip: req.ip,
+  });
+  return res.status(result.updated ? 200 : 201).json(result);
+});
 
-  const existing = await queryOne(
-    'SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? LIMIT 1',
-    [employeeId, date]
-  );
-  if (existing) {
-    await execSql(
-      'UPDATE attendance_logs SET clock_in = ?, clock_out = ?, hours = ?, mode = ?, status = ?, note = ? WHERE id = ?',
-      [cIn, cOut, hrs, modeVal, status, finalNote, existing.id]
-    );
-    await addAudit(`${req.user.name} (${req.user.id})`, `Updated ${date} to ${status} for ${employeeId}`, employeeId, 'Info', req.ip);
-    return res.json({ id: existing.id, updated: true });
+// Strict Owner-only spreadsheet cell update endpoint
+app.put('/api/attendance/sheet-cell', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Workspace Owners can access and modify the Detailed Attendance Sheet' });
   }
-
-  const id = `ATT-${Date.now().toString().slice(-6)}`;
-  await execSql(
-    'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, employeeId, date, cIn, cOut, hrs, modeVal, status, finalNote]
-  );
-  await addAudit(`${req.user.name} (${req.user.id})`, `Marked ${status} on ${date} for ${employeeId}`, employeeId, 'Info', req.ip);
-  return res.status(201).json({ id });
+  const { employeeId, date, status, note, clockIn, clockOut } = req.body || {};
+  if (!employeeId || !date || !status) {
+    return res.status(400).json({ error: 'Employee, date, and status are required' });
+  }
+  const target = await queryOne('SELECT rbac_role FROM employees WHERE id = ?', [employeeId]);
+  if (!target) return res.status(404).json({ error: 'Employee not found' });
+  if (target.rbac_role === 'Owner') {
+    return res.status(400).json({ error: 'Owners are excluded from the employee attendance sheet' });
+  }
+  const result = await upsertAttendanceEntry({
+    employeeId,
+    date,
+    status,
+    clockIn,
+    clockOut,
+    note,
+    actorName: req.user.name,
+    actorId: req.user.id,
+    ip: req.ip,
+  });
+  return res.json(result);
 });
 
 // --- HOLIDAYS & DECLARED HOLIDAYS ---
@@ -1021,9 +1106,9 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
 
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
-    // Only unexcused Absent days count as LOP; Late logins & 15-min grace punches incur 0 salary deduction
+    // Only unexcused Absent / Unpaid Leave days count as LOP; Late logins & 15-min grace punches incur 0 salary deduction
     const absRow = await queryOne(
-      "SELECT COUNT(*) as cnt FROM attendance_logs WHERE employee_id = ? AND status = 'Absent' AND date LIKE ?",
+      "SELECT COUNT(*) as cnt FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Unpaid Leave') AND date LIKE ?",
       [emp.id, `${monthPrefix}%`]
     );
     const lopDays = Number(absRow?.cnt || 0);

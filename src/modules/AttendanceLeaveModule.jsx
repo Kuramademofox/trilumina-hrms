@@ -25,6 +25,7 @@ import {
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
 import AttendancePeriodView, { getWeekDates, summarizeLogs } from './AttendancePeriodView';
+import OwnerAttendanceSheet from './OwnerAttendanceSheet';
 import { getTodayIst, getCurrentMonthIsoIst, addDaysIso } from '../utils/istDate';
 
 const LOG_FILTERS = ['All', 'Absent', 'Late', 'Present', 'Present (Grace)', 'On Leave'];
@@ -32,6 +33,7 @@ const LOG_FILTERS = ['All', 'Absent', 'Late', 'Present', 'Present (Grace)', 'On 
 export default function AttendanceLeaveModule() {
   const {
     currentUser,
+    isOwner,
     isAdminOrHr,
     isPrivileged,
     canViewTeamRecord,
@@ -45,6 +47,7 @@ export default function AttendanceLeaveModule() {
     refreshData,
     clockedInToday,
     clockInTime,
+    todayShiftLog,
     theme,
   } = useHrms();
 
@@ -239,13 +242,15 @@ export default function AttendanceLeaveModule() {
       await refreshData();
       notify(
         clockedInToday
-          ? `Clocked out at ${res.clockOutTime} IST`
+          ? `Clocked out at ${res.clockOutTime} IST • Net worked: ${res.worked}${res.lunchExempted ? ' (1h lunch exempted)' : ''}`
           : `Clocked in at ${res.clockInTime} IST (${res.status})`
       );
     } catch (err) {
       notify(err.message, 'error');
     }
   };
+
+  const shiftCompletedToday = Boolean(todayShiftLog && todayShiftLog.clockOut && todayShiftLog.clockOut !== '—');
 
   return (
     <div className="space-y-6">
@@ -279,20 +284,28 @@ export default function AttendanceLeaveModule() {
                 Today’s Shift • {todayIst}
               </p>
               <h3 className="text-xl font-bold mt-1">
-                {clockedInToday ? `Active since ${clockInTime} IST` : 'Not Clocked In'}
+                {clockedInToday
+                  ? `Active since ${clockInTime} IST`
+                  : shiftCompletedToday
+                  ? `${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} IST`
+                  : 'Not Clocked In'}
               </h3>
               <p className="text-xs text-zinc-400 mt-1">
-                Shift: 09:30 AM – 06:30 PM IST • <strong>15-min Grace Period (until 09:45 AM)</strong>
+                Shift: 09:30 AM – 06:30 PM IST • <strong>15m Grace (≤ 09:45)</strong> • <strong>1h Lunch Exempted</strong>
               </p>
             </div>
             <Clock className="w-6 h-6 text-indigo-500" />
           </div>
-          <div className="mt-4 flex items-center gap-3">
-            <Button onClick={toggleShift} variant={clockedInToday ? 'danger' : 'success'} size="sm">
-              {clockedInToday ? 'Clock Out Now' : 'Clock In Now'}
-            </Button>
-            <Badge tone={clockedInToday ? 'emerald' : 'neutral'}>
-              {clockedInToday ? 'Shift Running' : 'Off Duty'}
+          <div className="mt-4 flex flex-wrap items-center gap-2.5">
+            {shiftCompletedToday ? (
+              <Badge tone="emerald">Shift Completed • Net {todayShiftLog.hours}</Badge>
+            ) : (
+              <Button onClick={toggleShift} variant={clockedInToday ? 'danger' : 'success'} size="sm">
+                {clockedInToday ? 'Clock Out Now' : 'Clock In Now'}
+              </Button>
+            )}
+            <Badge tone={clockedInToday ? 'emerald' : shiftCompletedToday ? 'sky' : 'neutral'}>
+              {clockedInToday ? 'Shift Running' : shiftCompletedToday ? todayShiftLog.status : 'Off Duty'}
             </Badge>
           </div>
         </Card>
@@ -328,6 +341,7 @@ export default function AttendanceLeaveModule() {
         {[
           { id: 'attendance', label: 'Daily Attendance Log' },
           { id: 'period', label: 'Weekly & Monthly Tracking' },
+          ...(isOwner ? [{ id: 'ownersheet', label: 'Owner Attendance Sheet' }] : []),
           { id: 'absent', label: `Absent & Attendance Summary (${totalAbsentCount} Absent)` },
           { id: 'leaves', label: `Leave Requests (${visibleLeaves.length})` },
           { id: 'holidays', label: `Holidays & Declared (${holidays.length})` },
@@ -525,6 +539,9 @@ export default function AttendanceLeaveModule() {
           }}
         />
       )}
+
+      {/* Owner-Only Detailed Spreadsheet */}
+      {tab === 'ownersheet' && isOwner && <OwnerAttendanceSheet />}
 
       {/* Tab 2: Absent & Attendance Summary per Employee */}
       {tab === 'absent' && (

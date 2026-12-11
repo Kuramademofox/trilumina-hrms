@@ -7,6 +7,7 @@ import PeopleHubModule from './modules/PeopleHubModule';
 import HolidaysModule from './modules/HolidaysModule';
 import AttendanceLeaveModule from './modules/AttendanceLeaveModule';
 import AttendanceDashboardModule from './modules/AttendanceDashboardModule';
+import OwnerAttendanceSheet from './modules/OwnerAttendanceSheet';
 import TrackingModule from './modules/TrackingModule';
 import PayrollTaxModule from './modules/PayrollTaxModule';
 import PerformanceModule from './modules/PerformanceModule';
@@ -27,6 +28,7 @@ const SPACE_PERM_MAP = {
   todos: 'dashboard',
   leads: 'dashboard',
   attdashboard: 'attendance',
+  ownersheet: 'attendance',
   itadmin: 'tracking',
   holidays: 'attendance',
   attendance: 'attendance',
@@ -40,7 +42,7 @@ const SPACE_PERM_MAP = {
 };
 
 function PortalRouter() {
-  const { authLoading, authenticated, activeSpace, setActiveSpace, can, activeRole } = useHrms();
+  const { authLoading, authenticated, activeSpace, setActiveSpace, can, activeRole, isOwner } = useHrms();
   const [globalSearch, setGlobalSearch] = useState('');
 
   if (authLoading) {
@@ -56,7 +58,7 @@ function PortalRouter() {
   }
 
   const permMod = SPACE_PERM_MAP[activeSpace] || 'dashboard';
-  if (!can(permMod, 'view')) {
+  if (!can(permMod, 'view') || (activeSpace === 'ownersheet' && !isOwner)) {
     return (
       <Layout globalSearch={globalSearch} setGlobalSearch={setGlobalSearch}>
         <Card className="p-12 text-center max-w-lg mx-auto mt-10 space-y-4">
@@ -85,6 +87,8 @@ function PortalRouter() {
         return <LeadsDbModule />;
       case 'attdashboard':
         return <AttendanceDashboardModule />;
+      case 'ownersheet':
+        return <OwnerAttendanceSheet />;
       case 'itadmin':
         return <ItAdminModule />;
       case 'holidays':
