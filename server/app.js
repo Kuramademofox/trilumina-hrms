@@ -202,6 +202,70 @@ const SHIFT_START_REL_MINS = 19 * 60 + 30; // 19:30 (7:30 PM IST)
 const SHIFT_GRACE_END_REL_MINS = SHIFT_START_REL_MINS + 15; // 19:45 (7:45 PM IST)
 const SHIFT_END_REL_MINS = 28 * 60 + 30; // 04:30 AM IST next day (1440 + 270)
 const SHIFT_SPAN_MINS = 540; // 9h gross (8h net ex-1h lunch)
+const AUTO_LEAVE_POLICY_START = '2026-12-01';
+let lastMissedSyncAt = 0;
+
+function getLastCompletedShiftDateIst() {
+  const nowMins = toMins(getIstTime()) ?? 0;
+  // Overnight shift closes at 04:30 AM (270m) next day
+  return nowMins >= 270 ? addDaysIst(-1) : addDaysIst(-2);
+}
+
+function getActiveShiftDateIst() {
+  const nowMins = toMins(getIstTime()) ?? 0;
+  return nowMins < 270 ? addDaysIst(-1) : getIstDate();
+}
+
+async function syncMissedCheckinsAsLeave(force = false, customEndIso = null) {
+  const now = Date.now();
+  if (!force && !customEndIso && now - lastMissedSyncAt < 60000) return { added: 0 };
+  if (!customEndIso) lastMissedSyncAt = now;
+
+  const defaultEnd = getLastCompletedShiftDateIst();
+  const todayMax = getIstDate();
+  const endIso =
+    customEndIso && /^\d{4}-\d{2}-\d{2}$/.test(customEndIso) && customEndIso <= todayMax
+      ? customEndIso
+      : defaultEnd;
+  if (endIso < AUTO_LEAVE_POLICY_START) return { added: 0, throughDate: endIso };
+
+  const activeStaff = await queryAll(
+    "SELECT id, join_date FROM employees WHERE is_active = 1 AND rbac_role != 'Owner'"
+  );
+  const holidayRows = await queryAll('SELECT date FROM holidays');
+  const holidaySet = new Set(holidayRows.map((h) => h.date));
+  const attRows = await queryAll(
+    'SELECT employee_id, date FROM attendance_logs WHERE date >= ? AND date <= ?',
+    [AUTO_LEAVE_POLICY_START, endIso]
+  );
+  const existingKeys = new Set(attRows.map((r) => `${r.employee_id}_${r.date}`));
+
+  let added = 0;
+  const endDt = new Date(`${endIso}T00:00:00Z`);
+  for (const emp of activeStaff) {
+    const empStart =
+      emp.join_date && /^\d{4}-\d{2}-\d{2}$/.test(emp.join_date) && emp.join_date > AUTO_LEAVE_POLICY_START
+        ? emp.join_date
+        : AUTO_LEAVE_POLICY_START;
+    if (empStart > endIso) continue;
+
+    for (const cur = new Date(`${empStart}T00:00:00Z`); cur <= endDt; cur.setUTCDate(cur.getUTCDate() + 1)) {
+      const iso = cur.toISOString().slice(0, 10);
+      if (isWeekendIso(iso) || holidaySet.has(iso)) continue;
+      if (existingKeys.has(`${emp.id}_${iso}`)) continue;
+
+      const id = `ATT-AUTO-${iso.replace(/-/g, '')}-${emp.id.replace(/[^a-zA-Z0-9]/g, '')}`;
+      await execSql(
+        `INSERT OR IGNORE INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note, break_started_at, break_minutes)
+         VALUES (?, ?, ?, '—', '—', '0h 00m', 'No Check-In', 'Leave', ?, '', 0)`,
+        [id, emp.id, iso, 'Missed Check-In for shift (Auto Leave • Owner decides PL vs L)']
+      );
+      existingKeys.add(`${emp.id}_${iso}`);
+      added++;
+    }
+  }
+  return { added, throughDate: endIso };
+}
 
 function toShiftRelMins(hhmm) {
   const m = toMins(hhmm);
@@ -403,6 +467,7 @@ app.post('/api/auth/change-password', authMiddleware, async (req, res) => {
 
 // --- BOOTSTRAP ---
 app.get('/api/bootstrap', authMiddleware, async (req, res) => {
+  await syncMissedCheckinsAsLeave();
   const user = req.user;
   const isOwnerHr = ADMIN_HR_ROLES.has(user.rbacRole);
   const isTeamLead = PRIVILEGED_ROLES.has(user.rbacRole);
@@ -1073,13 +1138,13 @@ app.delete('/api/employees/:id', authMiddleware, async (req, res) => {
 app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
   const { action } = req.body || {};
   const nowStr = getIstTime();
-  const today = getIstDate();
+  const today = getActiveShiftDateIst();
   if (action === 'in') {
     const existingOpen = await queryOne(
       "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY date DESC, id DESC LIMIT 1",
       [req.user.id]
     );
-    if (existingOpen) {
+    if (existingOpen && existingOpen.mode !== 'No Check-In') {
       if (existingOpen.break_started_at) {
         // Resuming from break if clocked back in
         const addedMins = diffOvernightMins(existingOpen.break_started_at, nowStr);
@@ -1096,7 +1161,6 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
         date: existingOpen.date,
       });
     }
-    const id = `ATT-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
     const status = computeAttendanceStatus(nowStr);
     const note =
       status === 'Present (Grace)'
@@ -1104,10 +1168,24 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
         : status === 'Late'
         ? 'Clock-in past 07:45 PM grace (₹0 deduction)'
         : 'On-time Clock-In (Shift 07:30 PM – 04:30 AM)';
-    await execSql(
-      'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note, break_started_at, break_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
-      [id, req.user.id, today, nowStr, '—', 'In Progress', req.user.workMode || 'Studio', status, note, '']
+    const autoMarked = await queryOne(
+      "SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? AND mode = 'No Check-In' LIMIT 1",
+      [req.user.id, today]
     );
+    let id;
+    if (autoMarked) {
+      id = autoMarked.id;
+      await execSql(
+        "UPDATE attendance_logs SET clock_in = ?, clock_out = '—', hours = 'In Progress', mode = ?, status = ?, note = ?, break_started_at = '', break_minutes = 0 WHERE id = ?",
+        [nowStr, req.user.workMode || 'Studio', status, note, id]
+      );
+    } else {
+      id = `ATT-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
+      await execSql(
+        'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note, break_started_at, break_minutes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)',
+        [id, req.user.id, today, nowStr, '—', 'In Progress', req.user.workMode || 'Studio', status, note, '']
+      );
+    }
     await addAudit(`${req.user.name} (${req.user.id})`, `Clocked In at ${nowStr} (${status})`, req.user.id, 'Info', req.ip);
     return res.json({ clockInTime: nowStr, status, id, date: today });
   } else if (action === 'break_start') {
@@ -1278,6 +1356,15 @@ app.put('/api/attendance/sheet-cell', authMiddleware, async (req, res) => {
   } catch (err) {
     return res.status(err.status || 400).json({ error: err.message });
   }
+});
+
+// Sync missed check-ins on completed working days as Leave (L)
+app.post('/api/attendance/sync-missed', authMiddleware, async (req, res) => {
+  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
+    return res.status(403).json({ error: 'Only Owner or HR can trigger missed check-in Leave sync' });
+  }
+  const result = await syncMissedCheckinsAsLeave(true, req.body?.throughDate || null);
+  return res.json({ ok: true, ...result });
 });
 
 // --- HOLIDAYS & DECLARED HOLIDAYS ---
@@ -1488,6 +1575,7 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
   if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner or HR can run monthly payroll' });
   }
+  await syncMissedCheckinsAsLeave(true);
   const month = req.body?.month || getIstMonthLabel();
   const payDate = req.body?.payDate || getIstDate();
   const lopBasis = req.body?.lopBasis === 'annual' ? 'annual' : 'monthly';

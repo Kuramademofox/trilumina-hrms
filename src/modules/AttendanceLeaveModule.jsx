@@ -342,7 +342,7 @@ export default function AttendanceLeaveModule() {
                   : 'Not Clocked In'}
               </h3>
               <p className="text-xs text-zinc-400 mt-1">
-                Shift: 07:30 PM – 04:30 AM IST • <strong>15m Grace (≤ 07:45 PM)</strong> • <strong>1h Lunch Exempted</strong>
+                Shift: 07:30 PM – 04:30 AM IST • <strong>15m Grace (≤ 07:45 PM)</strong> • <strong>No Check-In = Leave (L)</strong>
               </p>
             </div>
             <Clock className="w-6 h-6 text-indigo-500" />

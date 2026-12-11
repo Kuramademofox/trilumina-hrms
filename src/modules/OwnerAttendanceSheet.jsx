@@ -11,6 +11,7 @@ import {
   Table2,
   ListChecks,
   Edit3,
+  RefreshCw,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -230,7 +231,7 @@ export default function OwnerAttendanceSheet() {
   const [empFilter, setEmpFilter] = useState('ALL');
   const [showCellTimes, setShowCellTimes] = useState(true);
   const [comments, setComments] = useState(
-    '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), WKD (Weekend), H (US Holiday).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.\n• Late logins incur 0% salary deduction; AB & L incur 4.55% LOP per day.'
+    '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), WKD (Weekend), H (US Holiday).\n• No Check-In on a working shift (07:30 PM – 04:30 AM) automatically marks the day as Leave (L — 4.55% LOP).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.'
   );
   const [editModal, setEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -420,6 +421,16 @@ export default function OwnerAttendanceSheet() {
     }
   };
 
+  const handleSyncMissed = async () => {
+    try {
+      const res = await api('/api/attendance/sync-missed', { method: 'POST', body: JSON.stringify({}) });
+      await refreshData();
+      notify(`Synced missed check-ins through ${res.throughDate}: ${res.added} Leave (L) record(s) added`);
+    } catch (err) {
+      notify(err.message, 'error');
+    }
+  };
+
   const monthHeading = monthLabel.toUpperCase();
 
   return (
@@ -427,13 +438,16 @@ export default function OwnerAttendanceSheet() {
       <SectionHeader
         eyebrow="Owner Governance • Detailed Monthly Sheet"
         title="Employee Attendance Spreadsheet"
-        subtitle="Present (P), Absent (AB), Paid Leave (PL — 1/mo), Normal Leave (L) • Weekends & 1h lunch exempted • Owners excluded"
+        subtitle="Present (P), Absent (AB), Paid Leave (PL — 1/mo), Normal Leave (L) • No Check-In = Auto Leave (L) • Weekends & 1h lunch exempted"
         actions={
           <div className="flex flex-wrap items-center gap-2 no-print">
             <Badge tone="amber">Weekends Exempted</Badge>
             <Badge tone="emerald">
               <Utensils className="w-3 h-3" /> 1h Lunch Exempted
             </Badge>
+            <Button size="sm" variant="secondary" onClick={handleSyncMissed}>
+              <RefreshCw className="w-3.5 h-3.5" /> Sync Missed Check-Ins
+            </Button>
             <Button
               size="sm"
               variant="secondary"
