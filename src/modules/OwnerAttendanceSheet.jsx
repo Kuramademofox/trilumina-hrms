@@ -151,7 +151,7 @@ export default function OwnerAttendanceSheet() {
   const isLight = theme === 'light';
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthIsoIst);
   const [comments, setComments] = useState(
-    '• 1-hour daily lunch break is automatically exempted from gross shift duration.\n• Late logins incur ₹0 salary deduction.\n• Only unexcused No Show (N / Absent) days count toward LOP.'
+    '• Weekends (Saturday & Sunday) and Declared Holidays (H) are automatically exempted.\n• 1-hour daily lunch break is automatically exempted from gross shift duration.\n• Late logins incur ₹0 salary deduction.\n• Only weekday No Show (N / Absent) or Unpaid PTO (U) days count toward LOP.'
   );
   const [editModal, setEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -305,11 +305,12 @@ export default function OwnerAttendanceSheet() {
       <SectionHeader
         eyebrow="Owner Governance • Detailed Monthly Sheet"
         title="Employee Attendance Spreadsheet"
-        subtitle="Owner-exclusive monthly attendance tracker with 1-hour lunch break exemption (Owners excluded from employee rows)"
+        subtitle="Owner-exclusive monthly attendance tracker • Weekends (Sat–Sun) & 1-hour lunch break exempted • Owners excluded"
         actions={
           <div className="flex flex-wrap items-center gap-2 no-print">
+            <Badge tone="amber">Weekends Exempted</Badge>
             <Badge tone="emerald">
-              <Utensils className="w-3 h-3" /> 1h Lunch Break Exempted
+              <Utensils className="w-3 h-3" /> 1h Lunch Exempted
             </Badge>
             <Button
               size="sm"

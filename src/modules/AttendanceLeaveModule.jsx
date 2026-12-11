@@ -26,7 +26,7 @@ import {
 import { DonutChart, BarChart } from '../components/Charts';
 import AttendancePeriodView, { getWeekDates, summarizeLogs } from './AttendancePeriodView';
 import OwnerAttendanceSheet from './OwnerAttendanceSheet';
-import { getTodayIst, getCurrentMonthIsoIst, addDaysIso } from '../utils/istDate';
+import { getTodayIst, getCurrentMonthIsoIst, addDaysIso, isWeekendIso, countWorkingDaysIso } from '../utils/istDate';
 
 const LOG_FILTERS = ['All', 'Absent', 'Late', 'Present', 'Present (Grace)', 'On Leave'];
 
@@ -122,25 +122,27 @@ export default function AttendanceLeaveModule() {
       const grace = logs.filter((l) => l.status === 'Present (Grace)').length;
       const late = logs.filter((l) => l.status === 'Late').length;
       const onLeave = logs.filter((l) => l.status === 'On Leave').length;
-      const absent = logs.filter((l) => l.status === 'Absent').length;
+      const absent = logs.filter((l) => l.status === 'Absent' && !isWeekendIso(l.date)).length;
       return { emp, present, grace, late, onLeave, absent, total: logs.length };
     });
   }, [visibleEmployees, visibleLogs]);
 
-  const totalAbsentCount = visibleLogs.filter((l) => l.status === 'Absent').length;
+  const totalAbsentCount = visibleLogs.filter((l) => l.status === 'Absent' && !isWeekendIso(l.date)).length;
 
   const handleApplyLeave = async (e) => {
     e.preventDefault();
-    const d1 = new Date(leaveForm.from);
-    const d2 = new Date(leaveForm.to);
-    const diffDays = Math.max(1, Math.round((d2 - d1) / (1000 * 60 * 60 * 24)) + 1);
+    const diffDays = countWorkingDaysIso(leaveForm.from, leaveForm.to);
+    if (diffDays <= 0) {
+      notify('Selected dates fall only on exempted weekends (Sat/Sun)', 'error');
+      return;
+    }
     try {
       const res = await api('/api/leaves', {
         method: 'POST',
         body: JSON.stringify({ ...leaveForm, days: diffDays }),
       });
       await refreshData();
-      notify(`Leave request ${res.id} submitted (${diffDays} days)`);
+      notify(`Leave request ${res.id} submitted (${diffDays} working day(s), weekends exempted)`);
       setLeaveModal(false);
       setLeaveForm({ type: 'Casual Leave', from: '2026-12-16', to: '2026-12-17', reason: '' });
     } catch (err) {
@@ -252,7 +254,7 @@ export default function AttendanceLeaveModule() {
       <SectionHeader
         eyebrow="Time, Absence & Holidays"
         title="Attendance, Absenteeism & Holidays"
-        subtitle="15-minute grace window (09:30–09:45 AM), absent day tracking, leave approvals, and declared holidays"
+        subtitle="15-min grace window (09:30–09:45 AM), 1h lunch exempted, weekends (Sat–Sun) exempted, and holidays"
         actions={
           <>
             {isPrivileged && (

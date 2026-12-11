@@ -9,7 +9,7 @@ import {
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { Card, Badge, Button, Avatar, SelectField } from '../components/UI';
-import { getTodayIst, getCurrentMonthIsoIst, addDaysIso } from '../utils/istDate';
+import { getTodayIst, getCurrentMonthIsoIst, addDaysIso, isWeekendIso } from '../utils/istDate';
 
 export const STATUS_META = {
   Present: { short: 'P', tone: 'emerald' },
@@ -84,7 +84,7 @@ export function summarizeLogs(logs) {
     else if (l.status === 'Present (Grace)') grace += 1;
     else if (l.status === 'Late') late += 1;
     else if (l.status === 'On Leave') onLeave += 1;
-    else if (l.status === 'Absent') absent += 1;
+    else if (l.status === 'Absent' && !isWeekendIso(l.date)) absent += 1;
     totalMins += parseHoursToMinutes(l.hours);
   });
 

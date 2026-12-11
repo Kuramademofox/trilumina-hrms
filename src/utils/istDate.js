@@ -33,3 +33,26 @@ export function getMonthEndIsoIst(monthIso = getCurrentMonthIsoIst()) {
   const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
   return `${monthIso}-${String(lastDay).padStart(2, '0')}`;
 }
+
+export function isWeekendIso(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return false;
+  const dow = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+  return dow === 0 || dow === 6; // Sunday or Saturday
+}
+
+export function countWorkingDaysIso(fromStr, toStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromStr || '') || !/^\d{4}-\d{2}-\d{2}$/.test(toStr || '')) {
+    return 1;
+  }
+  const start = new Date(`${fromStr}T00:00:00Z`);
+  const end = new Date(`${toStr}T00:00:00Z`);
+  if (end < start) return 0;
+  let working = 0;
+  const cur = new Date(start);
+  while (cur <= end) {
+    const dow = cur.getUTCDay();
+    if (dow !== 0 && dow !== 6) working += 1;
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+  return working;
+}

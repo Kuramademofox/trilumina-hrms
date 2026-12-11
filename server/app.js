@@ -139,6 +139,12 @@ function getIstMonthLabel(dt = new Date()) {
   }).format(dt);
 }
 
+function isWeekendIso(dateStr) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr || '')) return false;
+  const dow = new Date(`${dateStr}T00:00:00Z`).getUTCDay();
+  return dow === 0 || dow === 6;
+}
+
 function toMins(hhmm) {
   if (!hhmm || !hhmm.includes(':')) return null;
   const [h, m] = hhmm.split(':').map(Number);
@@ -182,6 +188,11 @@ async function upsertAttendanceEntry({
   actorId,
   ip,
 }) {
+  if (['Absent', 'Unpaid Leave'].includes(status) && isWeekendIso(date)) {
+    const err = new Error('Weekends (Saturday & Sunday) are exempted and cannot be marked Absent or Unpaid');
+    err.status = 400;
+    throw err;
+  }
   const isNonWorkingStatus = ['Absent', 'On Leave', 'Unpaid Leave'].includes(status);
   const cIn = isNonWorkingStatus
     ? '—'
@@ -1003,18 +1014,22 @@ app.post('/api/attendance/mark', authMiddleware, async (req, res) => {
   if (!employeeId || !date || !status) {
     return res.status(400).json({ error: 'Employee, date, and status are required' });
   }
-  const result = await upsertAttendanceEntry({
-    employeeId,
-    date,
-    status,
-    clockIn,
-    clockOut,
-    note,
-    actorName: req.user.name,
-    actorId: req.user.id,
-    ip: req.ip,
-  });
-  return res.status(result.updated ? 200 : 201).json(result);
+  try {
+    const result = await upsertAttendanceEntry({
+      employeeId,
+      date,
+      status,
+      clockIn,
+      clockOut,
+      note,
+      actorName: req.user.name,
+      actorId: req.user.id,
+      ip: req.ip,
+    });
+    return res.status(result.updated ? 200 : 201).json(result);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
 });
 
 // Strict Owner-only spreadsheet cell update endpoint
@@ -1031,18 +1046,22 @@ app.put('/api/attendance/sheet-cell', authMiddleware, async (req, res) => {
   if (target.rbac_role === 'Owner') {
     return res.status(400).json({ error: 'Owners are excluded from the employee attendance sheet' });
   }
-  const result = await upsertAttendanceEntry({
-    employeeId,
-    date,
-    status,
-    clockIn,
-    clockOut,
-    note,
-    actorName: req.user.name,
-    actorId: req.user.id,
-    ip: req.ip,
-  });
-  return res.json(result);
+  try {
+    const result = await upsertAttendanceEntry({
+      employeeId,
+      date,
+      status,
+      clockIn,
+      clockOut,
+      note,
+      actorName: req.user.name,
+      actorId: req.user.id,
+      ip: req.ip,
+    });
+    return res.json(result);
+  } catch (err) {
+    return res.status(err.status || 400).json({ error: err.message });
+  }
 });
 
 // --- HOLIDAYS & DECLARED HOLIDAYS ---
@@ -1150,12 +1169,12 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
 
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
-    // Only unexcused Absent / Unpaid Leave days count as LOP; Late logins & 15-min grace punches incur 0 salary deduction
-    const absRow = await queryOne(
-      "SELECT COUNT(*) as cnt FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Unpaid Leave') AND date LIKE ?",
+    // Only weekday unexcused Absent / Unpaid Leave days count as LOP; Weekends, Holidays & Late logins incur 0 deduction
+    const absRows = await queryAll(
+      "SELECT date FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Unpaid Leave') AND date LIKE ?",
       [emp.id, `${monthPrefix}%`]
     );
-    const lopDays = Number(absRow?.cnt || 0);
+    const lopDays = absRows.filter((r) => !isWeekendIso(r.date)).length;
     const paidDays = Math.max(0, 30 - lopDays);
     const factor = paidDays / 30;
 
