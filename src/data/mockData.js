@@ -525,7 +525,87 @@ export const SHIFT_POLICY = {
   endTime: '18:30',
 };
 
-export const INITIAL_ATTENDANCE_LOGS = [];
+export const INITIAL_ATTENDANCE_LOGS = [
+  // 2026-12-01 (Tue): Naveen=AB; Ayesha, Shalini, Harika, Hema=P; Lahari/Varshika/Sirisha/Kavya blank
+  { id: 'ATT-261201-02', employeeId: 'TRI-002', date: '2026-12-01', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' },
+  { id: 'ATT-261201-03', employeeId: 'TRI-003', date: '2026-12-01', clockIn: '09:15', clockOut: '18:15', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261201-04', employeeId: 'TRI-004', date: '2026-12-01', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261201-05', employeeId: 'TRI-005', date: '2026-12-01', clockIn: '09:12', clockOut: '18:12', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261201-06', employeeId: 'TRI-006', date: '2026-12-01', clockIn: '09:20', clockOut: '18:20', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-02 (Wed): Naveen, Ayesha, Shalini, Harika, Hema=P
+  { id: 'ATT-261202-02', employeeId: 'TRI-002', date: '2026-12-02', clockIn: '09:15', clockOut: '18:15', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261202-03', employeeId: 'TRI-003', date: '2026-12-02', clockIn: '09:16', clockOut: '18:16', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261202-04', employeeId: 'TRI-004', date: '2026-12-02', clockIn: '09:20', clockOut: '18:20', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261202-05', employeeId: 'TRI-005', date: '2026-12-02', clockIn: '09:14', clockOut: '18:14', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261202-06', employeeId: 'TRI-006', date: '2026-12-02', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-03 (Thu): Naveen, Ayesha, Shalini, Harika, Hema=P
+  { id: 'ATT-261203-02', employeeId: 'TRI-002', date: '2026-12-03', clockIn: '09:16', clockOut: '18:16', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261203-03', employeeId: 'TRI-003', date: '2026-12-03', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261203-04', employeeId: 'TRI-004', date: '2026-12-03', clockIn: '09:22', clockOut: '18:22', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261203-05', employeeId: 'TRI-005', date: '2026-12-03', clockIn: '09:11', clockOut: '18:11', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261203-06', employeeId: 'TRI-006', date: '2026-12-03', clockIn: '09:19', clockOut: '18:19', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-04 (Fri): Naveen, Ayesha, Shalini, Harika, Hema=P
+  { id: 'ATT-261204-02', employeeId: 'TRI-002', date: '2026-12-04', clockIn: '09:15', clockOut: '18:15', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261204-03', employeeId: 'TRI-003', date: '2026-12-04', clockIn: '09:17', clockOut: '18:17', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261204-04', employeeId: 'TRI-004', date: '2026-12-04', clockIn: '09:21', clockOut: '18:21', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261204-05', employeeId: 'TRI-005', date: '2026-12-04', clockIn: '09:10', clockOut: '18:10', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261204-06', employeeId: 'TRI-006', date: '2026-12-04', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-07 (Mon): Naveen through Sirisha=P; Kavya blank
+  { id: 'ATT-261207-02', employeeId: 'TRI-002', date: '2026-12-07', clockIn: '09:14', clockOut: '18:14', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261207-03', employeeId: 'TRI-003', date: '2026-12-07', clockIn: '09:19', clockOut: '18:19', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261207-04', employeeId: 'TRI-004', date: '2026-12-07', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261207-05', employeeId: 'TRI-005', date: '2026-12-07', clockIn: '09:12', clockOut: '18:12', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261207-06', employeeId: 'TRI-006', date: '2026-12-07', clockIn: '09:20', clockOut: '18:20', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261207-07', employeeId: 'TRI-007', date: '2026-12-07', clockIn: '09:16', clockOut: '18:16', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261207-08', employeeId: 'TRI-008', date: '2026-12-07', clockIn: '09:20', clockOut: '18:20', hours: '8h 00m', mode: 'Remote', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261207-09', employeeId: 'TRI-009', date: '2026-12-07', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-08 (Tue): Naveen through Sirisha=P; Kavya blank
+  { id: 'ATT-261208-02', employeeId: 'TRI-002', date: '2026-12-08', clockIn: '09:15', clockOut: '18:15', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261208-03', employeeId: 'TRI-003', date: '2026-12-08', clockIn: '09:20', clockOut: '18:20', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261208-04', employeeId: 'TRI-004', date: '2026-12-08', clockIn: '09:19', clockOut: '18:19', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261208-05', employeeId: 'TRI-005', date: '2026-12-08', clockIn: '09:11', clockOut: '18:11', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261208-06', employeeId: 'TRI-006', date: '2026-12-08', clockIn: '09:17', clockOut: '18:17', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261208-07', employeeId: 'TRI-007', date: '2026-12-08', clockIn: '09:15', clockOut: '18:15', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261208-08', employeeId: 'TRI-008', date: '2026-12-08', clockIn: '09:22', clockOut: '18:22', hours: '8h 00m', mode: 'Remote', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261208-09', employeeId: 'TRI-009', date: '2026-12-08', clockIn: '09:19', clockOut: '18:19', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-09 (Wed): Naveen through Sirisha=P; Kavya blank
+  { id: 'ATT-261209-02', employeeId: 'TRI-002', date: '2026-12-09', clockIn: '09:14', clockOut: '18:14', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261209-03', employeeId: 'TRI-003', date: '2026-12-09', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261209-04', employeeId: 'TRI-004', date: '2026-12-09', clockIn: '09:19', clockOut: '18:19', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261209-05', employeeId: 'TRI-005', date: '2026-12-09', clockIn: '09:08', clockOut: '18:08', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261209-06', employeeId: 'TRI-006', date: '2026-12-09', clockIn: '09:20', clockOut: '18:20', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261209-07', employeeId: 'TRI-007', date: '2026-12-09', clockIn: '09:21', clockOut: '18:21', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261209-08', employeeId: 'TRI-008', date: '2026-12-09', clockIn: '09:16', clockOut: '18:16', hours: '8h 00m', mode: 'Remote', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261209-09', employeeId: 'TRI-009', date: '2026-12-09', clockIn: '09:17', clockOut: '18:17', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-10 (Thu): Hema=AB; all others (including Kavya)=P
+  { id: 'ATT-261210-02', employeeId: 'TRI-002', date: '2026-12-10', clockIn: '09:15', clockOut: '18:15', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261210-03', employeeId: 'TRI-003', date: '2026-12-10', clockIn: '09:20', clockOut: '18:20', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261210-04', employeeId: 'TRI-004', date: '2026-12-10', clockIn: '09:22', clockOut: '18:22', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261210-05', employeeId: 'TRI-005', date: '2026-12-10', clockIn: '09:10', clockOut: '18:10', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261210-06', employeeId: 'TRI-006', date: '2026-12-10', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' },
+  { id: 'ATT-261210-07', employeeId: 'TRI-007', date: '2026-12-10', clockIn: '09:18', clockOut: '18:18', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261210-08', employeeId: 'TRI-008', date: '2026-12-10', clockIn: '09:22', clockOut: '18:22', hours: '8h 00m', mode: 'Remote', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261210-09', employeeId: 'TRI-009', date: '2026-12-10', clockIn: '09:17', clockOut: '18:17', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261210-10', employeeId: 'TRI-010', date: '2026-12-10', clockIn: '09:16', clockOut: '18:16', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
+
+  // 2026-12-11 (Fri): Naveen=AB; Ayesha=P (1Hr Late); Shalini=P (Late); Harika=P; Hema=AB; Lahari=P; Varshika/Sirisha/Kavya=AB
+  { id: 'ATT-261211-02', employeeId: 'TRI-002', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' },
+  { id: 'ATT-261211-03', employeeId: 'TRI-003', date: '2026-12-11', clockIn: '10:30', clockOut: '19:30', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1Hr Late (0% LOP) • 1h lunch exempted' },
+  { id: 'ATT-261211-04', employeeId: 'TRI-004', date: '2026-12-11', clockIn: '09:55', clockOut: '18:55', hours: '8h 00m', mode: 'On-Site', status: 'Present', note: 'Late (0% LOP) • 1h lunch exempted' },
+  { id: 'ATT-261211-05', employeeId: 'TRI-005', date: '2026-12-11', clockIn: '09:12', clockOut: '18:12', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261211-06', employeeId: 'TRI-006', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' },
+  { id: 'ATT-261211-07', employeeId: 'TRI-007', date: '2026-12-11', clockIn: '09:24', clockOut: '18:24', hours: '8h 00m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
+  { id: 'ATT-261211-08', employeeId: 'TRI-008', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' },
+  { id: 'ATT-261211-09', employeeId: 'TRI-009', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' },
+  { id: 'ATT-261211-10', employeeId: 'TRI-010', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' },
+];
 
 export const INITIAL_LEAVE_REQUESTS = [];
 
@@ -994,13 +1074,7 @@ export const INITIAL_REVIEWS = [
   },
 ];
 
-export const INITIAL_TIMESHEETS = [
-  { id: 'TS-301', employeeId: 'TRI-004', date: '2026-12-10', project: 'Meridian FinTech Core v3', task: 'Ledger idempotency middleware', hours: 8.5, billable: true, status: 'Approved' },
-  { id: 'TS-302', employeeId: 'TRI-005', date: '2026-12-11', project: 'Techinfo Design System', task: 'Figma token export & responsive spec', hours: 8.0, billable: true, status: 'Approved' },
-  { id: 'TS-303', employeeId: 'TRI-002', date: '2026-12-10', project: 'Meridian FinTech Core v3', task: 'Architecture & sprint reviews', hours: 8.5, billable: true, status: 'Approved' },
-  { id: 'TS-304', employeeId: 'TRI-007', date: '2026-12-11', project: 'December Payroll Ops', task: 'TDS & PF compliance verification', hours: 7.5, billable: false, status: 'Submitted' },
-  { id: 'TS-305', employeeId: 'TRI-009', date: '2026-12-10', project: 'HealthBridge Patient Portal', task: 'Appointment calendar responsiveness', hours: 8.0, billable: true, status: 'Approved' },
-];
+export const INITIAL_TIMESHEETS = [];
 
 export const INITIAL_ONBOARDING = [
   {

@@ -61,9 +61,17 @@ const LEGEND_CODES = [
     boxClass: 'bg-orange-50 border-orange-200 text-orange-900',
   },
   {
+    code: 'WKD',
+    label: 'WEEKEND',
+    sub: 'Exempted Sat–Sun',
+    cellClass: 'bg-slate-600 text-white border-slate-700/40',
+    chipClass: 'bg-slate-600 text-white',
+    boxClass: 'bg-slate-100 border-slate-300 text-slate-900',
+  },
+  {
     code: 'H',
-    label: 'WEEKEND / US HOLIDAY',
-    sub: 'Exempted Off Day',
+    label: 'US HOLIDAY',
+    sub: 'Exempted Federal Off Day',
     cellClass: 'bg-amber-400 text-slate-950 border-amber-500/40',
     chipClass: 'bg-amber-400 text-slate-950',
     boxClass: 'bg-amber-50 border-amber-200 text-amber-900',
@@ -72,17 +80,19 @@ const LEGEND_CODES = [
 
 const CODE_META = Object.fromEntries(LEGEND_CODES.map((c) => [c.code, c]));
 
-function mapLogToSheetCode(log, isWeekendOrHoliday) {
-  if (isWeekendOrHoliday && (!log || ['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave', 'Paid Leave', 'On Leave'].includes(log.status))) {
-    return 'H';
-  }
+function mapLogToSheetCode(log, isWeekend, isHoliday) {
+  const isExemptLog =
+    !log || ['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave', 'Paid Leave', 'On Leave'].includes(log.status);
+  if (isWeekend && isExemptLog) return 'WKD';
+  if (isHoliday && isExemptLog) return 'H';
   if (log) {
     if (log.status === 'Absent') return 'AB';
     if (log.status === 'Paid Leave') return 'PL';
     if (['Leave', 'Normal Leave', 'Unpaid Leave', 'On Leave'].includes(log.status)) return 'L';
     return 'P'; // Present, Present (Grace), Late, Regularized, WFH
   }
-  if (isWeekendOrHoliday) return 'H';
+  if (isWeekend) return 'WKD';
+  if (isHoliday) return 'H';
   return null;
 }
 
@@ -139,7 +149,8 @@ function downloadOwnerSheetCsv(monthLabel, monthDays, rows) {
     'Absent (AB)',
     'Paid Leave (PL)',
     'Normal Leave (L)',
-    'Weekend / Holiday (H)',
+    'Weekend (WKD)',
+    'US Holiday (H)',
     'Net Hours (ex-1h Lunch)',
     'Attendance %',
   ];
@@ -153,6 +164,7 @@ function downloadOwnerSheetCsv(monthLabel, monthDays, rows) {
     r.counts.AB,
     r.counts.PL,
     r.counts.L,
+    r.counts.WKD,
     r.counts.H,
     r.netHoursLabel,
     `${r.attendancePct}%`,
@@ -218,7 +230,7 @@ export default function OwnerAttendanceSheet() {
   const [empFilter, setEmpFilter] = useState('ALL');
   const [showCellTimes, setShowCellTimes] = useState(true);
   const [comments, setComments] = useState(
-    '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), H (Weekend / US Holiday).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.\n• Late logins incur 0% salary deduction; AB & L incur 4.55% LOP per day.'
+    '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), WKD (Weekend), H (US Holiday).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.\n• Late logins incur 0% salary deduction; AB & L incur 4.55% LOP per day.'
   );
   const [editModal, setEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -261,13 +273,12 @@ export default function OwnerAttendanceSheet() {
   // Strictly non-Owner employees (`staffEmployees`)
   const employeeRows = useMemo(() => {
     return staffEmployees.map((emp) => {
-      const counts = { P: 0, AB: 0, PL: 0, L: 0, H: 0 };
+      const counts = { P: 0, AB: 0, PL: 0, L: 0, WKD: 0, H: 0 };
       let netMins = 0;
 
       const cells = monthDays.map((d) => {
         const log = logLookup[`${emp.id}_${d.date}`];
-        const isOff = d.isWeekend || holidaySet.has(d.date);
-        const code = mapLogToSheetCode(log, isOff);
+        const code = mapLogToSheetCode(log, d.isWeekend, holidaySet.has(d.date));
         if (code && counts[code] !== undefined) counts[code] += 1;
         if (log) netMins += parseHoursToMinutes(log.hours);
         return { ...d, log, code };
@@ -296,8 +307,8 @@ export default function OwnerAttendanceSheet() {
       .filter((l) => empFilter === 'ALL' || l.employeeId === empFilter)
       .map((l) => {
         const dow = new Date(`${l.date}T00:00:00Z`).getUTCDay();
-        const isOff = dow === 0 || dow === 6 || holidaySet.has(l.date);
-        const code = mapLogToSheetCode(l, isOff) || 'P';
+        const isWkd = dow === 0 || dow === 6;
+        const code = mapLogToSheetCode(l, isWkd, holidaySet.has(l.date)) || 'P';
         return { ...l, emp: empById[l.employeeId], code };
       })
       .sort((a, b) => (a.date === b.date ? a.emp.name.localeCompare(b.emp.name) : b.date.localeCompare(a.date)));
@@ -314,10 +325,11 @@ export default function OwnerAttendanceSheet() {
         acc.AB += r.counts.AB;
         acc.PL += r.counts.PL;
         acc.L += r.counts.L;
+        acc.WKD += r.counts.WKD;
         acc.H += r.counts.H;
         return acc;
       },
-      { P: 0, AB: 0, PL: 0, L: 0, H: 0 }
+      { P: 0, AB: 0, PL: 0, L: 0, WKD: 0, H: 0 }
     );
     const totalStaffWorkdays = workingDaysInMonth * totalEmployees;
     const denominator = totals.P + totals.AB + totals.PL + totals.L;
@@ -689,7 +701,11 @@ export default function OwnerAttendanceSheet() {
                           <strong className="text-orange-600 dark:text-orange-400">{counts.L}</strong>
                         </span>
                         <span>
-                          Wknd/Holiday (H):{' '}
+                          Weekend (WKD):{' '}
+                          <strong className="text-slate-600 dark:text-slate-300">{counts.WKD}</strong>
+                        </span>
+                        <span>
+                          US Holiday (H):{' '}
                           <strong className="text-amber-600 dark:text-amber-400">{counts.H}</strong>
                         </span>
                         <span>
@@ -821,7 +837,8 @@ export default function OwnerAttendanceSheet() {
                 { label: 'Total Absent days (4.55% LOP)', val: monthlyStats.AB, chip: CODE_META.AB },
                 { label: 'Total Paid Leave days (max 1/mo, 0% LOP)', val: monthlyStats.PL, chip: CODE_META.PL },
                 { label: 'Total Normal Leave days (4.55% LOP)', val: monthlyStats.L, chip: CODE_META.L },
-                { label: 'Total Weekend / US Holiday days', val: monthlyStats.H, chip: CODE_META.H },
+                { label: 'Total Weekend days (Exempted)', val: monthlyStats.WKD, chip: CODE_META.WKD },
+                { label: 'Total US Holiday days (Exempted)', val: monthlyStats.H, chip: CODE_META.H },
                 { label: 'Overall Attendance Percentage', val: `${monthlyStats.overallPct}%`, chip: null, bold: true },
               ].map((row) => (
                 <tr key={row.label} className={row.bold ? 'bg-indigo-500/10 font-bold' : ''}>

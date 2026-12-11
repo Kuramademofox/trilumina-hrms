@@ -7,6 +7,8 @@ import {
   Lock,
   Save,
   Play,
+  Edit3,
+  IndianRupee,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -54,6 +56,7 @@ export default function PayrollTaxModule() {
     employees,
     staffEmployees,
     attendanceLogs,
+    isOwner,
     isAdminOrHr,
     isPrivileged,
     payslips,
@@ -69,8 +72,62 @@ export default function PayrollTaxModule() {
   );
   const [activeSlip, setActiveSlip] = useState(null);
   const [runModal, setRunModal] = useState(false);
-  const [runForm, setRunForm] = useState({ month: getCurrentMonthLabelIst(), payDate: getMonthEndIsoIst() });
+  const [runForm, setRunForm] = useState({
+    month: getCurrentMonthLabelIst(),
+    payDate: getMonthEndIsoIst(),
+    lopBasis: 'monthly',
+  });
   const [runningPayroll, setRunningPayroll] = useState(false);
+  const [salaryModal, setSalaryModal] = useState(false);
+  const [savingSalary, setSavingSalary] = useState(false);
+  const [salaryForm, setSalaryForm] = useState({
+    employeeId: '',
+    employeeName: '',
+    annualCtc: 1200000,
+    monthlySalary: 100000,
+  });
+
+  const payMonthPrefix = /^\d{4}-\d{2}/.test(runForm.payDate)
+    ? runForm.payDate.slice(0, 7)
+    : getMonthEndIsoIst().slice(0, 7);
+
+  const countEmpLopDays = (empId) =>
+    attendanceLogs.filter((a) => {
+      if (a.employeeId !== empId || !String(a.date).startsWith(payMonthPrefix)) return false;
+      if (!['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(a.status)) return false;
+      const dow = new Date(`${a.date}T00:00:00Z`).getUTCDay();
+      return dow !== 0 && dow !== 6;
+    }).length;
+
+  const openSalaryEditor = (emp) => {
+    const ctc = Number(emp.ctcAnnual || 0);
+    setSalaryForm({
+      employeeId: emp.id,
+      employeeName: emp.name,
+      annualCtc: ctc,
+      monthlySalary: Math.round(ctc / 12),
+    });
+    setSalaryModal(true);
+  };
+
+  const handleSaveSalary = async (e) => {
+    e.preventDefault();
+    if (!isOwner) return;
+    setSavingSalary(true);
+    try {
+      await api(`/api/employees/${salaryForm.employeeId}/salary`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ctcAnnual: Number(salaryForm.annualCtc) }),
+      });
+      await refreshData();
+      notify(`Updated salary for ${salaryForm.employeeName} to ${formatINR(Number(salaryForm.annualCtc))}/year`);
+      setSalaryModal(false);
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setSavingSalary(false);
+    }
+  };
 
   const targetEmp =
     (isPrivileged
@@ -173,7 +230,11 @@ export default function PayrollTaxModule() {
         body: JSON.stringify(runForm),
       });
       await refreshData();
-      notify(`Generated ${res.count} payslips for ${res.month} (Absent LOP applied)`);
+      notify(
+        `Generated ${res.count} payslips for ${res.month} (4.55%/day LOP on ${
+          res.lopBasis === 'annual' ? 'Annual CTC' : 'Monthly Salary'
+        })`
+      );
       setRunModal(false);
     } catch (err) {
       notify(err.message, 'error');
@@ -184,7 +245,7 @@ export default function PayrollTaxModule() {
 
   const latestSlip = displaySlips[0];
   const latestNet = latestSlip ? Math.max(0, sumObj(latestSlip.earnings) - sumObj(latestSlip.deductions)) : 0;
-  const totalAbsentDays = attendanceLogs.filter((a) => a.status === 'Absent').length;
+  const totalLopDays = staffEmployees.reduce((sum, emp) => sum + countEmpLopDays(emp.id), 0);
   const allStaffSlips = isAdminOrHr
     ? payslips.filter((p) => staffEmployees.some((e) => e.id === p.employeeId))
     : [];
@@ -228,10 +289,9 @@ export default function PayrollTaxModule() {
                 Monthly Payroll Generator
               </h2>
               <p className="text-xs text-slate-600 mt-1">
-                Generates itemized Basic/HRA/Allowances, EPF, Telangana PT, and TDS for all{' '}
-                <strong>{staffEmployees.length} active employees</strong>, deducting{' '}
-                <strong>4.55% per LOP day</strong> across <strong>{totalAbsentDays} unexcused absent day(s)</strong>{' '}
-                (weekends &amp; late logins incur 0% deduction).
+                Generates itemized Basic/HRA/Allowances, EPF, Telangana PT, TDS, and <strong>4.55%/day LOP</strong> for{' '}
+                <strong>{staffEmployees.length} active employees</strong> across{' '}
+                <strong>{totalLopDays} LOP day(s)</strong> (AB &amp; L; weekends, US holidays &amp; 1 Paid Leave incur 0%).
               </p>
             </div>
             <form onSubmit={handleRunPayroll} className="flex flex-wrap items-end gap-2.5">
@@ -239,14 +299,24 @@ export default function PayrollTaxModule() {
                 label="Payroll Month"
                 value={runForm.month}
                 onChange={(e) => setRunForm({ ...runForm, month: e.target.value })}
-                className="w-40"
+                className="w-36"
               />
               <InputField
                 label="Credit Date"
                 type="date"
                 value={runForm.payDate}
                 onChange={(e) => setRunForm({ ...runForm, payDate: e.target.value })}
-                className="w-40"
+                className="w-36"
+              />
+              <SelectField
+                label="4.55% LOP Basis"
+                value={runForm.lopBasis}
+                onChange={(e) => setRunForm({ ...runForm, lopBasis: e.target.value })}
+                options={[
+                  { value: 'monthly', label: 'Monthly Salary' },
+                  { value: 'annual', label: 'Annual Salary (CTC)' },
+                ]}
+                className="w-44"
               />
               <Button type="submit" disabled={runningPayroll}>
                 <Play className="w-4 h-4" />
@@ -293,7 +363,7 @@ export default function PayrollTaxModule() {
                         </td>
                         <td className="px-3 py-2">{formatINR(g)}</td>
                         <td className="px-3 py-2 text-rose-500">-{formatINR(d)}</td>
-                        <td className="px-3 py-2 font-bold text-emerald-600">{formatINR(g - d)}</td>
+                        <td className="px-3 py-2 font-bold text-emerald-600">{formatINR(Math.max(0, g - d))}</td>
                         <td className="px-3 py-2 text-right">
                           <Button
                             size="sm"
@@ -316,14 +386,89 @@ export default function PayrollTaxModule() {
         </Card>
       )}
 
+      {/* Owner-Only Salary Editor & Live 4.55% LOP Schedule */}
+      {isOwner && (
+        <Card className="p-6 space-y-4 border-l-4 border-l-indigo-500">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-base font-semibold flex items-center gap-2">
+                <IndianRupee className="w-4 h-4 text-indigo-500" />
+                Employee Salaries &amp; 4.55% LOP Calculator (Owner Control)
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Only Owners can change employee salaries. Preview 4.55%/day LOP deductions on either Monthly Salary or Annual CTC for{' '}
+                <strong>{payMonthPrefix}</strong>.
+              </p>
+            </div>
+            <Badge tone="indigo">Owner Access Only</Badge>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#25272e]'}`}>
+                <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
+                  <th className="px-3 py-2.5">Employee</th>
+                  <th className="px-3 py-2.5">Monthly Salary</th>
+                  <th className="px-3 py-2.5">Annual CTC</th>
+                  <th className="px-3 py-2.5">LOP Days</th>
+                  <th className="px-3 py-2.5">LOP % (4.55%/d)</th>
+                  <th className="px-3 py-2.5">4.55% on Monthly</th>
+                  <th className="px-3 py-2.5">4.55% on Annual</th>
+                  <th className="px-3 py-2.5 text-right">Salary</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+                {staffEmployees.map((emp) => {
+                  const annual = Number(emp.ctcAnnual || 0);
+                  const monthly = Math.round(annual / 12);
+                  const lopDays = countEmpLopDays(emp.id);
+                  const lopPct = lopDays * 4.55;
+                  const monthlyLop = Math.round(monthly * (lopPct / 100));
+                  const annualLop = Math.round(annual * (lopPct / 100));
+                  return (
+                    <tr key={emp.id} className="hover:bg-indigo-500/5">
+                      <td className="px-3 py-2.5">
+                        <p className="font-semibold">{emp.name}</p>
+                        <p className="text-[10px] text-slate-500">{emp.department}</p>
+                      </td>
+                      <td className="px-3 py-2.5 font-mono">{formatINR(monthly)}</td>
+                      <td className="px-3 py-2.5 font-mono font-semibold">{formatINR(annual)}</td>
+                      <td className="px-3 py-2.5">
+                        {lopDays > 0 ? <Badge tone="rose">{lopDays}d</Badge> : <Badge tone="emerald">0d</Badge>}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono">{lopPct.toFixed(2)}%</td>
+                      <td className="px-3 py-2.5 font-mono text-rose-500">-{formatINR(monthlyLop)}</td>
+                      <td className="px-3 py-2.5 font-mono text-amber-600 dark:text-amber-400">-{formatINR(annualLop)}</td>
+                      <td className="px-3 py-2.5 text-right">
+                        <Button size="sm" variant="secondary" onClick={() => openSalaryEditor(emp)}>
+                          <Edit3 className="w-3 h-3" /> Change Salary
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
       {/* Top Compensation Summary */}
       {canSeeSalaryAndPayslips ? (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="p-5 border-t-4 border-t-indigo-500">
-              <p className="text-xs text-zinc-500">Annual CTC Package</p>
-              <p className="text-2xl font-bold mt-1">{formatINR(effectiveCtc)}</p>
-              <p className="text-[11px] text-zinc-400 mt-1">Monthly Gross ~ {formatINR(effectiveCtc / 12)}</p>
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <p className="text-xs text-zinc-500">Annual CTC Package</p>
+                  <p className="text-2xl font-bold mt-1">{formatINR(effectiveCtc)}</p>
+                  <p className="text-[11px] text-zinc-400 mt-1">Monthly Gross ~ {formatINR(effectiveCtc / 12)}</p>
+                </div>
+                {isOwner && (
+                  <Button size="sm" variant="secondary" onClick={() => openSalaryEditor(targetEmp)}>
+                    <Edit3 className="w-3 h-3" /> Edit
+                  </Button>
+                )}
+              </div>
             </Card>
             <Card className="p-5 border-t-4 border-t-violet-500">
               <p className="text-xs text-zinc-500">Selected Tax Regime</p>
@@ -376,6 +521,9 @@ export default function PayrollTaxModule() {
                       value: (latestSlip.deductions.professionalTax || 0) + (latestSlip.deductions.healthInsurance || 0),
                       color: '#ec4899',
                     },
+                    ...(Number(latestSlip.deductions.lossOfPay || 0) > 0
+                      ? [{ label: 'LOP (4.55%/day)', value: latestSlip.deductions.lossOfPay, color: '#ef4444' }]
+                      : []),
                   ]}
                 />
               )}
@@ -438,7 +586,7 @@ export default function PayrollTaxModule() {
                 {displaySlips.map((slip) => {
                   const gross = sumObj(slip.earnings);
                   const ded = sumObj(slip.deductions);
-                  const net = gross - ded;
+                  const net = Math.max(0, gross - ded);
                   return (
                     <tr key={slip.id} className="hover:bg-[#ea580c]/5">
                       <td className="px-5 py-3.5">
@@ -643,6 +791,12 @@ export default function PayrollTaxModule() {
                   <div className="flex justify-between"><span>Telangana Professional Tax</span><span>{formatINR(activeSlip.deductions.professionalTax)}</span></div>
                   <div className="flex justify-between"><span>Income Tax (TDS)</span><span>{formatINR(activeSlip.deductions.tdsIncomeTax)}</span></div>
                   <div className="flex justify-between"><span>Group Health Insurance</span><span>{formatINR(activeSlip.deductions.healthInsurance)}</span></div>
+                  {Number(activeSlip.deductions.lossOfPay || 0) > 0 && (
+                    <div className="flex justify-between text-rose-500 font-medium">
+                      <span>Loss of Pay (LOP {activeSlip.lopDays}d @ 4.55%/d)</span>
+                      <span>{formatINR(activeSlip.deductions.lossOfPay)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between pt-2 border-t border-zinc-800/40 font-bold">
                     <span>Total Deductions</span>
                     <span>{formatINR(sumObj(activeSlip.deductions))}</span>
@@ -657,7 +811,7 @@ export default function PayrollTaxModule() {
                 <p className="text-xs text-zinc-400">Ref: {activeSlip.bankRef} • Paid on {activeSlip.payDate}</p>
               </div>
               <p className="text-2xl font-bold text-emerald-400">
-                {formatINR(sumObj(activeSlip.earnings) - sumObj(activeSlip.deductions))}
+                {formatINR(Math.max(0, sumObj(activeSlip.earnings) - sumObj(activeSlip.deductions)))}
               </p>
             </div>
 
@@ -701,6 +855,15 @@ export default function PayrollTaxModule() {
             value={runForm.payDate}
             onChange={(e) => setRunForm({ ...runForm, payDate: e.target.value })}
           />
+          <SelectField
+            label="4.55%/Day LOP Applies To"
+            value={runForm.lopBasis}
+            onChange={(e) => setRunForm({ ...runForm, lopBasis: e.target.value })}
+            options={[
+              { value: 'monthly', label: 'Monthly Salary (4.55%/day of Monthly Gross)' },
+              { value: 'annual', label: 'Annual Salary (4.55%/day of Annual CTC)' },
+            ]}
+          />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setRunModal(false)}>
               Cancel
@@ -708,6 +871,76 @@ export default function PayrollTaxModule() {
             <Button type="submit" disabled={runningPayroll}>
               <Play className="w-4 h-4" />
               {runningPayroll ? 'Processing...' : 'Generate Payslips'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Owner-Only Salary Editor Modal */}
+      <Modal
+        open={salaryModal}
+        onClose={() => setSalaryModal(false)}
+        title={`Change Salary — ${salaryForm.employeeName}`}
+        subtitle="Workspace Owner control • Updates Annual CTC and Monthly Gross synchronously"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveSalary} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <InputField
+              label="Monthly Salary (INR)"
+              type="number"
+              min="1"
+              required
+              value={salaryForm.monthlySalary}
+              onChange={(e) => {
+                const m = Number(e.target.value || 0);
+                setSalaryForm({
+                  ...salaryForm,
+                  monthlySalary: e.target.value,
+                  annualCtc: Math.round(m * 12),
+                });
+              }}
+            />
+            <InputField
+              label="Annual Salary / CTC (INR)"
+              type="number"
+              min="1"
+              required
+              value={salaryForm.annualCtc}
+              onChange={(e) => {
+                const a = Number(e.target.value || 0);
+                setSalaryForm({
+                  ...salaryForm,
+                  annualCtc: e.target.value,
+                  monthlySalary: Math.round(a / 12),
+                });
+              }}
+            />
+          </div>
+
+          <div className="p-3 rounded-xl bg-indigo-500/5 border border-indigo-400/20 text-xs space-y-1.5">
+            <p className="font-semibold text-indigo-400">4.55% Per-Day LOP Rate Preview</p>
+            <div className="flex justify-between">
+              <span className="text-slate-500">1 LOP Day on Monthly Salary (4.55%):</span>
+              <span className="font-mono font-semibold text-rose-500">
+                -{formatINR(Math.round(Number(salaryForm.monthlySalary || 0) * 0.0455))}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-slate-500">1 LOP Day on Annual CTC (4.55%):</span>
+              <span className="font-mono font-semibold text-amber-500">
+                -{formatINR(Math.round(Number(salaryForm.annualCtc || 0) * 0.0455))}
+              </span>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setSalaryModal(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={savingSalary}>
+              <Save className="w-4 h-4" />
+              {savingSalary ? 'Saving...' : 'Save New Salary'}
             </Button>
           </div>
         </form>

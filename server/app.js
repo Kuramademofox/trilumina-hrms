@@ -718,7 +718,7 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   const nextJobRole = isOwnerHr ? (b.role ?? cur.role) : cur.role;
   const nextDept = isOwnerHr ? (b.department ?? cur.department) : cur.department;
   const nextRbac = req.user.rbacRole === 'Owner' ? (b.rbacRole ?? cur.rbacRole) : cur.rbacRole;
-  const nextCtc = isOwnerHr ? (b.ctcAnnual !== undefined ? Number(b.ctcAnnual) : cur.ctcAnnual) : cur.ctcAnnual;
+  const nextCtc = req.user.rbacRole === 'Owner' ? (b.ctcAnnual !== undefined ? Number(b.ctcAnnual) : cur.ctcAnnual) : cur.ctcAnnual;
   const nextStatus = isOwnerHr ? (b.status ?? cur.status) : cur.status;
   const nextManager = isOwnerHr ? (b.managerId !== undefined ? b.managerId : cur.managerId) : cur.managerId;
   const nextWorkMode = isOwnerHr ? (b.workMode ?? cur.workMode) : cur.workMode;
@@ -812,6 +812,36 @@ app.patch('/api/employees/:id/tax', authMiddleware, async (req, res) => {
   await execSql('UPDATE employees SET statutory_json = ? WHERE id = ?', [JSON.stringify(stat), req.params.id]);
   await addAudit(`${req.user.name} (${req.user.id})`, `Fixed Tax Configuration (${stat.taxRegime}) for ${req.params.id}`, req.params.id, 'Sensitive', req.ip);
   return res.json({ ok: true, taxRegime: stat.taxRegime, taxDeclaration: stat.taxDeclaration });
+});
+
+app.patch('/api/employees/:id/salary', authMiddleware, async (req, res) => {
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Workspace Owners can change employee salaries' });
+  }
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+
+  const { ctcAnnual, monthlySalary } = req.body || {};
+  let nextCtc = 0;
+  if (monthlySalary !== undefined && monthlySalary !== null && monthlySalary !== '') {
+    nextCtc = Math.round(Number(monthlySalary) * 12);
+  } else if (ctcAnnual !== undefined && ctcAnnual !== null && ctcAnnual !== '') {
+    nextCtc = Math.round(Number(ctcAnnual));
+  }
+  if (!Number.isFinite(nextCtc) || nextCtc <= 0) {
+    return res.status(400).json({ error: 'Salary must be a positive amount' });
+  }
+
+  await execSql('UPDATE employees SET ctc_annual = ? WHERE id = ?', [nextCtc, req.params.id]);
+  await addAudit(
+    `${req.user.name} (${req.user.id})`,
+    `Updated Salary for ${existing.name} (${req.params.id}) to ₹${nextCtc.toLocaleString('en-IN')}/yr`,
+    req.params.id,
+    'Sensitive',
+    req.ip
+  );
+  const updated = mapEmployee(await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]));
+  return res.json({ ok: true, employee: updated });
 });
 
 app.patch('/api/employees/:id/work-mode', authMiddleware, async (req, res) => {
@@ -1229,6 +1259,7 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
   }
   const month = req.body?.month || getIstMonthLabel();
   const payDate = req.body?.payDate || getIstDate();
+  const lopBasis = req.body?.lopBasis === 'annual' ? 'annual' : 'monthly';
   const monthPrefix = /^\d{4}-\d{2}/.test(payDate) ? payDate.slice(0, 7) : getIstDate().slice(0, 7);
   const activeEmps = await queryAll("SELECT * FROM employees WHERE is_active = 1 AND rbac_role != 'Owner'");
   let generatedCount = 0;
@@ -1246,17 +1277,19 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
     const lopDays = absRows.filter((r) => !isWeekendIso(r.date)).length;
     const paidDays = Math.max(0, WORKING_DAYS_PER_MONTH - lopDays);
     const lopPct = Math.min(100, Number((lopDays * LOP_PCT_PER_DAY).toFixed(2)));
-    const factor = Math.max(0, (100 - lopPct) / 100);
-
-    const monthlyGross = (emp.ctcAnnual || 1200000) / 12;
-    const earnings = {
-      basic: Math.round(monthlyGross * 0.5 * factor),
-      hra: Math.round(monthlyGross * 0.25 * factor),
-      specialAllowance: Math.round(monthlyGross * 0.2 * factor),
-      conveyanceAndLta: Math.round(monthlyGross * 0.05 * factor),
-    };
 
     const annualGross = emp.ctcAnnual || 1200000;
+    const monthlyGross = annualGross / 12;
+    const lopBase = lopBasis === 'annual' ? annualGross : monthlyGross;
+    const lossOfPay = Math.round(lopBase * (lopPct / 100));
+
+    const earnings = {
+      basic: Math.round(monthlyGross * 0.5),
+      hra: Math.round(monthlyGross * 0.25),
+      specialAllowance: Math.round(monthlyGross * 0.2),
+      conveyanceAndLta: Math.round(monthlyGross * 0.05),
+    };
+
     const isOld = emp.statutory?.taxRegime === 'Old';
     const decl = emp.statutory?.taxDeclaration || { sec80c: 150000, sec80d: 25000, hraExempt: 180000 };
     const taxable = isOld
@@ -1269,6 +1302,7 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
       professionalTax: 200,
       tdsIncomeTax: Math.round(estAnnualTax / 12),
       healthInsurance: 1200,
+      ...(lossOfPay > 0 ? { lossOfPay } : {}),
     };
 
     const cleanMonth = month.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
@@ -1283,8 +1317,8 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
     generatedCount++;
   }
 
-  await addAudit(`${req.user.name} (${req.user.id})`, `Ran Payroll for ${month} (${generatedCount} employees)`, 'Payroll', 'Sensitive', req.ip);
-  return res.json({ ok: true, count: generatedCount, month });
+  await addAudit(`${req.user.name} (${req.user.id})`, `Ran Payroll for ${month} (${generatedCount} employees • ${lopBasis} 4.55%/d LOP)`, 'Payroll', 'Sensitive', req.ip);
+  return res.json({ ok: true, count: generatedCount, month, lopBasis });
 });
 
 // --- DOCUMENT VAULT ---

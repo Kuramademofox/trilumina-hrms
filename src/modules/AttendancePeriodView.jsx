@@ -434,7 +434,9 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                             HOL
                           </span>
                         ) : d.isWeekend ? (
-                          <span className="text-[10px] text-slate-400">Wknd</span>
+                          <span className="inline-block px-1.5 py-1 rounded-lg text-[10px] font-semibold bg-slate-500/15 text-slate-500">
+                            WKD
+                          </span>
                         ) : (
                           <button
                             type="button"
@@ -591,6 +593,10 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                           <Badge tone="amber" className="text-[9px] px-1.5 py-0">
                             HOL
                           </Badge>
+                        ) : cell.isWeekend ? (
+                          <Badge tone="neutral" className="text-[9px] px-1.5 py-0">
+                            WKD
+                          </Badge>
                         ) : null}
                       </div>
                       {log ? (
@@ -606,7 +612,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                         </div>
                       ) : (
                         <div className="text-[10px] text-slate-400">
-                          {cell.isWeekend ? 'Weekend' : 'No log'}
+                          {cell.isWeekend ? 'WKD' : 'No log'}
                         </div>
                       )}
                     </div>

@@ -93,7 +93,15 @@ const ROLE_BY_EMP_ID = {
 };
 
 export async function backfillMissingAttendance() {
-  // Sample attendance logs are intentionally omitted so attendance_logs reflects only real live punches and Owner marks.
+  const attCount = await queryOne('SELECT COUNT(*) as cnt FROM attendance_logs');
+  if (Number(attCount?.cnt || 0) === 0) {
+    for (const a of INITIAL_ATTENDANCE_LOGS) {
+      await execSql(
+        'INSERT OR IGNORE INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        [a.id, a.employeeId, a.date, a.clockIn, a.clockOut, a.hours, a.mode, a.status, a.note]
+      );
+    }
+  }
   const holCount = await queryOne('SELECT COUNT(*) as cnt FROM holidays');
   if (Number(holCount?.cnt || 0) === 0) {
     for (let i = 0; i < HOLIDAYS_2026.length; i++) {
@@ -120,23 +128,7 @@ export async function backfillMissingAttendance() {
     }
   }
 
-  const todoCount = await queryOne('SELECT COUNT(*) as cnt FROM todos');
-  if (Number(todoCount?.cnt || 0) === 0) {
-    const initialTodos = [
-      { id: 'TD-101', empId: 'TRI-003', title: 'Review December Attendance Sheet & follow up on AB days', priority: 'High', due: '2026-12-11', done: 0 },
-      { id: 'TD-102', empId: 'TRI-003', title: 'Verify KYC documents for December joiners', priority: 'Medium', due: '2026-12-14', done: 1 },
-      { id: 'TD-103', empId: 'TRI-002', title: 'Approve Q4 engineering leave requests', priority: 'High', due: '2026-12-11', done: 0 },
-      { id: 'TD-104', empId: 'TRI-004', title: 'Ship RBAC unit tests for FinTech Core v3', priority: 'High', due: '2026-12-11', done: 0 },
-      { id: 'TD-105', empId: 'TRI-004', title: 'Submit weekly sprint timesheet log', priority: 'Medium', due: '2026-12-12', done: 1 },
-      { id: 'TD-106', empId: 'TRI-005', title: 'Finalize design system tokens for HealthBridge', priority: 'High', due: '2026-12-13', done: 0 },
-    ];
-    for (const td of initialTodos) {
-      await execSql(
-        'INSERT OR IGNORE INTO todos (id, employee_id, title, priority, due_date, done, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-        [td.id, td.empId, td.title, td.priority, td.due, td.done, '2026-12-10']
-      );
-    }
-  }
+  // Pre-seeded sample tasks (todos) removed; employees add live tasks as needed.
 
   const leadCount = await queryOne('SELECT COUNT(*) as cnt FROM leads');
   if (Number(leadCount?.cnt || 0) === 0) {
@@ -332,20 +324,7 @@ export async function seedDatabase(force = false) {
     );
   }
 
-  const initialTodos = [
-    { id: 'TD-101', empId: 'TRI-003', title: 'Review December Attendance Sheet & follow up on AB days', priority: 'High', due: '2026-12-11', done: 0 },
-    { id: 'TD-102', empId: 'TRI-003', title: 'Verify KYC documents for December joiners', priority: 'Medium', due: '2026-12-14', done: 1 },
-    { id: 'TD-103', empId: 'TRI-002', title: 'Approve Q4 engineering leave requests', priority: 'High', due: '2026-12-11', done: 0 },
-    { id: 'TD-104', empId: 'TRI-004', title: 'Ship RBAC unit tests for FinTech Core v3', priority: 'High', due: '2026-12-11', done: 0 },
-    { id: 'TD-105', empId: 'TRI-004', title: 'Submit weekly sprint timesheet log', priority: 'Medium', due: '2026-12-12', done: 1 },
-    { id: 'TD-106', empId: 'TRI-005', title: 'Finalize design system tokens for HealthBridge', priority: 'High', due: '2026-12-13', done: 0 },
-  ];
-  for (const td of initialTodos) {
-    await execSql(
-      'INSERT INTO todos (id, employee_id, title, priority, due_date, done, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      [td.id, td.empId, td.title, td.priority, td.due, td.done, '2026-12-10']
-    );
-  }
+  // Sample todos intentionally omitted on fresh seed.
 
   const initialLeads = [
     { id: 'LD-101', name: 'Raghavendra Kulkarni', company: 'Meridian FinTech Pvt Ltd', email: 'raghav@meridianfin.in', phone: '+91 98450 22190', source: 'Inbound Web', stage: 'Proposal', val: 2400000, ownerId: 'TRI-003', followUp: '2026-12-12', notes: 'Cloud architecture & React core revamp' },
