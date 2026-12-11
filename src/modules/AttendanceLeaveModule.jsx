@@ -294,9 +294,7 @@ export default function AttendanceLeaveModule() {
             <Clock className="w-6 h-6 text-indigo-500" />
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {shiftCompletedToday ? (
-              <Badge tone="emerald">Shift Completed • Net {todayShiftLog.hours}</Badge>
-            ) : clockedInToday ? (
+            {clockedInToday ? (
               <>
                 {onBreakToday ? (
                   <Button onClick={() => handleClockAction('break_end')} variant="success" size="sm">
@@ -308,7 +306,7 @@ export default function AttendanceLeaveModule() {
                   </Button>
                 )}
                 <Button onClick={() => handleClockAction('out')} variant="danger" size="sm">
-                  End Shift
+                  Clock Out
                 </Button>
               </>
             ) : (
@@ -317,7 +315,13 @@ export default function AttendanceLeaveModule() {
               </Button>
             )}
             <Badge tone={onBreakToday ? 'amber' : clockedInToday ? 'emerald' : shiftCompletedToday ? 'sky' : 'neutral'}>
-              {onBreakToday ? `On Break (${breakMinutesToday}m prior)` : clockedInToday ? 'Shift Running' : shiftCompletedToday ? todayShiftLog.status : 'Off Duty'}
+              {onBreakToday
+                ? `On Break (${breakMinutesToday}m prior)`
+                : clockedInToday
+                ? 'Shift Running'
+                : shiftCompletedToday
+                ? `Last: ${todayShiftLog.clockIn}–${todayShiftLog.clockOut} (${todayShiftLog.hours})`
+                : 'Off Duty'}
             </Badge>
           </div>
         </Card>

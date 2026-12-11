@@ -267,7 +267,7 @@ app.post('/api/auth/login', async (req, res) => {
   }
   const user = mapEmployee(row);
   const token = jwt.sign({ sub: user.id, role: user.rbacRole, tv: user.tokenVersion }, JWT_SECRET, {
-    expiresIn: '12h',
+    expiresIn: '7d',
   });
   await addAudit(`${user.name} (${user.id})`, 'Signed In via Login Page', user.rbacRole, 'Security', req.ip);
   return res.json({ token, user });
@@ -888,22 +888,27 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
   const today = getIstDate();
   if (action === 'in') {
     const existingOpen = await queryOne(
-      "SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? AND clock_out = '—' ORDER BY id DESC LIMIT 1",
+      "SELECT * FROM attendance_logs WHERE employee_id = ? AND date = ? AND clock_out = '—' ORDER BY id DESC LIMIT 1",
       [req.user.id, today]
     );
     if (existingOpen) {
-      return res.status(409).json({ error: 'You are already clocked in for today. Click Clock Out when done.' });
-    }
-    const existingCompleted = await queryOne(
-      "SELECT id, clock_in, clock_out FROM attendance_logs WHERE employee_id = ? AND date = ? AND clock_out != '—' ORDER BY id DESC LIMIT 1",
-      [req.user.id, today]
-    );
-    if (existingCompleted) {
-      return res.status(409).json({
-        error: `Shift already logged today (${existingCompleted.clock_in} – ${existingCompleted.clock_out} IST). Use Regularize Punch if needed.`,
+      if (existingOpen.break_started_at) {
+        // Resuming from break if clocked back in
+        const addedMins = Math.max(0, (toMins(nowStr) ?? 0) - (toMins(existingOpen.break_started_at) ?? 0));
+        const totalBreakMins = Number(existingOpen.break_minutes || 0) + addedMins;
+        await execSql(
+          "UPDATE attendance_logs SET break_started_at = '', break_minutes = ?, hours = 'In Progress' WHERE id = ?",
+          [totalBreakMins, existingOpen.id]
+        );
+      }
+      return res.json({
+        clockInTime: existingOpen.clock_in,
+        status: existingOpen.status,
+        id: existingOpen.id,
+        date: today,
       });
     }
-    const id = `ATT-${Date.now().toString().slice(-6)}`;
+    const id = `ATT-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
     const status = computeAttendanceStatus(nowStr);
     const note =
       status === 'Present (Grace)'

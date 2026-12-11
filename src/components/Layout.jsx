@@ -493,7 +493,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                 )}
                 <button
                   onClick={() => runClockAction('out')}
-                  title="End workday shift (does not sign you out)"
+                  title="End shift / Check out"
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
                     isDark
                       ? 'bg-rose-500/15 border-rose-500/30 text-rose-300 hover:bg-rose-500/25'
@@ -501,30 +501,16 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                   }`}
                 >
                   <Clock className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">End Shift</span>
+                  <span className="hidden sm:inline">Clock Out</span>
                 </button>
               </div>
-            ) : shiftCompletedToday ? (
-              <button
-                onClick={() => {
-                  navigateTo('attendance');
-                  notify(`Today's shift logged (${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} IST • ${todayShiftLog.hours})`);
-                }}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer ${
-                  isDark
-                    ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
-                    : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                }`}
-              >
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                <span className="hidden sm:inline">Logged {todayShiftLog.hours}</span>
-              </button>
             ) : (
               <button
                 onClick={() => runClockAction('in')}
+                title={shiftCompletedToday ? `Last session: ${todayShiftLog.clockIn}–${todayShiftLog.clockOut} (${todayShiftLog.hours}) • Click to Clock In again` : 'Clock In for your shift'}
                 className={`inline-flex items-center gap-2 px-3 sm:px-3.5 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                   isDark
-                    ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
+                    ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/25'
                     : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
                 }`}
               >
