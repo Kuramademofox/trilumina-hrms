@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Target,
   Plus,
@@ -7,6 +7,8 @@ import {
   TrendingUp,
   Trash2,
   ClipboardCheck,
+  Download,
+  Table2,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -21,17 +23,53 @@ import {
   Avatar,
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
+import { summarizeLogs } from './AttendancePeriodView';
+
+function downloadPerformanceCsv(rows) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const header = ['Employee', 'Email', 'Department', 'Present', 'Late', 'Absent', 'Attendance %', 'Hours Worked', 'OKR Progress %', 'Rating (/5)', 'Grade'];
+  const lines = [
+    header.map(esc).join(','),
+    ...rows.map((r) =>
+      [
+        r.emp.name,
+        r.emp.email,
+        r.emp.department,
+        r.att.present + r.att.grace,
+        r.att.late,
+        r.att.absent,
+        `${r.att.attendancePct}%`,
+        r.att.hoursLabel,
+        `${r.okrAvg}%`,
+        r.rating || 'Pending',
+        r.grade.label,
+      ]
+        .map(esc)
+        .join(',')
+    ),
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'techinfo-performance-sheet-2026-12.csv';
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function PerformanceModule() {
   const {
     objectives,
     reviews,
+    attendanceLogs,
+    timesheets,
     employees,
     staffEmployees,
     currentUser,
     isAdminOrHr,
     isManager,
     isPrivileged,
+    canViewTeamRecord,
     canAccessPrivate,
     can,
     notify,
@@ -62,9 +100,44 @@ export default function PerformanceModule() {
       ? baseReviews.filter((r) => r.employeeId === empFilter)
       : baseReviews;
 
-  const [tab, setTab] = useState('okrs');
+  const [tab, setTab] = useState('sheet');
   const [newOkrOpen, setNewOkrOpen] = useState(false);
   const [newRevOpen, setNewRevOpen] = useState(false);
+
+  const sheetRows = useMemo(() => {
+    const visibleStaff = staffEmployees.filter(
+      (e) =>
+        canViewTeamRecord(e.id) &&
+        (!isPrivileged || empFilter === 'ALL' || e.id === empFilter)
+    );
+    return visibleStaff.map((emp) => {
+      const empLogs = attendanceLogs.filter((l) => l.employeeId === emp.id);
+      const att = summarizeLogs(empLogs);
+      const empOkrs = objectives.filter((o) => o.ownerId === emp.id);
+      const okrAvg =
+        empOkrs.length > 0
+          ? Math.round(empOkrs.reduce((s, o) => s + Number(o.progress || 0), 0) / empOkrs.length)
+          : 0;
+      const empRevs = reviews.filter((r) => r.employeeId === emp.id);
+      const latestRev = empRevs[0];
+      const rating = latestRev ? Number(latestRev.overallRating) : null;
+      const tsHours = timesheets
+        .filter((t) => t.employeeId === emp.id)
+        .reduce((s, t) => s + Number(t.hours || 0), 0);
+
+      let grade = { label: 'On Track', tone: 'sky' };
+      if (rating !== null) {
+        if (rating >= 4.5 && att.attendancePct >= 85) grade = { label: 'Outstanding', tone: 'emerald' };
+        else if (rating >= 4.0) grade = { label: 'Strong', tone: 'sky' };
+        else if (rating >= 3.5) grade = { label: 'Satisfactory', tone: 'amber' };
+        else grade = { label: 'Needs Review', tone: 'rose' };
+      } else if (att.attendancePct < 75) {
+        grade = { label: 'Watchlist', tone: 'rose' };
+      }
+
+      return { emp, att, empOkrs, okrAvg, latestRev, rating, tsHours, grade };
+    });
+  }, [staffEmployees, canViewTeamRecord, isPrivileged, empFilter, attendanceLogs, objectives, reviews, timesheets]);
 
   const defaultTargetEmp = staffEmployees[0] || currentUser;
 
@@ -216,34 +289,159 @@ export default function PerformanceModule() {
       />
 
       {/* Tabs */}
-      <div className="flex gap-2">
-        <button
-          onClick={() => setTab('okrs')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
-            tab === 'okrs'
-              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-              : isLight
-              ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
-              : 'bg-[#141519] border border-[#25272e] text-slate-400'
-          }`}
-        >
-          Objectives & Key Results ({visibleObjectives.length})
-        </button>
-        <button
-          onClick={() => setTab('reviews')}
-          className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
-            tab === 'reviews'
-              ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
-              : isLight
-              ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
-              : 'bg-[#141519] border border-[#25272e] text-slate-400'
-          }`}
-        >
-          Appraisal Reviews ({visibleReviews.length})
-        </button>
+      <div className="flex flex-wrap gap-2">
+        {[
+          { id: 'sheet', label: `Performance Sheet (${sheetRows.length})` },
+          { id: 'okrs', label: `Objectives & Key Results (${visibleObjectives.length})` },
+          { id: 'reviews', label: `Appraisal Reviews (${visibleReviews.length})` },
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+              tab === t.id
+                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                : isLight
+                ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
+                : 'bg-[#141519] border border-[#25272e] text-slate-400'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {tab === 'okrs' ? (
+      {tab === 'sheet' ? (
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <Card className="p-4">
+              <p className="text-[11px] text-slate-500">Employees Tracked</p>
+              <p className="text-xl font-bold text-indigo-500 mt-0.5">{sheetRows.length}</p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] text-slate-500">Avg Attendance Rate</p>
+              <p className="text-xl font-bold text-emerald-500 mt-0.5">
+                {sheetRows.length > 0
+                  ? Math.round(sheetRows.reduce((s, r) => s + r.att.attendancePct, 0) / sheetRows.length)
+                  : 100}%
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] text-slate-500">Avg OKR Progress</p>
+              <p className="text-xl font-bold text-cyan-500 mt-0.5">
+                {sheetRows.filter((r) => r.empOkrs.length > 0).length > 0
+                  ? Math.round(
+                      sheetRows
+                        .filter((r) => r.empOkrs.length > 0)
+                        .reduce((s, r) => s + r.okrAvg, 0) /
+                        sheetRows.filter((r) => r.empOkrs.length > 0).length
+                    )
+                  : 0}%
+              </p>
+            </Card>
+            <Card className="p-4">
+              <p className="text-[11px] text-slate-500">Avg Review Rating</p>
+              <p className="text-xl font-bold text-amber-500 mt-0.5">
+                {sheetRows.filter((r) => r.rating !== null).length > 0
+                  ? (
+                      sheetRows
+                        .filter((r) => r.rating !== null)
+                        .reduce((s, r) => s + r.rating, 0) /
+                      sheetRows.filter((r) => r.rating !== null).length
+                    ).toFixed(1)
+                  : '—'}{' '}
+                / 5.0
+              </p>
+            </Card>
+          </div>
+
+          <Card className="overflow-x-auto">
+            <div className="px-5 py-3.5 border-b border-indigo-200/50 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Table2 className="w-4 h-4 text-indigo-500" />
+                <div>
+                  <h3 className="text-sm font-semibold">Employee Attendance & Performance Sheet</h3>
+                  <p className="text-xs text-slate-500">
+                    Consolidated attendance consistency, hours logged, OKR progress, and appraisal scores
+                  </p>
+                </div>
+              </div>
+              <Button size="sm" variant="secondary" onClick={() => downloadPerformanceCsv(sheetRows)}>
+                <Download className="w-3.5 h-3.5" /> Export Sheet CSV
+              </Button>
+            </div>
+
+            <table className="w-full text-left text-xs">
+              <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0f1324] border-indigo-400/20'}`}>
+                <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
+                  <th className="px-4 py-3">Employee</th>
+                  <th className="px-3 py-3 text-center">Present (P)</th>
+                  <th className="px-3 py-3 text-center">Late</th>
+                  <th className="px-3 py-3 text-center">Absent (AB)</th>
+                  <th className="px-3 py-3">Attendance %</th>
+                  <th className="px-3 py-3 text-right">Hours Worked</th>
+                  <th className="px-3 py-3 text-center">OKR %</th>
+                  <th className="px-3 py-3 text-center">Rating</th>
+                  <th className="px-4 py-3 text-right">Grade</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/40">
+                {sheetRows.map(({ emp, att, okrAvg, empOkrs, rating, grade }) => (
+                  <tr key={emp.id} className="hover:bg-indigo-500/5">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={emp.name} color={emp.avatarColor} src={emp.profileImage} size="sm" />
+                        <div>
+                          <p className="font-semibold">{emp.name}</p>
+                          <p className="text-[10px] text-slate-500">{emp.email} • {emp.department}</p>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-center font-semibold text-emerald-500">{att.present + att.grace}</td>
+                    <td className="px-3 py-3 text-center font-semibold text-amber-500">{att.late}</td>
+                    <td className="px-3 py-3 text-center">
+                      <Badge tone={att.absent > 0 ? 'rose' : 'neutral'}>{att.absent}</Badge>
+                    </td>
+                    <td className="px-3 py-3 min-w-[120px]">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              att.attendancePct >= 85
+                                ? 'bg-emerald-500'
+                                : att.attendancePct >= 70
+                                ? 'bg-amber-500'
+                                : 'bg-rose-500'
+                            }`}
+                            style={{ width: `${att.attendancePct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono font-semibold text-[11px]">{att.attendancePct}%</span>
+                      </div>
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono font-semibold text-indigo-500">{att.hoursLabel}</td>
+                    <td className="px-3 py-3 text-center font-semibold">
+                      {empOkrs.length > 0 ? `${okrAvg}%` : '—'}
+                    </td>
+                    <td className="px-3 py-3 text-center font-bold">
+                      {rating !== null ? (
+                        <span className="inline-flex items-center gap-1 text-amber-500">
+                          <Star className="w-3.5 h-3.5 fill-amber-400" /> {rating.toFixed(1)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-right">
+                      <Badge tone={grade.tone}>{grade.label}</Badge>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+        </div>
+      ) : tab === 'okrs' ? (
         <div className="space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <Card className="lg:col-span-5 p-6 space-y-3">

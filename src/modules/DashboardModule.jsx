@@ -304,7 +304,7 @@ export default function DashboardModule() {
                 }`}
               >
                 <p className="font-semibold text-amber-400">1 Employee Bank & ESIC KYC Pending</p>
-                <p className="text-zinc-400 mt-0.5">Divya Menon (TRI-010) before Dec payroll cut-off</p>
+                <p className="text-zinc-400 mt-0.5">Kavya (TRI-010) before Dec payroll cut-off</p>
               </div>
               <div
                 onClick={() => setActiveModule('vault')}

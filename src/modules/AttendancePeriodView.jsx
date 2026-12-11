@@ -5,6 +5,7 @@ import {
   Download,
   Calendar,
   CalendarRange,
+  Table2,
   Clock,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
@@ -15,9 +16,10 @@ export const STATUS_META = {
   'Present (Grace)': { short: 'GR', tone: 'sky' },
   Regularized: { short: 'REG', tone: 'purple' },
   WFH: { short: 'WFH', tone: 'emerald' },
-  Late: { short: 'L', tone: 'amber' },
+  Late: { short: 'P (Late)', tone: 'amber' },
   'On Leave': { short: 'LV', tone: 'purple' },
   Absent: { short: 'AB', tone: 'rose' },
+  Exempt: { short: 'P', tone: 'neutral', crossed: true },
 };
 
 export function parseHoursToMinutes(str) {
@@ -33,6 +35,11 @@ export function formatMinutes(totalMins) {
   return `${h}h ${String(m).padStart(2, '0')}m`;
 }
 
+function formatShortUsDate(isoDate) {
+  const [y, m, d] = isoDate.split('-');
+  return `${m}/${d}/${y.slice(2)}`;
+}
+
 function addDaysUtc(dateStr, offset) {
   const [y, m, d] = dateStr.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + offset));
@@ -40,10 +47,10 @@ function addDaysUtc(dateStr, offset) {
 }
 
 export function getWeekDates(anchorDateStr) {
-  const safe = /^\d{4}-\d{2}-\d{2}$/.test(anchorDateStr) ? anchorDateStr : '2026-12-10';
+  const safe = /^\d{4}-\d{2}-\d{2}$/.test(anchorDateStr) ? anchorDateStr : '2026-12-11';
   const [y, m, d] = safe.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
-  const dayOfWeek = dt.getUTCDay(); // 0=Sun..6=Sat
+  const dayOfWeek = dt.getUTCDay();
   const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
   const monday = addDaysUtc(safe, mondayOffset);
   return Array.from({ length: 7 }, (_, i) => {
@@ -58,12 +65,30 @@ export function getWeekDates(anchorDateStr) {
   });
 }
 
+function getMonthDatesList(monthStr) {
+  const safe = /^\d{4}-\d{2}$/.test(monthStr) ? monthStr : '2026-12';
+  const [y, m] = safe.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return Array.from({ length: daysInMonth }, (_, i) => {
+    const date = `${safe}-${String(i + 1).padStart(2, '0')}`;
+    const dt = new Date(`${date}T00:00:00Z`);
+    const dow = dt.getUTCDay();
+    const weekdayFull = dt.toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' });
+    return {
+      date,
+      shortDate: formatShortUsDate(date),
+      weekdayFull,
+      isWeekend: dow === 0 || dow === 6,
+    };
+  });
+}
+
 function getMonthCalendarCells(monthStr) {
   const safe = /^\d{4}-\d{2}$/.test(monthStr) ? monthStr : '2026-12';
   const [y, m] = safe.split('-').map(Number);
   const firstDt = new Date(Date.UTC(y, m - 1, 1));
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const startDow = firstDt.getUTCDay(); // 0=Sun..6=Sat
+  const startDow = firstDt.getUTCDay();
   const leadBlanks = startDow === 0 ? 6 : startDow - 1;
   const totalCells = Math.ceil((leadBlanks + daysInMonth) / 7) * 7;
 
@@ -82,6 +107,7 @@ export function summarizeLogs(logs) {
   let late = 0;
   let onLeave = 0;
   let absent = 0;
+  let exempt = 0;
   let totalMins = 0;
 
   logs.forEach((l) => {
@@ -90,11 +116,14 @@ export function summarizeLogs(logs) {
     else if (l.status === 'Late') late += 1;
     else if (l.status === 'On Leave') onLeave += 1;
     else if (l.status === 'Absent') absent += 1;
+    else if (l.status === 'Exempt') exempt += 1;
     totalMins += parseHoursToMinutes(l.hours);
   });
 
+  const countable = present + grace + late + absent;
   const attended = present + grace + late;
   const punctualityPct = attended > 0 ? Math.round(((present + grace) / attended) * 100) : 100;
+  const attendancePct = countable > 0 ? Math.round((attended / countable) * 100) : 100;
   return {
     total: logs.length,
     present,
@@ -102,30 +131,39 @@ export function summarizeLogs(logs) {
     late,
     onLeave,
     absent,
+    exempt,
     totalMins,
     hoursLabel: formatMinutes(totalMins),
     punctualityPct,
+    attendancePct,
   };
 }
 
-function downloadAttendanceCsv(filename, rows, employees) {
-  const header = ['Date', 'Employee ID', 'Employee Name', 'Department', 'Clock In', 'Clock Out', 'Hours Worked', 'Mode', 'Status', 'Note'];
+function getSheetLabel(log) {
+  if (!log) return '—';
+  if (log.status === 'Late' && log.note && /late/i.test(log.note)) return log.note;
+  return STATUS_META[log.status]?.short || log.status;
+}
+
+function downloadSheetCsv(filename, monthDates, scopedEmployees, logLookup, holidayByDate) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const header = ['Dates', ...scopedEmployees.map((e) => e.name)];
   const lines = [
-    header.join(','),
-    ...rows.map((r) => {
-      const emp = employees.find((e) => e.id === r.employeeId);
+    header.map(esc).join(','),
+    ...monthDates.map((d) => {
+      if (d.isWeekend) {
+        return [d.shortDate, d.weekdayFull, ...Array(Math.max(0, scopedEmployees.length - 1)).fill('')].map(esc).join(',');
+      }
+      if (holidayByDate[d.date]) {
+        return [d.shortDate, `Holiday: ${holidayByDate[d.date].name}`, ...Array(Math.max(0, scopedEmployees.length - 1)).fill('')].map(esc).join(',');
+      }
       return [
-        r.date,
-        r.employeeId,
-        emp?.name || r.employeeId,
-        emp?.department || '',
-        r.clockIn,
-        r.clockOut,
-        r.hours,
-        r.mode,
-        r.status,
-        r.note || '',
+        d.shortDate,
+        ...scopedEmployees.map((e) => {
+          const log = logLookup[`${d.date}_${e.id}`];
+          if (!log) return '';
+          return log.status === 'Exempt' ? 'Exempt (P)' : getSheetLabel(log);
+        }),
       ]
         .map(esc)
         .join(',');
@@ -144,9 +182,10 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
   const { holidays, isPrivileged, currentUser, employees, theme } = useHrms();
   const isLight = theme === 'light';
 
-  const [mode, setMode] = useState('weekly'); // 'weekly' | 'monthly'
-  const [weekAnchor, setWeekAnchor] = useState('2026-12-10');
+  const [mode, setMode] = useState('sheet'); // 'sheet' | 'weekly' | 'monthly'
+  const [weekAnchor, setWeekAnchor] = useState('2026-12-11');
   const [selectedMonth, setSelectedMonth] = useState('2026-12');
+  const [sheetScope, setSheetScope] = useState('logged'); // 'logged' | 'full'
   const [selectedEmpId, setSelectedEmpId] = useState(
     isPrivileged ? 'ALL' : currentUser.id
   );
@@ -179,6 +218,24 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
       })
       .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   }, [visibleLogs, effectiveEmpId, mode, weekDateSet, selectedMonth]);
+
+  const logLookup = useMemo(() => {
+    const map = {};
+    periodLogs.forEach((l) => {
+      map[`${l.date}_${l.employeeId}`] = l;
+    });
+    return map;
+  }, [periodLogs]);
+
+  const monthDatesForSheet = useMemo(() => {
+    const allDates = getMonthDatesList(selectedMonth);
+    if (sheetScope === 'full') return allDates;
+    const monthLogDates = periodLogs.map((l) => l.date).sort();
+    if (monthLogDates.length === 0) return allDates;
+    const minD = monthLogDates[0];
+    const maxD = monthLogDates[monthLogDates.length - 1];
+    return allDates.filter((d) => d.date >= minD && d.date <= maxD);
+  }, [selectedMonth, sheetScope, periodLogs]);
 
   const summary = useMemo(() => summarizeLogs(periodLogs), [periodLogs]);
 
@@ -227,8 +284,9 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
             }`}
           >
             {[
-              { id: 'weekly', label: 'Weekly Detail', icon: CalendarRange },
-              { id: 'monthly', label: 'Monthly Detail', icon: Calendar },
+              { id: 'sheet', label: 'Attendance Sheet', icon: Table2 },
+              { id: 'weekly', label: 'Weekly Matrix', icon: CalendarRange },
+              { id: 'monthly', label: 'Monthly Calendar', icon: Calendar },
             ].map((item) => {
               const Icon = item.icon;
               return (
@@ -301,7 +359,19 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
               <Button size="sm" variant="secondary" onClick={() => shiftMonth(1)} title="Next Month">
                 <ChevronRight className="w-3.5 h-3.5" />
               </Button>
-              <span className="text-xs text-slate-500 font-medium ml-1">{monthLabel}</span>
+              {mode === 'sheet' && (
+                <button
+                  type="button"
+                  onClick={() => setSheetScope((s) => (s === 'logged' ? 'full' : 'logged'))}
+                  className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer ${
+                    isLight
+                      ? 'bg-white border-slate-200 text-slate-700 hover:bg-indigo-50'
+                      : 'bg-[#101425] border-indigo-400/25 text-slate-200 hover:bg-white/5'
+                  }`}
+                >
+                  {sheetScope === 'logged' ? 'Show Full Month' : 'Active Dates Only'}
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -315,21 +385,23 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                 { value: 'ALL', label: `All Staff (${visibleEmployees.length})` },
                 ...visibleEmployees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` })),
               ]}
-              className="min-w-[190px]"
+              className="min-w-[180px]"
             />
           )}
           <Button
             size="sm"
             variant="secondary"
             onClick={() =>
-              downloadAttendanceCsv(
-                `trilumina-attendance-${mode}-${mode === 'weekly' ? weekDays[0].date : selectedMonth}.csv`,
-                periodLogs,
-                employees
+              downloadSheetCsv(
+                `attendance-sheet-${selectedMonth}.csv`,
+                monthDatesForSheet,
+                scopedEmployees,
+                logLookup,
+                holidayByDate
               )
             }
           >
-            <Download className="w-3.5 h-3.5" /> Export CSV
+            <Download className="w-3.5 h-3.5" /> Export Sheet CSV
           </Button>
         </div>
       </Card>
@@ -337,11 +409,11 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
       {/* Period Summary KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
         {[
-          { label: 'Logged Entries', val: summary.total, tone: 'text-indigo-500' },
-          { label: 'Total Hours Worked', val: summary.hoursLabel, tone: 'text-emerald-500' },
-          { label: 'On-Time + Grace', val: `${summary.present + summary.grace} (${summary.punctualityPct}%)`, tone: 'text-sky-500' },
-          { label: 'Late Check-Ins', val: summary.late, tone: 'text-amber-500' },
-          { label: 'Absent / On Leave', val: `${summary.absent} AB / ${summary.onLeave} LV`, tone: 'text-rose-500' },
+          { label: 'Present Shifts (P)', val: summary.present + summary.grace, tone: 'text-emerald-500' },
+          { label: 'Late Arrivals', val: summary.late, tone: 'text-amber-500' },
+          { label: 'Absent (AB)', val: summary.absent, tone: 'text-rose-500' },
+          { label: 'Hours Worked', val: summary.hoursLabel, tone: 'text-indigo-500' },
+          { label: 'Attendance Rate', val: `${summary.attendancePct}%`, tone: 'text-cyan-500' },
         ].map((k) => (
           <Card key={k.label} className="p-3.5">
             <p className="text-[11px] text-slate-500 font-medium">{k.label}</p>
@@ -349,6 +421,171 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
           </Card>
         ))}
       </div>
+
+      {/* CLEAR SPREADSHEET-STYLE ATTENDANCE SHEET (Dates x Names) */}
+      {mode === 'sheet' && (
+        <Card className="overflow-x-auto">
+          <div className="px-5 py-3.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-bold tracking-wide">{monthLabel} Attendance Sheet</h3>
+              <p className="text-[11px] text-emerald-100">
+                Dates × Employees ledger • Click any cell to update attendance status
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5 text-[10px]">
+              <span className="px-2 py-0.5 rounded-full bg-white/20 font-semibold">P = Present</span>
+              <span className="px-2 py-0.5 rounded-full bg-rose-500/80 font-semibold">AB = Absent</span>
+              <span className="px-2 py-0.5 rounded-full bg-amber-500/80 font-semibold">P(Late) = Late</span>
+              <span className="px-2 py-0.5 rounded-full bg-yellow-700/70 font-semibold line-through">P</span>
+              <span className="text-emerald-100 self-center">= Pre-Join / Exempt</span>
+            </div>
+          </div>
+
+          <table className="w-full text-center text-xs border-collapse">
+            <thead>
+              <tr className="bg-amber-400/90 text-slate-950 font-bold border-b border-amber-500/60">
+                <th className={`px-3 py-2.5 text-left sticky left-0 z-10 min-w-[115px] bg-amber-400 border-r border-amber-500/50`}>
+                  Dates
+                </th>
+                {scopedEmployees.map((emp) => (
+                  <th
+                    key={emp.id}
+                    className="px-3 py-2.5 min-w-[96px] border-r border-amber-500/40 last:border-r-0"
+                  >
+                    <div className="font-bold">{emp.name}</div>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className={`divide-y ${isLight ? 'divide-slate-200' : 'divide-indigo-400/15'}`}>
+              {monthDatesForSheet.map((d) => {
+                const hol = holidayByDate[d.date];
+                if (d.isWeekend) {
+                  return (
+                    <tr key={d.date} className="bg-rose-600 text-white font-bold">
+                      <td className="px-3 py-2 text-left font-mono sticky left-0 bg-rose-700 border-r border-rose-500/50">
+                        {d.shortDate}
+                      </td>
+                      <td colSpan={scopedEmployees.length} className="px-3 py-2 text-center tracking-wide">
+                        {d.weekdayFull}
+                      </td>
+                    </tr>
+                  );
+                }
+
+                if (hol) {
+                  return (
+                    <tr key={d.date} className="bg-amber-500/20 text-amber-600 font-bold">
+                      <td className="px-3 py-2 text-left font-mono sticky left-0 border-r border-amber-400/30">
+                        {d.shortDate}
+                      </td>
+                      <td colSpan={scopedEmployees.length} className="px-3 py-2 text-center">
+                        Holiday — {hol.name}
+                      </td>
+                    </tr>
+                  );
+                }
+
+                return (
+                  <tr key={d.date} className="hover:bg-indigo-500/5">
+                    <td
+                      className={`px-3 py-2 text-left font-mono font-semibold sticky left-0 z-10 border-r ${
+                        isLight
+                          ? 'bg-slate-50 border-slate-200 text-slate-800'
+                          : 'bg-[#101425] border-indigo-400/20 text-slate-200'
+                      }`}
+                    >
+                      {d.shortDate}
+                    </td>
+                    {scopedEmployees.map((emp) => {
+                      const log = logLookup[`${d.date}_${emp.id}`];
+                      const isExempt = log?.status === 'Exempt';
+                      const isAbsent = log?.status === 'Absent';
+                      const isLate = log?.status === 'Late';
+                      const isGrace = log?.status === 'Present (Grace)';
+                      const isLeave = log?.status === 'On Leave';
+                      const label = getSheetLabel(log);
+
+                      return (
+                        <td
+                          key={emp.id}
+                          onClick={() =>
+                            isPrivileged &&
+                            onQuickMark?.(emp.id, d.date, log?.status || 'Present')
+                          }
+                          title={log ? `${emp.name} (${d.date}): ${log.status} ${log.clockIn !== '—' ? `• ${log.clockIn}–${log.clockOut}` : ''} ${log.note ? `• ${log.note}` : ''}` : `Mark ${emp.name} on ${d.date}`}
+                          className={`px-2.5 py-2 border-r last:border-r-0 font-semibold transition-colors ${
+                            isLight ? 'border-slate-200/80' : 'border-indigo-400/15'
+                          } ${isPrivileged ? 'cursor-pointer hover:ring-1 hover:ring-inset hover:ring-indigo-400' : ''} ${
+                            isExempt
+                              ? isLight
+                                ? 'bg-amber-600/25 text-amber-900'
+                                : 'bg-amber-600/25 text-amber-200'
+                              : isAbsent
+                              ? isLight
+                                ? 'bg-rose-50 text-rose-700'
+                                : 'bg-rose-500/15 text-rose-300'
+                              : isLate
+                              ? isLight
+                                ? 'bg-amber-50 text-amber-700'
+                                : 'bg-amber-500/15 text-amber-300'
+                              : isGrace
+                              ? isLight
+                                ? 'bg-sky-50 text-sky-700'
+                                : 'bg-sky-500/15 text-sky-300'
+                              : isLeave
+                              ? isLight
+                                ? 'bg-purple-50 text-purple-700'
+                                : 'bg-purple-500/15 text-purple-300'
+                              : ''
+                          }`}
+                        >
+                          {isExempt ? (
+                            <span className="line-through font-bold">P</span>
+                          ) : (
+                            <span>{label}</span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+
+            {/* Totals Row */}
+            <tfoot>
+              <tr
+                className={`border-t-2 font-bold ${
+                  isLight
+                    ? 'bg-indigo-50/90 border-indigo-200 text-slate-800'
+                    : 'bg-[#12172b] border-indigo-400/30 text-slate-100'
+                }`}
+              >
+                <td
+                  className={`px-3 py-2.5 text-left sticky left-0 border-r ${
+                    isLight ? 'bg-indigo-50 border-indigo-200' : 'bg-[#12172b] border-indigo-400/30'
+                  }`}
+                >
+                  Summary
+                </td>
+                {teamStats.map(({ emp, stats }) => (
+                  <td
+                    key={emp.id}
+                    className={`px-2 py-2 border-r last:border-r-0 text-[10px] leading-tight ${
+                      isLight ? 'border-indigo-200/70' : 'border-indigo-400/20'
+                    }`}
+                  >
+                    <div className="text-emerald-500">{stats.present + stats.grace} P</div>
+                    <div className="text-amber-500">{stats.late} Late • <span className="text-rose-500">{stats.absent} AB</span></div>
+                    <div className="text-indigo-500 mt-0.5">{stats.attendancePct}%</div>
+                  </td>
+                ))}
+              </tr>
+            </tfoot>
+          </table>
+        </Card>
+      )}
 
       {/* WEEKLY MATRIX VIEW */}
       {mode === 'weekly' && (
@@ -365,7 +602,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
             <div className="flex flex-wrap gap-1.5 text-[10px]">
               <Badge tone="emerald">P = Present</Badge>
               <Badge tone="sky">GR = Grace ≤15m</Badge>
-              <Badge tone="amber">L = Late</Badge>
+              <Badge tone="amber">P (Late) = Late</Badge>
               <Badge tone="purple">LV = Leave</Badge>
               <Badge tone="rose">AB = Absent</Badge>
             </div>
@@ -374,7 +611,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
           <table className="w-full text-left text-xs">
             <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#0f1324] border-indigo-400/20'}`}>
               <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
-                <th className="px-4 py-2.5 min-w-[170px]">Employee</th>
+                <th className="px-4 py-2.5 min-w-[150px]">Employee</th>
                 {weekDays.map((d) => (
                   <th key={d.date} className="px-2.5 py-2.5 text-center min-w-[88px]">
                     <div>{d.weekday}</div>
@@ -382,7 +619,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                   </th>
                 ))}
                 <th className="px-3 py-2.5 text-right min-w-[90px]">Week Hrs</th>
-                <th className="px-3 py-2.5 text-right min-w-[75px]">On-Time</th>
+                <th className="px-3 py-2.5 text-right min-w-[75px]">Attendance</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/40">
@@ -418,7 +655,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                             }`}
                             title={log.note || `${log.status} • ${log.clockIn} - ${log.clockOut}`}
                           >
-                            <Badge tone={meta.tone} className="text-[9px] px-1.5 py-0">
+                            <Badge tone={meta.tone} className={`text-[9px] px-1.5 py-0 ${meta.crossed ? 'line-through' : ''}`}>
                               {meta.short}
                             </Badge>
                             <div className="font-mono text-[10px] text-slate-500">
@@ -431,7 +668,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                             HOL
                           </span>
                         ) : d.isWeekend ? (
-                          <span className="text-[10px] text-slate-400">Wknd</span>
+                          <span className="text-[10px] text-rose-400 font-medium">{d.weekday}</span>
                         ) : (
                           <button
                             type="button"
@@ -454,7 +691,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                     {stats.hoursLabel}
                   </td>
                   <td className="px-3 py-2.5 text-right font-semibold">
-                    {stats.punctualityPct}%
+                    {stats.attendancePct}%
                   </td>
                 </tr>
               ))}
@@ -485,7 +722,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                 <th className="px-3 py-3 text-center">Leave</th>
                 <th className="px-3 py-3 text-center">Absent</th>
                 <th className="px-3 py-3 text-right">Hours Worked</th>
-                <th className="px-3 py-3 text-right">Punctuality</th>
+                <th className="px-3 py-3 text-right">Attendance %</th>
                 <th className="px-4 py-3 text-right">Detail</th>
               </tr>
             </thead>
@@ -497,7 +734,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                       <Avatar name={emp.name} color={emp.avatarColor} src={emp.profileImage} size="sm" />
                       <div>
                         <p className="font-semibold">{emp.name}</p>
-                        <p className="text-[10px] text-slate-500">{emp.id} • {emp.department}</p>
+                        <p className="text-[10px] text-slate-500">{emp.email}</p>
                       </div>
                     </div>
                   </td>
@@ -509,7 +746,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                     <Badge tone={stats.absent > 0 ? 'rose' : 'neutral'}>{stats.absent}</Badge>
                   </td>
                   <td className="px-3 py-3 text-right font-mono font-bold text-indigo-500">{stats.hoursLabel}</td>
-                  <td className="px-3 py-3 text-right font-semibold">{stats.punctualityPct}%</td>
+                  <td className="px-3 py-3 text-right font-semibold">{stats.attendancePct}%</td>
                   <td className="px-4 py-3 text-right">
                     <Button size="sm" variant="secondary" onClick={() => setSelectedEmpId(emp.id)}>
                       Calendar →
@@ -537,7 +774,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                   {singleEmployee.name} — {monthLabel} Calendar Grid
                 </h3>
                 <p className="text-xs text-slate-500">
-                  {singleEmployee.role} • {singleEmployee.department}
+                  {singleEmployee.role} • {singleEmployee.email}
                 </p>
               </div>
             </div>
@@ -571,8 +808,8 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                       } ${
                         cell.isWeekend
                           ? isLight
-                            ? 'bg-slate-100/70 border-slate-200/70'
-                            : 'bg-[#0b0e1a] border-indigo-400/10'
+                            ? 'bg-rose-50/70 border-rose-200/70'
+                            : 'bg-[#1a1019] border-rose-500/20'
                           : isLight
                           ? 'bg-white border-slate-200'
                           : 'bg-[#101425] border-indigo-400/20'
@@ -581,7 +818,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                       <div className="flex items-center justify-between gap-1">
                         <span className="font-mono text-[11px] font-bold">{cell.dayNum}</span>
                         {meta ? (
-                          <Badge tone={meta.tone} className="text-[9px] px-1.5 py-0">
+                          <Badge tone={meta.tone} className={`text-[9px] px-1.5 py-0 ${meta.crossed ? 'line-through' : ''}`}>
                             {meta.short}
                           </Badge>
                         ) : hol ? (
@@ -615,7 +852,7 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
         </Card>
       )}
 
-      {/* Detailed Day-by-Day Breakdown Table for Selected Period */}
+      {/* Detailed Day-by-Day Punch Log for Selected Period */}
       <Card className="overflow-x-auto">
         <div className="px-5 py-3.5 border-b border-indigo-200/50 flex items-center justify-between">
           <div className="flex items-center gap-2">

@@ -5,11 +5,11 @@ import { COMPANY_INFO } from '../data/mockData';
 import { Button } from './UI';
 
 const SAMPLE_ACCOUNTS = [
-  { role: 'Owner', name: 'Vikram Sharma', email: 'vikram@trilumina.in', badge: 'bg-indigo-100 text-indigo-700 border-indigo-200' },
-  { role: 'HR', name: 'Pooja Verma', email: 'pooja@trilumina.in', badge: 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' },
-  { role: 'Manager', name: 'Arjun Rao', email: 'arjun@trilumina.in', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
-  { role: 'Employee', name: 'Karthikeya Nair', email: 'karthik@trilumina.in', badge: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
-  { role: 'Employee', name: 'Divya Menon', email: 'divya@trilumina.in', badge: 'bg-cyan-100 text-cyan-700 border-cyan-200' },
+  { role: 'Owner', name: 'Vikram Sharma', email: 'vikram@techinfo.co', badge: 'bg-indigo-100 text-indigo-700 border-indigo-200' },
+  { role: 'HR', name: 'Ayesha', email: 'ayesha@techinfo.co', badge: 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' },
+  { role: 'Manager', name: 'Naveen', email: 'naveen@techinfo.co', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
+  { role: 'Employee', name: 'Shalini', email: 'shalini@techinfo.co', badge: 'bg-emerald-100 text-emerald-700 border-emerald-200' },
+  { role: 'Employee', name: 'Kavya', email: 'kavya@techinfo.co', badge: 'bg-cyan-100 text-cyan-700 border-cyan-200' },
 ];
 
 export default function LoginPage() {
@@ -152,7 +152,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@trilumina.in"
+                  placeholder="you@techinfo.co"
                   className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm outline-none focus:border-indigo-500 ${
                     isDark
                       ? 'bg-[#0b0f19] border-[#252f44] text-white'

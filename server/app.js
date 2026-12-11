@@ -1038,7 +1038,7 @@ app.patch('/api/documents/:id/verify', authMiddleware, async (req, res) => {
 app.post('/api/tickets', authMiddleware, async (req, res) => {
   const b = req.body || {};
   const id = `TKT-${Math.floor(910 + Math.random() * 89)}`;
-  const assigneeId = b.category === 'Payroll & Tax' ? 'TRI-008' : b.category === 'IT & Assets' ? 'TRI-007' : 'TRI-004';
+  const assigneeId = b.category === 'Payroll & Tax' ? 'TRI-007' : b.category === 'IT & Assets' ? 'TRI-006' : 'TRI-003';
   const nowStr = '2026-12-10 03:05';
   const comments = [{ author: req.user.name, time: nowStr, text: b.description || 'Opened ticket.' }];
   await execSql(

@@ -959,7 +959,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
             <p className="text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-3">1. Basic Profile & Role</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <InputField label="Full Name" required placeholder="e.g., Aarav Patel" value={newEmp.name} onChange={(e) => setNewEmp({ ...newEmp, name: e.target.value })} />
-              <InputField label="Work Email (Login ID)" type="email" required placeholder="aarav@trilumina.in" value={newEmp.email} onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })} />
+              <InputField label="Work Email (Login ID)" type="email" required placeholder="aarav@techinfo.co" value={newEmp.email} onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })} />
               <InputField label="Login Password" type="password" placeholder="Default: Trilumina@2026" value={newEmp.password} onChange={(e) => setNewEmp({ ...newEmp, password: e.target.value })} />
               <SelectField label="Portal Access Role" value={newEmp.rbacRole} onChange={(e) => setNewEmp({ ...newEmp, rbacRole: e.target.value })} options={isOwner ? ['Employee', 'Manager', 'HR', 'Owner'] : ['Employee', 'Manager']} />
               <InputField label="Role / Title" required placeholder="Frontend Engineer" value={newEmp.role} onChange={(e) => setNewEmp({ ...newEmp, role: e.target.value })} />

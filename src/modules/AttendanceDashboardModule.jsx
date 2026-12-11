@@ -28,7 +28,7 @@ export default function AttendanceDashboardModule() {
     [attendanceLogs, canViewTeamRecord]
   );
 
-  const todayLogs = visibleLogs.filter((l) => l.date === '2026-12-10');
+  const todayLogs = visibleLogs.filter((l) => l.date === '2026-12-11');
   const countStatus = (st) => visibleLogs.filter((l) => l.status === st).length;
 
   const presentTotal =
@@ -133,7 +133,7 @@ export default function AttendanceDashboardModule() {
           <div className="px-5 py-4 border-b border-indigo-200/60 flex items-center justify-between">
             <div>
               <h3 className="text-sm font-semibold">Today’s Live Clock-In / Clock-Out Board</h3>
-              <p className="text-xs text-slate-500">2026-12-10 • Shift starts 09:30 AM IST</p>
+              <p className="text-xs text-slate-500">2026-12-11 • Shift starts 09:30 AM IST</p>
             </div>
             <Badge tone="emerald">{todayLogs.length} entries</Badge>
           </div>

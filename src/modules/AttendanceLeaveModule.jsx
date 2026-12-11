@@ -26,7 +26,7 @@ import {
 import { DonutChart, BarChart } from '../components/Charts';
 import AttendancePeriodView, { getWeekDates, summarizeLogs } from './AttendancePeriodView';
 
-const LOG_FILTERS = ['All', 'Absent', 'On Leave', 'Late', 'Present (Grace)', 'Present'];
+const LOG_FILTERS = ['All', 'Absent', 'Late', 'Present', 'Present (Grace)', 'On Leave', 'Exempt'];
 
 export default function AttendanceLeaveModule() {
   const {
@@ -52,10 +52,10 @@ export default function AttendanceLeaveModule() {
   const visibleLeaves = leaveRequests.filter((l) => canViewTeamRecord(l.employeeId));
   const visibleEmployees = staffEmployees.filter((e) => canViewTeamRecord(e.id));
 
-  const [tab, setTab] = useState('attendance');
+  const [tab, setTab] = useState('period');
   const [statusFilter, setStatusFilter] = useState('All');
   const [logRange, setLogRange] = useState('all'); // 'all' | 'daily' | 'weekly' | 'monthly'
-  const [logDate, setLogDate] = useState('2026-12-10');
+  const [logDate, setLogDate] = useState('2026-12-11');
   const [logMonth, setLogMonth] = useState('2026-12');
   const [logEmpId, setLogEmpId] = useState('ALL');
   const [leaveModal, setLeaveModal] = useState(false);
@@ -80,7 +80,7 @@ export default function AttendanceLeaveModule() {
 
   const [markForm, setMarkForm] = useState({
     employeeId: visibleEmployees[0]?.id || currentUser.id,
-    date: '2026-12-10',
+    date: '2026-12-11',
     status: 'Absent',
     note: '',
   });
@@ -274,7 +274,7 @@ export default function AttendanceLeaveModule() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">
-                Today’s Shift • Dec 10, 2026
+                Today’s Shift • Dec 11, 2026
               </p>
               <h3 className="text-xl font-bold mt-1">
                 {clockedInToday ? `Active since ${clockInTime} IST` : 'Not Clocked In'}
@@ -324,8 +324,8 @@ export default function AttendanceLeaveModule() {
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200/60 dark:border-slate-800/60 pb-3">
         {[
+          { id: 'period', label: 'Attendance Sheet (Monthly / Weekly)' },
           { id: 'attendance', label: 'Daily Attendance Log' },
-          { id: 'period', label: 'Weekly & Monthly Detail' },
           { id: 'absent', label: `Absent & Attendance Summary (${totalAbsentCount} Absent)` },
           { id: 'leaves', label: `Leave Requests (${visibleLeaves.length})` },
           { id: 'holidays', label: `Holidays & Declared (${holidays.length})` },
@@ -830,7 +830,7 @@ export default function AttendanceLeaveModule() {
               label="Status"
               value={markForm.status}
               onChange={(e) => setMarkForm({ ...markForm, status: e.target.value })}
-              options={['Absent', 'On Leave', 'Present', 'Present (Grace)', 'Late']}
+              options={['Absent', 'Present', 'Present (Grace)', 'Late', 'On Leave', 'Exempt']}
             />
           </div>
           <InputField

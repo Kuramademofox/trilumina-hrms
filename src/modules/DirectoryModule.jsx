@@ -423,7 +423,7 @@ export default function DirectoryModule({ globalSearch = '' }) {
               label="Work Email"
               type="email"
               required
-              placeholder="aarav@trilumina.in"
+              placeholder="aarav@techinfo.co"
               value={newEmp.email}
               onChange={(e) => setNewEmp({ ...newEmp, email: e.target.value })}
             />

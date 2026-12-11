@@ -398,7 +398,7 @@ export default function RbacSecurityModule() {
             label="Work Email (Login ID)"
             type="email"
             required
-            placeholder="partner@trilumina.in"
+            placeholder="partner@techinfo.co"
             value={coOwnerForm.email}
             onChange={(e) => setCoOwnerForm({ ...coOwnerForm, email: e.target.value })}
           />

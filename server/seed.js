@@ -87,9 +87,7 @@ const RBAC_ROLES_SEED = {
 const ROLE_BY_EMP_ID = {
   'TRI-001': 'Owner',
   'TRI-002': 'Manager',
-  'TRI-003': 'Manager',
-  'TRI-004': 'HR',
-  'TRI-008': 'HR',
+  'TRI-003': 'HR',
 };
 
 export async function backfillMissingAttendance() {
@@ -108,23 +106,22 @@ export async function backfillMissingAttendance() {
       const h = HOLIDAYS_2026[i];
       await execSql(
         'INSERT OR IGNORE INTO holidays (id, date, name, type, declared_by, is_declared) VALUES (?, ?, ?, ?, ?, ?)',
-        [`HOL-${101 + i}`, h.date, h.name, h.type, 'Pooja Verma (HR)', 1]
+        [`HOL-${101 + i}`, h.date, h.name, h.type, 'Ayesha (HR)', 1]
       );
     }
   }
   const wfhCount = await queryOne('SELECT COUNT(*) as cnt FROM wfh_activity');
   if (Number(wfhCount?.cnt || 0) === 0) {
     const initialWfh = [
-      { id: 'WFH-2026-12-10-TRI-004', empId: 'TRI-004', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
-      { id: 'WFH-2026-12-10-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
-      { id: 'WFH-2026-12-10-TRI-006', empId: 'TRI-006', mode: 'Remote', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
-      { id: 'WFH-2026-12-10-TRI-009', empId: 'TRI-009', mode: 'Remote', active: 11400, idle: 2700, mouse: 2150, keys: 4410, last: '13:49:10', status: 'Idle' },
-      { id: 'WFH-2026-12-10-TRI-010', empId: 'TRI-010', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
+      { id: 'WFH-2026-12-11-TRI-002', empId: 'TRI-002', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
+      { id: 'WFH-2026-12-11-TRI-003', empId: 'TRI-003', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
+      { id: 'WFH-2026-12-11-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
+      { id: 'WFH-2026-12-11-TRI-008', empId: 'TRI-008', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
     ];
     for (const w of initialWfh) {
       await execSql(
         'INSERT OR IGNORE INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [w.id, w.empId, '2026-12-10', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
+        [w.id, w.empId, '2026-12-11', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
       );
     }
   }
@@ -132,12 +129,12 @@ export async function backfillMissingAttendance() {
   const todoCount = await queryOne('SELECT COUNT(*) as cnt FROM todos');
   if (Number(todoCount?.cnt || 0) === 0) {
     const initialTodos = [
-      { id: 'TD-101', empId: 'TRI-004', title: 'Review December payroll LOP adjustments', priority: 'High', due: '2026-12-12', done: 0 },
-      { id: 'TD-102', empId: 'TRI-004', title: 'Verify KYC documents for new joiners', priority: 'Medium', due: '2026-12-14', done: 1 },
+      { id: 'TD-101', empId: 'TRI-003', title: 'Review December Attendance Sheet & follow up on AB days', priority: 'High', due: '2026-12-11', done: 0 },
+      { id: 'TD-102', empId: 'TRI-003', title: 'Verify KYC documents for December joiners', priority: 'Medium', due: '2026-12-14', done: 1 },
       { id: 'TD-103', empId: 'TRI-002', title: 'Approve Q4 engineering leave requests', priority: 'High', due: '2026-12-11', done: 0 },
-      { id: 'TD-104', empId: 'TRI-005', title: 'Ship RBAC unit tests for FinTech Core v3', priority: 'High', due: '2026-12-11', done: 0 },
-      { id: 'TD-105', empId: 'TRI-005', title: 'Submit weekly sprint timesheet log', priority: 'Medium', due: '2026-12-12', done: 1 },
-      { id: 'TD-106', empId: 'TRI-006', title: 'Finalize design system tokens for HealthBridge', priority: 'High', due: '2026-12-13', done: 0 },
+      { id: 'TD-104', empId: 'TRI-004', title: 'Ship RBAC unit tests for FinTech Core v3', priority: 'High', due: '2026-12-11', done: 0 },
+      { id: 'TD-105', empId: 'TRI-004', title: 'Submit weekly sprint timesheet log', priority: 'Medium', due: '2026-12-12', done: 1 },
+      { id: 'TD-106', empId: 'TRI-005', title: 'Finalize design system tokens for HealthBridge', priority: 'High', due: '2026-12-13', done: 0 },
     ];
     for (const td of initialTodos) {
       await execSql(
@@ -324,31 +321,30 @@ export async function seedDatabase(force = false) {
     const h = HOLIDAYS_2026[i];
     await execSql(
       'INSERT INTO holidays (id, date, name, type, declared_by, is_declared) VALUES (?, ?, ?, ?, ?, ?)',
-      [`HOL-${101 + i}`, h.date, h.name, h.type, 'Pooja Verma (HR)', 1]
+      [`HOL-${101 + i}`, h.date, h.name, h.type, 'Ayesha (HR)', 1]
     );
   }
 
   const initialWfh = [
-    { id: 'WFH-2026-12-10-TRI-004', empId: 'TRI-004', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
-    { id: 'WFH-2026-12-10-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
-    { id: 'WFH-2026-12-10-TRI-006', empId: 'TRI-006', mode: 'Remote', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
-    { id: 'WFH-2026-12-10-TRI-009', empId: 'TRI-009', mode: 'Remote', active: 11400, idle: 2700, mouse: 2150, keys: 4410, last: '13:49:10', status: 'Idle' },
-    { id: 'WFH-2026-12-10-TRI-010', empId: 'TRI-010', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
+    { id: 'WFH-2026-12-11-TRI-002', empId: 'TRI-002', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
+    { id: 'WFH-2026-12-11-TRI-003', empId: 'TRI-003', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
+    { id: 'WFH-2026-12-11-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
+    { id: 'WFH-2026-12-11-TRI-008', empId: 'TRI-008', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
   ];
   for (const w of initialWfh) {
     await execSql(
       'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [w.id, w.empId, '2026-12-10', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
+      [w.id, w.empId, '2026-12-11', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
     );
   }
 
   const initialTodos = [
-    { id: 'TD-101', empId: 'TRI-004', title: 'Review December payroll LOP adjustments', priority: 'High', due: '2026-12-12', done: 0 },
-    { id: 'TD-102', empId: 'TRI-004', title: 'Verify KYC documents for new joiners', priority: 'Medium', due: '2026-12-14', done: 1 },
+    { id: 'TD-101', empId: 'TRI-003', title: 'Review December Attendance Sheet & follow up on AB days', priority: 'High', due: '2026-12-11', done: 0 },
+    { id: 'TD-102', empId: 'TRI-003', title: 'Verify KYC documents for December joiners', priority: 'Medium', due: '2026-12-14', done: 1 },
     { id: 'TD-103', empId: 'TRI-002', title: 'Approve Q4 engineering leave requests', priority: 'High', due: '2026-12-11', done: 0 },
-    { id: 'TD-104', empId: 'TRI-005', title: 'Ship RBAC unit tests for FinTech Core v3', priority: 'High', due: '2026-12-11', done: 0 },
-    { id: 'TD-105', empId: 'TRI-005', title: 'Submit weekly sprint timesheet log', priority: 'Medium', due: '2026-12-12', done: 1 },
-    { id: 'TD-106', empId: 'TRI-006', title: 'Finalize design system tokens for HealthBridge', priority: 'High', due: '2026-12-13', done: 0 },
+    { id: 'TD-104', empId: 'TRI-004', title: 'Ship RBAC unit tests for FinTech Core v3', priority: 'High', due: '2026-12-11', done: 0 },
+    { id: 'TD-105', empId: 'TRI-004', title: 'Submit weekly sprint timesheet log', priority: 'Medium', due: '2026-12-12', done: 1 },
+    { id: 'TD-106', empId: 'TRI-005', title: 'Finalize design system tokens for HealthBridge', priority: 'High', due: '2026-12-13', done: 0 },
   ];
   for (const td of initialTodos) {
     await execSql(
