@@ -24,41 +24,41 @@ import { parseHoursToMinutes, formatMinutes } from './AttendancePeriodView';
 
 const LEGEND_CODES = [
   {
-    code: 'V',
-    label: 'EMPLOYEE ATTENDED',
-    sub: 'Present / Grace / Late',
+    code: 'P',
+    label: 'PRESENT',
+    sub: 'Attended / Grace / Late',
     cellClass: 'bg-teal-500 text-white border-teal-600/40',
     chipClass: 'bg-teal-500 text-white',
     boxClass: 'bg-teal-50 border-teal-200 text-teal-900',
   },
   {
-    code: 'P',
-    label: 'SICK / PAID PTO',
-    sub: 'Approved Paid Leave',
+    code: 'AB',
+    label: 'ABSENT',
+    sub: 'Unexcused (4.55% LOP)',
+    cellClass: 'bg-rose-600 text-white border-rose-700/40',
+    chipClass: 'bg-rose-600 text-white',
+    boxClass: 'bg-rose-50 border-rose-200 text-rose-900',
+  },
+  {
+    code: 'PL',
+    label: 'PAID LEAVE (MAX 1/MO)',
+    sub: 'Owner Approved Paid (0% LOP)',
     cellClass: 'bg-blue-600 text-white border-blue-700/40',
     chipClass: 'bg-blue-600 text-white',
     boxClass: 'bg-blue-50 border-blue-200 text-blue-900',
   },
   {
-    code: 'U',
-    label: 'UNPAID PTO',
-    sub: 'Unpaid Time Off',
+    code: 'L',
+    label: 'NORMAL LEAVE',
+    sub: 'Standard Leave (4.55% LOP)',
     cellClass: 'bg-orange-500 text-white border-orange-600/40',
     chipClass: 'bg-orange-500 text-white',
     boxClass: 'bg-orange-50 border-orange-200 text-orange-900',
   },
   {
-    code: 'N',
-    label: 'NO SHOW / NO CALL',
-    sub: 'Unexcused Absent',
-    cellClass: 'bg-slate-800 text-white border-slate-900/50',
-    chipClass: 'bg-slate-800 text-white',
-    boxClass: 'bg-slate-100 border-slate-300 text-slate-900',
-  },
-  {
     code: 'H',
-    label: 'NON-WORKING / HOLIDAY',
-    sub: 'Weekend / Public Holiday',
+    label: 'WEEKEND / US HOLIDAY',
+    sub: 'Exempted Off Day',
     cellClass: 'bg-amber-400 text-slate-950 border-amber-500/40',
     chipClass: 'bg-amber-400 text-slate-950',
     boxClass: 'bg-amber-50 border-amber-200 text-amber-900',
@@ -68,11 +68,14 @@ const LEGEND_CODES = [
 const CODE_META = Object.fromEntries(LEGEND_CODES.map((c) => [c.code, c]));
 
 function mapLogToSheetCode(log, isWeekendOrHoliday) {
+  if (isWeekendOrHoliday && (!log || ['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave', 'Paid Leave', 'On Leave'].includes(log.status))) {
+    return 'H';
+  }
   if (log) {
-    if (log.status === 'Absent') return 'N';
-    if (log.status === 'Unpaid Leave') return 'U';
-    if (log.status === 'On Leave') return 'P';
-    return 'V'; // Present, Present (Grace), Late, Regularized, WFH
+    if (log.status === 'Absent') return 'AB';
+    if (log.status === 'Paid Leave') return 'PL';
+    if (['Leave', 'Normal Leave', 'Unpaid Leave', 'On Leave'].includes(log.status)) return 'L';
+    return 'P'; // Present, Present (Grace), Late, Regularized, WFH
   }
   if (isWeekendOrHoliday) return 'H';
   return null;
@@ -95,15 +98,15 @@ function downloadOwnerSheetCsv(monthLabel, monthDays, rows) {
   const header = [
     'Employee ID',
     'Employee Name',
-    'Title',
+    'Role',
     'Department',
     ...monthDays.map((d) => String(d.day)),
-    'Attended (V)',
-    'Sick/Paid PTO (P)',
-    'Unpaid PTO (U)',
-    'Holidays/Non-Work (H)',
-    'No Show (N)',
-    'Net Hours (1h Lunch Ex.)',
+    'Present (P)',
+    'Absent (AB)',
+    'Paid Leave (PL)',
+    'Normal Leave (L)',
+    'Weekend / Holiday (H)',
+    'Net Hours (ex-1h Lunch)',
     'Attendance %',
   ];
   const lines = [
@@ -115,11 +118,11 @@ function downloadOwnerSheetCsv(monthLabel, monthDays, rows) {
         r.emp.role,
         r.emp.department,
         ...r.cells.map((c) => c.code || ''),
-        r.counts.V,
         r.counts.P,
-        r.counts.U,
+        r.counts.AB,
+        r.counts.PL,
+        r.counts.L,
         r.counts.H,
-        r.counts.N,
         r.netHoursLabel,
         `${r.attendancePct}%`,
       ]
@@ -151,7 +154,7 @@ export default function OwnerAttendanceSheet() {
   const isLight = theme === 'light';
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthIsoIst);
   const [comments, setComments] = useState(
-    '• Weekends (Saturday & Sunday) and Declared Holidays (H) are automatically exempted.\n• 1-hour daily lunch break is automatically exempted from gross shift duration.\n• Late logins incur ₹0 salary deduction.\n• Only weekday No Show (N / Absent) or Unpaid PTO (U) days count toward LOP.'
+    '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), H (Weekend / US Holiday).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.\n• Late logins incur 0% salary deduction; AB & L incur 4.55% LOP per day.'
   );
   const [editModal, setEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -163,6 +166,7 @@ export default function OwnerAttendanceSheet() {
     clockIn: '09:20',
     clockOut: '18:20',
     note: '',
+    plUsedOtherDates: 0,
   });
 
   const monthDays = useMemo(() => getMonthDays(selectedMonth), [selectedMonth]);
@@ -190,7 +194,7 @@ export default function OwnerAttendanceSheet() {
   // Strictly non-Owner employees (`staffEmployees`)
   const employeeRows = useMemo(() => {
     return staffEmployees.map((emp) => {
-      const counts = { V: 0, P: 0, U: 0, H: 0, N: 0 };
+      const counts = { P: 0, AB: 0, PL: 0, L: 0, H: 0 };
       let netMins = 0;
 
       const cells = monthDays.map((d) => {
@@ -202,10 +206,10 @@ export default function OwnerAttendanceSheet() {
         return { ...d, log, code };
       });
 
-      const workingOpportunities = counts.V + counts.P + counts.U + counts.N;
+      const workingOpportunities = counts.P + counts.AB + counts.PL + counts.L;
       const attendancePct =
         workingOpportunities > 0
-          ? Math.round((counts.V / workingOpportunities) * 100)
+          ? Math.round((counts.P / workingOpportunities) * 100)
           : 100;
 
       return {
@@ -225,18 +229,18 @@ export default function OwnerAttendanceSheet() {
     const totalEmployees = employeeRows.length;
     const totals = employeeRows.reduce(
       (acc, r) => {
-        acc.V += r.counts.V;
         acc.P += r.counts.P;
-        acc.U += r.counts.U;
-        acc.N += r.counts.N;
+        acc.AB += r.counts.AB;
+        acc.PL += r.counts.PL;
+        acc.L += r.counts.L;
         acc.H += r.counts.H;
         return acc;
       },
-      { V: 0, P: 0, U: 0, N: 0, H: 0 }
+      { P: 0, AB: 0, PL: 0, L: 0, H: 0 }
     );
     const totalStaffWorkdays = workingDaysInMonth * totalEmployees;
-    const denominator = totals.V + totals.P + totals.U + totals.N;
-    const overallPct = denominator > 0 ? Math.round((totals.V / denominator) * 100) : 100;
+    const denominator = totals.P + totals.AB + totals.PL + totals.L;
+    const overallPct = denominator > 0 ? Math.round((totals.P / denominator) * 100) : 100;
     return {
       workingDaysInMonth,
       totalEmployees,
@@ -267,15 +271,37 @@ export default function OwnerAttendanceSheet() {
   };
 
   const openCellEditor = (emp, cell) => {
+    if (cell.isWeekend || holidaySet.has(cell.date)) {
+      notify(`${cell.date} is an exempted ${cell.isWeekend ? 'weekend' : 'US holiday'}`, 'error');
+      return;
+    }
     const log = cell.log;
+    const plUsedOtherDates = attendanceLogs.filter(
+      (l) =>
+        l.employeeId === emp.id &&
+        String(l.date).startsWith(selectedMonth) &&
+        l.date !== cell.date &&
+        l.status === 'Paid Leave'
+    ).length;
+
+    const normalizedStatus =
+      log?.status === 'Absent'
+        ? 'Absent'
+        : log?.status === 'Paid Leave'
+        ? 'Paid Leave'
+        : ['Leave', 'Normal Leave', 'Unpaid Leave', 'On Leave'].includes(log?.status)
+        ? 'Leave'
+        : 'Present';
+
     setCellForm({
       employeeId: emp.id,
       employeeName: emp.name,
       date: cell.date,
-      status: log?.status || (cell.isWeekend || holidaySet.has(cell.date) ? 'Present' : 'Absent'),
+      status: normalizedStatus,
       clockIn: log?.clockIn && log.clockIn !== '—' ? log.clockIn : '09:20',
       clockOut: log?.clockOut && log.clockOut !== '—' ? log.clockOut : '18:20',
       note: log?.note || '',
+      plUsedOtherDates,
     });
     setEditModal(true);
   };
@@ -305,7 +331,7 @@ export default function OwnerAttendanceSheet() {
       <SectionHeader
         eyebrow="Owner Governance • Detailed Monthly Sheet"
         title="Employee Attendance Spreadsheet"
-        subtitle="Owner-exclusive monthly attendance tracker • Weekends (Sat–Sun) & 1-hour lunch break exempted • Owners excluded"
+        subtitle="Present (P), Absent (AB), Paid Leave (PL — 1/mo), Normal Leave (L) • Weekends & 1h lunch exempted • Owners excluded"
         actions={
           <div className="flex flex-wrap items-center gap-2 no-print">
             <Badge tone="amber">Weekends Exempted</Badge>
@@ -375,10 +401,10 @@ export default function OwnerAttendanceSheet() {
           </div>
         </div>
 
-        {/* Instruction & 5 Color Legend Tiles matching template */}
+        {/* Instruction & 5 Color Legend Tiles */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs text-slate-500 max-w-xs">
-            Click any day cell to update an employee&rsquo;s status in Turso Cloud (Owner access only).
+            Click any working day cell to mark <strong>P</strong>, <strong>AB</strong>, <strong>PL</strong> (max 1/mo), or <strong>L</strong> (Owner access only).
           </p>
           <div className="flex flex-wrap items-center gap-2">
             {LEGEND_CODES.map((l) => (
@@ -389,7 +415,7 @@ export default function OwnerAttendanceSheet() {
                 }`}
               >
                 <span className="px-2.5 py-1.5 tracking-wide">{l.label}</span>
-                <span className={`px-2.5 py-1.5 font-bold ${l.chipClass}`}>{l.code}</span>
+                <span className={`px-2 py-1.5 font-bold ${l.chipClass}`}>{l.code}</span>
               </div>
             ))}
           </div>
@@ -410,7 +436,7 @@ export default function OwnerAttendanceSheet() {
               {monthDays.map((d) => (
                 <th
                   key={d.day}
-                  className={`px-1 py-2 text-center min-w-[30px] border-r border-white/10 font-mono text-[11px] ${
+                  className={`px-1 py-2 text-center min-w-[32px] border-r border-white/10 font-mono text-[11px] ${
                     d.isWeekend || holidaySet.has(d.date) ? 'bg-amber-400/20 text-amber-200' : ''
                   }`}
                 >
@@ -434,13 +460,12 @@ export default function OwnerAttendanceSheet() {
                   >
                     <p className="font-bold text-xs">{emp.name}</p>
                     <p className="text-[10px] text-slate-500 truncate max-w-[180px]">
-                      {emp.role} • {emp.department.split(' ')[0]}
+                      {emp.role} • {emp.department}
                     </p>
                   </td>
 
                   {cells.map((c) => {
                     const meta = c.code ? CODE_META[c.code] : null;
-                    const isLate = c.log?.status === 'Late';
                     return (
                       <td
                         key={c.date}
@@ -448,23 +473,19 @@ export default function OwnerAttendanceSheet() {
                         title={
                           c.log
                             ? `${emp.name} (${c.date}): ${c.log.status} • ${c.log.clockIn}–${c.log.clockOut} (${c.log.hours})`
-                            : `${emp.name} (${c.date}): Click to set attendance`
+                            : `${emp.name} (${c.date}): ${c.isWeekend ? 'Weekend (Exempted)' : holidaySet.has(c.date) ? 'US Holiday (Exempted)' : 'Click to mark P / AB / PL / L'}`
                         }
-                        className={`p-0.5 text-center border-r border-slate-200/60 dark:border-indigo-400/10 cursor-pointer relative group ${
+                        className={`p-0.5 text-center border-r border-slate-200/60 dark:border-indigo-400/10 ${
+                          c.isWeekend || holidaySet.has(c.date) ? 'cursor-default' : 'cursor-pointer'
+                        } relative group ${
                           meta ? '' : isLight ? 'bg-slate-50/70' : 'bg-[#0c1020]'
                         }`}
                       >
                         {meta ? (
                           <div
-                            className={`h-8 rounded flex items-center justify-center font-bold text-[11px] border transition-transform group-hover:scale-95 ${meta.cellClass}`}
+                            className={`h-8 rounded flex items-center justify-center font-bold text-[10px] border transition-transform group-hover:scale-95 ${meta.cellClass}`}
                           >
                             {meta.code}
-                            {isLate && (
-                              <span
-                                className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-amber-300"
-                                title="Late clock-in (no salary deduction)"
-                              />
-                            )}
                           </div>
                         ) : (
                           <div className="h-8 rounded flex items-center justify-center text-[10px] text-slate-400 group-hover:bg-indigo-500/15">
@@ -476,7 +497,7 @@ export default function OwnerAttendanceSheet() {
                   })}
                 </tr>
 
-                {/* Row 2: Per-Employee Tally Strip underneath the day cells */}
+                {/* Row 2: Per-Employee Tally Strip */}
                 <tr
                   className={`border-b-2 text-[10px] ${
                     isLight
@@ -496,19 +517,22 @@ export default function OwnerAttendanceSheet() {
                   <td colSpan={monthDays.length} className="px-3 py-1.5">
                     <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
                       <span>
-                        Attended: <strong className="text-teal-600 dark:text-teal-400">{counts.V}</strong>
+                        Present (P): <strong className="text-teal-600 dark:text-teal-400">{counts.P}</strong>
                       </span>
                       <span>
-                        Sick / PTO: <strong className="text-blue-600 dark:text-blue-400">{counts.P}</strong>
+                        Absent (AB): <strong className="text-rose-500">{counts.AB}</strong>
                       </span>
                       <span>
-                        Unpaid Leave: <strong className="text-orange-600 dark:text-orange-400">{counts.U}</strong>
+                        Paid Leave (PL):{' '}
+                        <strong className="text-blue-600 dark:text-blue-400">{counts.PL}/1</strong>
                       </span>
                       <span>
-                        Holiday/Off: <strong className="text-amber-600 dark:text-amber-400">{counts.H}</strong>
+                        Normal Leave (L):{' '}
+                        <strong className="text-orange-600 dark:text-orange-400">{counts.L}</strong>
                       </span>
                       <span>
-                        No Show: <strong className="text-rose-500">{counts.N}</strong>
+                        Wknd/Holiday (H):{' '}
+                        <strong className="text-amber-600 dark:text-amber-400">{counts.H}</strong>
                       </span>
                       <span>
                         Net Hrs (ex-1h lunch):{' '}
@@ -530,7 +554,7 @@ export default function OwnerAttendanceSheet() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card className="lg:col-span-6 p-5 space-y-3">
           <div className="px-3 py-2 rounded-lg bg-sky-500/15 border border-sky-400/30 text-xs font-bold uppercase tracking-wider text-sky-600 dark:text-sky-300 text-center">
-            Comments & Attendance Policy Notes
+            Comments &amp; Leave Policy Notes
           </div>
           <textarea
             rows={6}
@@ -554,11 +578,11 @@ export default function OwnerAttendanceSheet() {
                 { label: 'Total working days this month', val: monthlyStats.workingDaysInMonth, chip: null },
                 { label: 'Total employees (Owners excluded)', val: monthlyStats.totalEmployees, chip: null },
                 { label: 'Total working days all employees', val: monthlyStats.totalStaffWorkdays, chip: null },
-                { label: 'Total Attended days', val: monthlyStats.V, chip: CODE_META.V },
-                { label: 'Total Sick / Paid PTO days', val: monthlyStats.P, chip: CODE_META.P },
-                { label: 'Total Unpaid PTO days', val: monthlyStats.U, chip: CODE_META.U },
-                { label: 'Total Holidays / Non-Work days', val: monthlyStats.H, chip: CODE_META.H },
-                { label: 'Total No Show / No Call days', val: monthlyStats.N, chip: CODE_META.N },
+                { label: 'Total Present days', val: monthlyStats.P, chip: CODE_META.P },
+                { label: 'Total Absent days (4.55% LOP)', val: monthlyStats.AB, chip: CODE_META.AB },
+                { label: 'Total Paid Leave days (max 1/mo, 0% LOP)', val: monthlyStats.PL, chip: CODE_META.PL },
+                { label: 'Total Normal Leave days (4.55% LOP)', val: monthlyStats.L, chip: CODE_META.L },
+                { label: 'Total Weekend / US Holiday days', val: monthlyStats.H, chip: CODE_META.H },
                 { label: 'Overall Attendance Percentage', val: `${monthlyStats.overallPct}%`, chip: null, bold: true },
               ].map((row) => (
                 <tr key={row.label} className={row.bold ? 'bg-indigo-500/10 font-bold' : ''}>
@@ -585,7 +609,7 @@ export default function OwnerAttendanceSheet() {
         open={editModal}
         onClose={() => setEditModal(false)}
         title={`Edit Sheet Entry — ${cellForm.employeeName}`}
-        subtitle={`Date: ${cellForm.date} • 1-hour lunch break automatically exempted on full shifts`}
+        subtitle={`Date: ${cellForm.date} • Paid Leave (PL) quota used in ${selectedMonth}: ${cellForm.plUsedOtherDates} / 1`}
         maxWidth="max-w-md"
       >
         <form onSubmit={handleSaveCell} className="space-y-4">
@@ -594,18 +618,20 @@ export default function OwnerAttendanceSheet() {
             value={cellForm.status}
             onChange={(e) => setCellForm({ ...cellForm, status: e.target.value })}
             options={[
-              { value: 'Present', label: 'Present (Attended — V)' },
-              { value: 'Present (Grace)', label: 'Present ≤15m Grace (Attended — V)' },
-              { value: 'Late', label: 'Late Check-In (Attended — V, ₹0 deduction)' },
-              { value: 'Regularized', label: 'Regularized (Attended — V)' },
-              { value: 'WFH', label: 'WFH Attended (V)' },
-              { value: 'On Leave', label: 'Sick / Paid PTO (P)' },
-              { value: 'Unpaid Leave', label: 'Unpaid PTO (U)' },
-              { value: 'Absent', label: 'No Show / No Call (N — LOP)' },
+              { value: 'Present', label: 'Present (P)' },
+              { value: 'Absent', label: 'Absent (AB — 4.55% LOP)' },
+              {
+                value: 'Paid Leave',
+                label:
+                  cellForm.plUsedOtherDates >= 1
+                    ? 'Paid Leave (PL — 1/1 monthly limit reached)'
+                    : 'Paid Leave (PL — max 1/month, 0% LOP)',
+              },
+              { value: 'Leave', label: 'Normal Leave (L — 4.55% LOP)' },
             ]}
           />
 
-          {!['Absent', 'On Leave', 'Unpaid Leave'].includes(cellForm.status) && (
+          {cellForm.status === 'Present' && (
             <div className="grid grid-cols-2 gap-3">
               <InputField
                 label="Clock In (IST)"

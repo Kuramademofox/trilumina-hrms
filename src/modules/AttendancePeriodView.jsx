@@ -17,7 +17,11 @@ export const STATUS_META = {
   Regularized: { short: 'REG', tone: 'purple' },
   WFH: { short: 'WFH', tone: 'emerald' },
   Late: { short: 'L', tone: 'amber' },
-  'On Leave': { short: 'LV', tone: 'purple' },
+  'Paid Leave': { short: 'PL', tone: 'sky' },
+  Leave: { short: 'L', tone: 'amber' },
+  'Normal Leave': { short: 'L', tone: 'amber' },
+  'Unpaid Leave': { short: 'L', tone: 'amber' },
+  'On Leave': { short: 'L', tone: 'purple' },
   Absent: { short: 'AB', tone: 'rose' },
 };
 
@@ -83,7 +87,7 @@ export function summarizeLogs(logs) {
     if (l.status === 'Present' || l.status === 'Regularized' || l.status === 'WFH') present += 1;
     else if (l.status === 'Present (Grace)') grace += 1;
     else if (l.status === 'Late') late += 1;
-    else if (l.status === 'On Leave') onLeave += 1;
+    else if (['On Leave', 'Paid Leave', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(l.status)) onLeave += 1;
     else if (l.status === 'Absent' && !isWeekendIso(l.date)) absent += 1;
     totalMins += parseHoursToMinutes(l.hours);
   });

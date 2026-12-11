@@ -28,7 +28,7 @@ import AttendancePeriodView, { getWeekDates, summarizeLogs } from './AttendanceP
 import OwnerAttendanceSheet from './OwnerAttendanceSheet';
 import { getTodayIst, getCurrentMonthIsoIst, addDaysIso, isWeekendIso, countWorkingDaysIso } from '../utils/istDate';
 
-const LOG_FILTERS = ['All', 'Absent', 'Late', 'Present', 'Present (Grace)', 'On Leave'];
+const LOG_FILTERS = ['All', 'Present', 'Absent', 'Paid Leave', 'Leave', 'Present (Grace)', 'Late'];
 
 export default function AttendanceLeaveModule() {
   const {
@@ -121,7 +121,7 @@ export default function AttendanceLeaveModule() {
       const present = logs.filter((l) => l.status === 'Present' || l.status === 'Regularized' || l.status === 'WFH').length;
       const grace = logs.filter((l) => l.status === 'Present (Grace)').length;
       const late = logs.filter((l) => l.status === 'Late').length;
-      const onLeave = logs.filter((l) => l.status === 'On Leave').length;
+      const onLeave = logs.filter((l) => ['On Leave', 'Paid Leave', 'Leave', 'Normal Leave'].includes(l.status)).length;
       const absent = logs.filter((l) => l.status === 'Absent' && !isWeekendIso(l.date)).length;
       return { emp, present, grace, late, onLeave, absent, total: logs.length };
     });
@@ -150,14 +150,14 @@ export default function AttendanceLeaveModule() {
     }
   };
 
-  const handleLeaveAction = async (id, status) => {
+  const handleLeaveAction = async (id, status, leaveCategory = 'Leave') => {
     try {
-      await api(`/api/leaves/${id}`, {
+      const res = await api(`/api/leaves/${id}`, {
         method: 'PATCH',
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, leaveCategory }),
       });
       await refreshData();
-      notify(`Leave request ${id} ${status.toLowerCase()}`);
+      notify(`Leave request ${id} → ${res.status || status}`);
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -524,16 +524,16 @@ export default function AttendanceLeaveModule() {
                           tone={
                             log.status === 'Present'
                               ? 'emerald'
-                              : log.status === 'Present (Grace)'
+                              : log.status === 'Present (Grace)' || log.status === 'Paid Leave'
                               ? 'sky'
-                              : log.status === 'Late'
+                              : log.status === 'Late' || log.status === 'Leave'
                               ? 'amber'
-                              : log.status === 'Absent' || log.status === 'On Leave'
+                              : log.status === 'Absent'
                               ? 'rose'
                               : 'purple'
                           }
                         >
-                          {log.status}
+                          {log.status === 'Paid Leave' ? 'Paid Leave (PL)' : log.status === 'Leave' ? 'Normal Leave (L)' : log.status}
                         </Badge>
                       </td>
                       <td className="px-4 py-3 text-zinc-400">{log.note || '—'}</td>
@@ -669,7 +669,9 @@ export default function AttendanceLeaveModule() {
                       <Badge tone="terracotta">{req.type}</Badge>
                       <Badge
                         tone={
-                          req.status === 'Approved'
+                          req.status === 'Approved (PL)'
+                            ? 'sky'
+                            : req.status === 'Approved (L)' || req.status === 'Approved'
                             ? 'emerald'
                             : req.status === 'Rejected'
                             ? 'rose'
@@ -680,21 +682,36 @@ export default function AttendanceLeaveModule() {
                       </Badge>
                     </div>
                     <p className="text-xs text-zinc-400 mt-1">
-                      {req.from} to {req.to} • <strong>{req.days} day(s)</strong> • Applied {req.appliedOn}
+                      {req.from} to {req.to} • <strong>{req.days} working day(s)</strong> • Applied {req.appliedOn}
                     </p>
                     <p className="text-xs text-zinc-500 mt-1">{req.reason}</p>
                   </div>
                 </div>
 
-                {req.status === 'Pending' && can('attendance', 'approve') && req.employeeId !== currentUser.id && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button size="sm" variant="success" onClick={() => handleLeaveAction(req.id, 'Approved')}>
-                      <Check className="w-3.5 h-3.5" /> Approve
-                    </Button>
-                    <Button size="sm" variant="secondary" onClick={() => handleLeaveAction(req.id, 'Rejected')}>
-                      <X className="w-3.5 h-3.5" /> Reject
-                    </Button>
-                  </div>
+                {req.status === 'Pending' && req.employeeId !== currentUser.id && (
+                  isOwner ? (
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        variant="success"
+                        onClick={() => handleLeaveAction(req.id, 'Approved', 'Paid Leave')}
+                      >
+                        <Check className="w-3.5 h-3.5" /> Approve Paid Leave (PL)
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleLeaveAction(req.id, 'Approved', 'Leave')}
+                      >
+                        <Check className="w-3.5 h-3.5" /> Approve Normal Leave (L)
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => handleLeaveAction(req.id, 'Rejected')}>
+                        <X className="w-3.5 h-3.5 text-rose-500" /> Reject
+                      </Button>
+                    </div>
+                  ) : (
+                    <Badge tone="neutral">Owner decides PL vs L</Badge>
+                  )
                 )}
               </Card>
             );
@@ -867,7 +884,14 @@ export default function AttendanceLeaveModule() {
               label="Status"
               value={markForm.status}
               onChange={(e) => setMarkForm({ ...markForm, status: e.target.value })}
-              options={['Absent', 'Present', 'Present (Grace)', 'Late', 'On Leave', 'Regularized']}
+              options={[
+                { value: 'Absent', label: 'Absent (AB)' },
+                { value: 'Present', label: 'Present (P)' },
+                { value: 'Paid Leave', label: 'Paid Leave (PL — max 1/mo)' },
+                { value: 'Leave', label: 'Normal Leave (L)' },
+                { value: 'Present (Grace)', label: 'Present (Grace)' },
+                { value: 'Late', label: 'Late' },
+              ]}
             />
           </div>
           <InputField

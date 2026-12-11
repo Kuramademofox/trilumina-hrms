@@ -177,6 +177,23 @@ function computeWorkedDuration(clockIn, clockOut, exemptLunch = true, breakMinut
   return `${hrs}h ${String(mins).padStart(2, '0')}m`;
 }
 
+async function assertPaidLeaveQuota(employeeId, dateStr) {
+  const monthPrefix = String(dateStr || '').slice(0, 7);
+  if (!/^\d{4}-\d{2}$/.test(monthPrefix)) return;
+  const existingPl = await queryAll(
+    "SELECT date FROM attendance_logs WHERE employee_id = ? AND status = 'Paid Leave' AND date LIKE ?",
+    [employeeId, `${monthPrefix}%`]
+  );
+  const otherMonthPl = existingPl.filter((r) => r.date !== dateStr);
+  if (otherMonthPl.length >= 1) {
+    const err = new Error(
+      `Only 1 Paid Leave (PL) is allowed per employee per month (${monthPrefix} already used on ${otherMonthPl[0].date}). Mark this as Normal Leave (L).`
+    );
+    err.status = 400;
+    throw err;
+  }
+}
+
 async function upsertAttendanceEntry({
   employeeId,
   date,
@@ -188,12 +205,15 @@ async function upsertAttendanceEntry({
   actorId,
   ip,
 }) {
-  if (['Absent', 'Unpaid Leave'].includes(status) && isWeekendIso(date)) {
-    const err = new Error('Weekends (Saturday & Sunday) are exempted and cannot be marked Absent or Unpaid');
+  if (['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave', 'Paid Leave', 'On Leave'].includes(status) && isWeekendIso(date)) {
+    const err = new Error('Weekends (Saturday & Sunday) are exempted and cannot be marked Absent or Leave');
     err.status = 400;
     throw err;
   }
-  const isNonWorkingStatus = ['Absent', 'On Leave', 'Unpaid Leave'].includes(status);
+  if (status === 'Paid Leave') {
+    await assertPaidLeaveQuota(employeeId, date);
+  }
+  const isNonWorkingStatus = ['Absent', 'On Leave', 'Paid Leave', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(status);
   const cIn = isNonWorkingStatus
     ? '—'
     : clockIn || (status === 'Late' ? '10:05' : status === 'Present (Grace)' ? '09:38' : '09:20');
@@ -202,7 +222,7 @@ async function upsertAttendanceEntry({
   const modeVal =
     status === 'Absent'
       ? 'Unplanned'
-      : status === 'On Leave' || status === 'Unpaid Leave'
+      : ['On Leave', 'Paid Leave', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(status)
       ? 'Leave'
       : status === 'WFH'
       ? 'Remote'
@@ -1116,17 +1136,48 @@ app.post('/api/leaves', authMiddleware, async (req, res) => {
 });
 
 app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
-  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
-    return res.status(403).json({ error: 'Only Owner, HR, or Manager can approve/reject leaves' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Workspace Owners decide whether a leave is Paid Leave (PL) or Normal Leave (L)' });
   }
   const existing = await queryOne('SELECT * FROM leave_requests WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Leave request not found' });
 
-  const nextStatus = req.body.status;
-  await execSql('UPDATE leave_requests SET status = ? WHERE id = ?', [nextStatus, req.params.id]);
+  const nextAction = req.body.status; // 'Approved' | 'Rejected'
+  const leaveCategory = req.body.leaveCategory === 'Paid Leave' ? 'Paid Leave' : 'Leave';
 
-  // Deduct leave balance & record On Leave attendance entry when approving from Pending
-  if (nextStatus === 'Approved' && existing.status !== 'Approved') {
+  if (nextAction === 'Approved' && !String(existing.status || '').startsWith('Approved')) {
+    // Gather working weekdays from from_date to to_date (weekends exempted)
+    const workingDates = [];
+    const start = new Date(`${existing.from_date}T00:00:00Z`);
+    const end = new Date(`${existing.to_date}T00:00:00Z`);
+    for (const cur = new Date(start); cur <= end; cur.setUTCDate(cur.getUTCDate() + 1)) {
+      const iso = cur.toISOString().slice(0, 10);
+      if (!isWeekendIso(iso)) workingDates.push(iso);
+    }
+    if (workingDates.length === 0) {
+      return res.status(400).json({ error: 'Leave range only spans exempted weekends' });
+    }
+
+    if (leaveCategory === 'Paid Leave') {
+      if (workingDates.length > 1) {
+        return res.status(400).json({
+          error: 'Only 1 Paid Leave (PL) day is allowed per month. Approve 1 day as PL or approve multi-day requests as Normal Leave (L).',
+        });
+      }
+      try {
+        await assertPaidLeaveQuota(existing.employee_id, workingDates[0]);
+      } catch (err) {
+        return res.status(err.status || 400).json({ error: err.message });
+      }
+    }
+
+    const storedStatus = leaveCategory === 'Paid Leave' ? 'Approved (PL)' : 'Approved (L)';
+    await execSql('UPDATE leave_requests SET status = ?, approver_id = ? WHERE id = ?', [
+      storedStatus,
+      req.user.id,
+      req.params.id,
+    ]);
+
     const empRow = await queryOne('SELECT leave_balance_json FROM employees WHERE id = ?', [existing.employee_id]);
     if (empRow) {
       const bal = JSON.parse(empRow.leave_balance_json || '{}');
@@ -1138,22 +1189,37 @@ app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
       };
       const balKey = keyMap[existing.type];
       if (balKey && typeof bal[balKey] === 'number') {
-        bal[balKey] = Math.max(0, bal[balKey] - Number(existing.days || 1));
+        bal[balKey] = Math.max(0, bal[balKey] - workingDates.length);
         await execSql('UPDATE employees SET leave_balance_json = ? WHERE id = ?', [
           JSON.stringify(bal),
           existing.employee_id,
         ]);
       }
     }
-    const attId = `ATT-${Date.now().toString().slice(-5)}`;
-    await execSql(
-      'INSERT OR IGNORE INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [attId, existing.employee_id, existing.from_date, '—', '—', '0h 00m', 'Leave', 'On Leave', `${existing.type} (${existing.days}d)`]
-    );
+
+    for (const d of workingDates) {
+      await upsertAttendanceEntry({
+        employeeId: existing.employee_id,
+        date: d,
+        status: leaveCategory,
+        note: `${leaveCategory === 'Paid Leave' ? 'Paid Leave (PL)' : 'Normal Leave (L)'} • ${existing.type}`,
+        actorName: req.user.name,
+        actorId: req.user.id,
+        ip: req.ip,
+      });
+    }
+
+    await addAudit(`${req.user.name} (${req.user.id})`, `${storedStatus} ${req.params.id}`, req.params.id, 'Info', req.ip);
+    return res.json({ ok: true, status: storedStatus });
   }
 
-  await addAudit(`${req.user.name} (${req.user.id})`, `${nextStatus} Leave ${req.params.id}`, req.params.id, 'Info', req.ip);
-  return res.json({ ok: true });
+  await execSql('UPDATE leave_requests SET status = ?, approver_id = ? WHERE id = ?', [
+    nextAction,
+    req.user.id,
+    req.params.id,
+  ]);
+  await addAudit(`${req.user.name} (${req.user.id})`, `${nextAction} Leave ${req.params.id}`, req.params.id, 'Info', req.ip);
+  return res.json({ ok: true, status: nextAction });
 });
 
 // --- MONTHLY PAYROLL RUN (Owner / HR) ---
@@ -1172,9 +1238,9 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
 
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
-    // Only weekday unexcused Absent / Unpaid Leave days count as LOP at 4.55%/day; Weekends, Holidays & Late logins incur 0% deduction
+    // Paid Leave (PL, max 1/mo), Weekends, Holidays & Late logins incur 0% deduction; Absent (AB) and Normal Leave (L) deduct 4.55%/day
     const absRows = await queryAll(
-      "SELECT date FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Unpaid Leave') AND date LIKE ?",
+      "SELECT date FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Leave', 'Normal Leave', 'Unpaid Leave') AND date LIKE ?",
       [emp.id, `${monthPrefix}%`]
     );
     const lopDays = absRows.filter((r) => !isWeekendIso(r.date)).length;
