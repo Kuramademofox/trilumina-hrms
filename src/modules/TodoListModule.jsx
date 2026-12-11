@@ -3,6 +3,7 @@ import { CheckSquare, Square, Plus, Trash2, ListTodo, Sparkles } from 'lucide-re
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
 import { Card, SectionHeader, Badge, Button, InputField, SelectField } from '../components/UI';
+import { getTodayIst, addDaysIso } from '../utils/istDate';
 
 export function TodoWidget({ compact = false }) {
   const { todos, isOwner, notify, refreshData, theme } = useHrms();
@@ -10,7 +11,7 @@ export function TodoWidget({ compact = false }) {
 
   const [title, setTitle] = useState('');
   const [priority, setPriority] = useState('Medium');
-  const [dueDate, setDueDate] = useState('2026-12-12');
+  const [dueDate, setDueDate] = useState(() => addDaysIso(getTodayIst(), 1));
   const [filter, setFilter] = useState('All');
 
   if (isOwner) return null;

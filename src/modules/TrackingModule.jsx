@@ -24,6 +24,7 @@ import {
   Avatar,
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
+import { getTodayIst } from '../utils/istDate';
 
 function formatScreenDuration(totalSecs) {
   const s = Math.max(0, Math.round(totalSecs || 0));
@@ -65,7 +66,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     setTab(initialTab || 'timesheets');
   }, [initialTab]);
 
-  const todayDate = new Date().toISOString().slice(0, 10);
+  const todayDate = getTodayIst();
 
   // Merge DB WFH telemetry with live unsent local browser deltas for currentUser (Owner excluded from employee list)
   const wfhRows = useMemo(() => {
@@ -137,7 +138,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
   };
   const myAttLogs = attendanceLogs.filter((a) => a.employeeId === currentUser.id);
   const myTotalAttHours = myAttLogs.reduce((acc, l) => acc + parseHoursString(l.hours), 0);
-  const myTodayLog = myAttLogs.find((l) => l.date === '2026-12-10');
+  const myTodayLog = myAttLogs.find((l) => l.date === todayDate);
   const activeShiftElapsed = (() => {
     if (!myTodayLog || myTodayLog.clockIn === '—') return '0h 00m';
     if (myTodayLog.clockOut !== '—') return myTodayLog.hours;
@@ -155,7 +156,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     project: 'Meridian FinTech Core v3',
     task: '',
     hours: 4.0,
-    date: '2026-12-10',
+    date: todayDate,
     billable: true,
   });
 
@@ -184,7 +185,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
         const billHours = tsList.filter((t) => t.billable).reduce((acc, t) => acc + Number(t.hours || 0), 0);
         const wfhRow = wfhRows.find((w) => w.emp.id === emp.id);
         const wfhHrs = wfhRow?.isWfh ? wfhRow.activeSec / 3600 : 0;
-        const todayLog = logs.find((l) => l.date === '2026-12-10');
+        const todayLog = logs.find((l) => l.date === todayDate);
         const shiftLive = todayLog && todayLog.clockIn !== '—' && todayLog.clockOut === '—';
         return {
           emp,

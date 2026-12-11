@@ -100,7 +100,7 @@ export default function PerformanceModule() {
       ? baseReviews.filter((r) => r.employeeId === empFilter)
       : baseReviews;
 
-  const [tab, setTab] = useState('sheet');
+  const [tab, setTab] = useState('okrs');
   const [newOkrOpen, setNewOkrOpen] = useState(false);
   const [newRevOpen, setNewRevOpen] = useState(false);
 
@@ -291,9 +291,9 @@ export default function PerformanceModule() {
       {/* Tabs */}
       <div className="flex flex-wrap gap-2">
         {[
-          { id: 'sheet', label: `Performance Sheet (${sheetRows.length})` },
           { id: 'okrs', label: `Objectives & Key Results (${visibleObjectives.length})` },
           { id: 'reviews', label: `Appraisal Reviews (${visibleReviews.length})` },
+          { id: 'sheet', label: `Team Performance Summary (${sheetRows.length})` },
         ].map((t) => (
           <button
             key={t.id}

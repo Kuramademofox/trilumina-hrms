@@ -25,8 +25,9 @@ import {
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
 import AttendancePeriodView, { getWeekDates, summarizeLogs } from './AttendancePeriodView';
+import { getTodayIst, getCurrentMonthIsoIst, addDaysIso } from '../utils/istDate';
 
-const LOG_FILTERS = ['All', 'Absent', 'Late', 'Present', 'Present (Grace)', 'On Leave', 'Exempt'];
+const LOG_FILTERS = ['All', 'Absent', 'Late', 'Present', 'Present (Grace)', 'On Leave'];
 
 export default function AttendanceLeaveModule() {
   const {
@@ -52,11 +53,12 @@ export default function AttendanceLeaveModule() {
   const visibleLeaves = leaveRequests.filter((l) => canViewTeamRecord(l.employeeId));
   const visibleEmployees = staffEmployees.filter((e) => canViewTeamRecord(e.id));
 
-  const [tab, setTab] = useState('period');
+  const todayIst = getTodayIst();
+  const [tab, setTab] = useState('attendance');
   const [statusFilter, setStatusFilter] = useState('All');
   const [logRange, setLogRange] = useState('all'); // 'all' | 'daily' | 'weekly' | 'monthly'
-  const [logDate, setLogDate] = useState('2026-12-11');
-  const [logMonth, setLogMonth] = useState('2026-12');
+  const [logDate, setLogDate] = useState(todayIst);
+  const [logMonth, setLogMonth] = useState(getCurrentMonthIsoIst);
   const [logEmpId, setLogEmpId] = useState('ALL');
   const [leaveModal, setLeaveModal] = useState(false);
   const [regModal, setRegModal] = useState(false);
@@ -66,13 +68,13 @@ export default function AttendanceLeaveModule() {
 
   const [leaveForm, setLeaveForm] = useState({
     type: 'Casual Leave',
-    from: '2026-12-16',
-    to: '2026-12-17',
+    from: addDaysIso(todayIst, 5),
+    to: addDaysIso(todayIst, 6),
     reason: '',
   });
 
   const [regForm, setRegForm] = useState({
-    date: '2026-12-09',
+    date: addDaysIso(todayIst, -1),
     clockIn: '09:30',
     clockOut: '18:45',
     note: '',
@@ -80,13 +82,13 @@ export default function AttendanceLeaveModule() {
 
   const [markForm, setMarkForm] = useState({
     employeeId: visibleEmployees[0]?.id || currentUser.id,
-    date: '2026-12-11',
+    date: todayIst,
     status: 'Absent',
     note: '',
   });
 
   const [holidayForm, setHolidayForm] = useState({
-    date: '2026-12-26',
+    date: addDaysIso(todayIst, 14),
     name: '',
     type: 'Declared Holiday',
   });
@@ -274,7 +276,7 @@ export default function AttendanceLeaveModule() {
           <div className="flex items-start justify-between gap-3">
             <div>
               <p className="text-xs text-zinc-500 uppercase tracking-wider font-semibold">
-                Today’s Shift • Dec 11, 2026
+                Today’s Shift • {todayIst}
               </p>
               <h3 className="text-xl font-bold mt-1">
                 {clockedInToday ? `Active since ${clockInTime} IST` : 'Not Clocked In'}
@@ -324,8 +326,8 @@ export default function AttendanceLeaveModule() {
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-slate-200/60 dark:border-slate-800/60 pb-3">
         {[
-          { id: 'period', label: 'Attendance Sheet (Monthly / Weekly)' },
           { id: 'attendance', label: 'Daily Attendance Log' },
+          { id: 'period', label: 'Weekly & Monthly Tracking' },
           { id: 'absent', label: `Absent & Attendance Summary (${totalAbsentCount} Absent)` },
           { id: 'leaves', label: `Leave Requests (${visibleLeaves.length})` },
           { id: 'holidays', label: `Holidays & Declared (${holidays.length})` },
@@ -830,7 +832,7 @@ export default function AttendanceLeaveModule() {
               label="Status"
               value={markForm.status}
               onChange={(e) => setMarkForm({ ...markForm, status: e.target.value })}
-              options={['Absent', 'Present', 'Present (Grace)', 'Late', 'On Leave', 'Exempt']}
+              options={['Absent', 'Present', 'Present (Grace)', 'Late', 'On Leave', 'Regularized']}
             />
           </div>
           <InputField

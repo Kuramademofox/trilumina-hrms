@@ -104,6 +104,41 @@ function redactPrivateForManager(emp) {
   };
 }
 
+function getIstDate(dt = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(dt);
+}
+
+function getIstTime(dt = new Date()) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(dt);
+}
+
+function getIstDateTime(dt = new Date()) {
+  return `${getIstDate(dt)} ${getIstTime(dt)}`;
+}
+
+function addDaysIst(days) {
+  const dt = new Date(Date.now() + days * 86400000);
+  return getIstDate(dt);
+}
+
+function getIstMonthLabel(dt = new Date()) {
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    month: 'long',
+    year: 'numeric',
+  }).format(dt);
+}
+
 function toMins(hhmm) {
   if (!hhmm || !hhmm.includes(':')) return null;
   const [h, m] = hhmm.split(':').map(Number);
@@ -124,7 +159,7 @@ function computeAttendanceStatus(clockIn) {
 function computeWorkedDuration(clockIn, clockOut) {
   const s = toMins(clockIn);
   const e = toMins(clockOut);
-  if (s === null || e === null || e < s) return '8h 45m';
+  if (s === null || e === null || e < s) return '0h 00m';
   const diff = e - s;
   const hrs = Math.floor(diff / 60);
   const mins = diff % 60;
@@ -132,8 +167,7 @@ function computeWorkedDuration(clockIn, clockOut) {
 }
 
 async function addAudit(actor, action, target, severity = 'Info', ip = '127.0.0.1') {
-  const now = new Date();
-  const stamp = `${now.toISOString().slice(0, 10)} ${now.toTimeString().slice(0, 5)} IST`;
+  const stamp = `${getIstDateTime()} IST`;
   const id = `AUD-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 8999)}`;
   await execSql(
     'INSERT INTO audit_logs (id, timestamp, actor, action, target, severity, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -553,7 +587,7 @@ app.post('/api/employees', authMiddleware, async (req, res) => {
       b.workMode || 'Hybrid',
       'Full-Time',
       'Active',
-      '2026-12-10',
+      b.joinDate || getIstDate(),
       b.managerId || null,
       '#ea580c',
       b.profileImage || null,
@@ -794,30 +828,42 @@ app.delete('/api/employees/:id', authMiddleware, async (req, res) => {
 // --- ATTENDANCE & LEAVES ---
 app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
   const { action } = req.body || {};
-  const nowStr = new Date().toTimeString().slice(0, 5);
-  const today = '2026-12-10';
+  const nowStr = getIstTime();
+  const today = getIstDate();
   if (action === 'in') {
-    const id = `ATT-${Date.now().toString().slice(-4)}`;
+    const existingOpen = await queryOne(
+      "SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? AND clock_out = '—' ORDER BY id DESC LIMIT 1",
+      [req.user.id, today]
+    );
+    if (existingOpen) {
+      return res.status(409).json({ error: 'You are already clocked in for today. Click Clock Out when done.' });
+    }
+    const id = `ATT-${Date.now().toString().slice(-6)}`;
     const status = computeAttendanceStatus(nowStr);
-    const note = status === 'Present (Grace)' ? 'Within 15m grace (≤ 09:45)' : status === 'Late' ? 'Clock-in past 09:45 grace' : 'On-time Clock-In';
+    const note =
+      status === 'Present (Grace)'
+        ? 'Within 15m grace (≤ 09:45)'
+        : status === 'Late'
+        ? 'Clock-in past 09:45 grace'
+        : 'On-time Clock-In';
     await execSql(
       'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [id, req.user.id, today, nowStr, '—', 'In Progress', req.user.workMode || 'Studio', status, note]
     );
     await addAudit(`${req.user.name} (${req.user.id})`, `Clocked In at ${nowStr} (${status})`, req.user.id, 'Info', req.ip);
-    return res.json({ clockInTime: nowStr, status, id });
+    return res.json({ clockInTime: nowStr, status, id, date: today });
   } else {
     const openLog = await queryOne(
-      "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY id DESC LIMIT 1",
+      "SELECT * FROM attendance_logs WHERE employee_id = ? AND clock_out = '—' ORDER BY date DESC, id DESC LIMIT 1",
       [req.user.id]
     );
-    let worked = '8h 42m';
-    if (openLog) {
-      worked = computeWorkedDuration(openLog.clock_in, nowStr);
-      await execSql('UPDATE attendance_logs SET clock_out = ?, hours = ? WHERE id = ?', [nowStr, worked, openLog.id]);
+    if (!openLog) {
+      return res.status(400).json({ error: 'No active Clock-In session found' });
     }
+    const worked = computeWorkedDuration(openLog.clock_in, nowStr);
+    await execSql('UPDATE attendance_logs SET clock_out = ?, hours = ? WHERE id = ?', [nowStr, worked, openLog.id]);
     await addAudit(`${req.user.name} (${req.user.id})`, `Clocked Out at ${nowStr} (${worked})`, req.user.id, 'Info', req.ip);
-    return res.json({ clockOutTime: nowStr, worked });
+    return res.json({ clockOutTime: nowStr, worked, date: openLog.date });
   }
 });
 
@@ -837,25 +883,34 @@ app.post('/api/attendance/mark', authMiddleware, async (req, res) => {
   if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner, HR, or Manager can mark employee attendance/absent' });
   }
-  const { employeeId, date, status, note } = req.body || {};
+  const { employeeId, date, status, note, clockIn, clockOut } = req.body || {};
   if (!employeeId || !date || !status) {
     return res.status(400).json({ error: 'Employee, date, and status are required' });
   }
-  const id = `ATT-${Date.now().toString().slice(-5)}`;
   const isAbsentOrLeave = status === 'Absent' || status === 'On Leave';
+  const cIn = isAbsentOrLeave ? '—' : clockIn || (status === 'Late' ? '10:05' : status === 'Present (Grace)' ? '09:38' : '09:20');
+  const cOut = isAbsentOrLeave ? '—' : clockOut || '18:30';
+  const hrs = isAbsentOrLeave ? '0h 00m' : computeWorkedDuration(cIn, cOut);
+  const modeVal = status === 'Absent' ? 'Unplanned' : status === 'On Leave' ? 'Leave' : 'Studio';
+  const finalNote = note || `Marked ${status} by ${req.user.name}`;
+
+  const existing = await queryOne(
+    'SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? LIMIT 1',
+    [employeeId, date]
+  );
+  if (existing) {
+    await execSql(
+      'UPDATE attendance_logs SET clock_in = ?, clock_out = ?, hours = ?, mode = ?, status = ?, note = ? WHERE id = ?',
+      [cIn, cOut, hrs, modeVal, status, finalNote, existing.id]
+    );
+    await addAudit(`${req.user.name} (${req.user.id})`, `Updated ${date} to ${status} for ${employeeId}`, employeeId, 'Info', req.ip);
+    return res.json({ id: existing.id, updated: true });
+  }
+
+  const id = `ATT-${Date.now().toString().slice(-6)}`;
   await execSql(
     'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [
-      id,
-      employeeId,
-      date,
-      isAbsentOrLeave ? '—' : '09:30',
-      isAbsentOrLeave ? '—' : '18:30',
-      isAbsentOrLeave ? '0h 00m' : '9h 00m',
-      isAbsentOrLeave ? 'Unplanned' : 'Studio',
-      status,
-      note || `Marked ${status} by ${req.user.name}`,
-    ]
+    [id, employeeId, date, cIn, cOut, hrs, modeVal, status, finalNote]
   );
   await addAudit(`${req.user.name} (${req.user.id})`, `Marked ${status} on ${date} for ${employeeId}`, employeeId, 'Info', req.ip);
   return res.status(201).json({ id });
@@ -906,7 +961,7 @@ app.post('/api/leaves', authMiddleware, async (req, res) => {
   const id = `LR-${Math.floor(500 + Math.random() * 499)}`;
   await execSql(
     'INSERT INTO leave_requests (id, employee_id, type, from_date, to_date, days, reason, status, applied_on, approver_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, req.user.id, type, from, to, Number(days) || 1, reason || 'Time off', 'Pending', '2026-12-10', req.user.managerId || 'TRI-001']
+    [id, req.user.id, type, from, to, Number(days) || 1, reason || 'Time off', 'Pending', getIstDate(), req.user.managerId || 'TRI-001']
   );
   await addAudit(`${req.user.name} (${req.user.id})`, `Applied ${type} (${days}d)`, id, 'Info', req.ip);
   return res.status(201).json({ id });
@@ -958,15 +1013,17 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
   if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner or HR can run monthly payroll' });
   }
-  const { month = 'December 2026', payDate = '2026-12-31' } = req.body || {};
+  const month = req.body?.month || getIstMonthLabel();
+  const payDate = req.body?.payDate || getIstDate();
+  const monthPrefix = /^\d{4}-\d{2}/.test(payDate) ? payDate.slice(0, 7) : getIstDate().slice(0, 7);
   const activeEmps = await queryAll("SELECT * FROM employees WHERE is_active = 1 AND rbac_role != 'Owner'");
   let generatedCount = 0;
 
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
     const absRow = await queryOne(
-      "SELECT COUNT(*) as cnt FROM attendance_logs WHERE employee_id = ? AND status = 'Absent'",
-      [emp.id]
+      "SELECT COUNT(*) as cnt FROM attendance_logs WHERE employee_id = ? AND status = 'Absent' AND date LIKE ?",
+      [emp.id, `${monthPrefix}%`]
     );
     const lopDays = Number(absRow?.cnt || 0);
     const paidDays = Math.max(0, 30 - lopDays);
@@ -1019,7 +1076,7 @@ app.post('/api/documents', authMiddleware, async (req, res) => {
   const status = ADMIN_HR_ROLES.has(req.user.rbacRole) ? 'Verified' : 'Pending Review';
   await execSql(
     'INSERT INTO documents (id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, b.title, b.category, ownerId, req.user.name, '2026-12-10', '1.2 MB', 'PDF', status, b.accessLevel || 'Confidential', b.expiryDate || '—', b.summary || '']
+    [id, b.title, b.category, ownerId, req.user.name, getIstDate(), '1.2 MB', 'PDF', status, b.accessLevel || 'Confidential', b.expiryDate || '—', b.summary || '']
   );
   await addAudit(`${req.user.name} (${req.user.id})`, `Uploaded Document ${id}`, ownerId, 'Info', req.ip);
   return res.status(201).json({ id });
@@ -1039,11 +1096,12 @@ app.post('/api/tickets', authMiddleware, async (req, res) => {
   const b = req.body || {};
   const id = `TKT-${Math.floor(910 + Math.random() * 89)}`;
   const assigneeId = b.category === 'Payroll & Tax' ? 'TRI-007' : b.category === 'IT & Assets' ? 'TRI-006' : 'TRI-003';
-  const nowStr = '2026-12-10 03:05';
+  const nowStr = getIstDateTime();
+  const slaDue = `${addDaysIst(2)} 18:00`;
   const comments = [{ author: req.user.name, time: nowStr, text: b.description || 'Opened ticket.' }];
   await execSql(
     'INSERT INTO tickets (id, title, category, priority, status, requester_id, assignee_id, created_at, sla_due, description, comments_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, b.title, b.category, b.priority || 'Medium', 'Open', req.user.id, assigneeId, nowStr, '2026-12-12 18:00', b.description || '', JSON.stringify(comments)]
+    [id, b.title, b.category, b.priority || 'Medium', 'Open', req.user.id, assigneeId, nowStr, slaDue, b.description || '', JSON.stringify(comments)]
   );
   await addAudit(`${req.user.name} (${req.user.id})`, `Created HR Ticket ${id}`, b.category, 'Info', req.ip);
   return res.status(201).json({ id });
@@ -1185,7 +1243,7 @@ app.post('/api/timesheets', authMiddleware, async (req, res) => {
   const id = `TS-${Math.floor(310 + Math.random() * 689)}`;
   await execSql(
     'INSERT INTO timesheets (id, employee_id, date, project, task, hours, billable, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, req.user.id, b.date || '2026-12-10', b.project, b.task, Number(b.hours) || 1, b.billable ? 1 : 0, 'Submitted']
+    [id, req.user.id, b.date || getIstDate(), b.project, b.task, Number(b.hours) || 1, b.billable ? 1 : 0, 'Submitted']
   );
   return res.status(201).json({ id });
 });
@@ -1279,9 +1337,11 @@ app.post('/api/assets', authMiddleware, async (req, res) => {
   }
   const b = req.body || {};
   const id = `AST-${Math.floor(510 + Math.random() * 489)}`;
+  const todayDate = getIstDate();
+  const warrantyEnd = `${Number(todayDate.slice(0, 4)) + 3}${todayDate.slice(4)}`;
   await execSql(
     'INSERT INTO assets (id, name, category, serial, assigned_to, assigned_date, condition, warranty_end) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, b.name, b.category || 'Laptop', b.serial || `TRIL-${Date.now().toString().slice(-5)}`, b.assignedTo, '2026-12-10', b.condition || 'New', '2029-12-10']
+    [id, b.name, b.category || 'Laptop', b.serial || `TECH-${Date.now().toString().slice(-5)}`, b.assignedTo, todayDate, b.condition || 'New', warrantyEnd]
   );
   return res.status(201).json({ id });
 });

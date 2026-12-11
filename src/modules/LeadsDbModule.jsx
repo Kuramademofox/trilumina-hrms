@@ -13,6 +13,7 @@ import {
   formatINR,
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
+import { getTodayIst, addDaysIso } from '../utils/istDate';
 
 const STAGES = ['All', 'New', 'Contacted', 'Qualified', 'Proposal', 'Won', 'Lost'];
 
@@ -42,7 +43,7 @@ export default function LeadsDbModule() {
     stage: 'New',
     valueInr: 1000000,
     ownerId: staffEmployees[0]?.id || currentUser.id,
-    followUp: '2026-12-16',
+    followUp: addDaysIso(getTodayIst(), 5),
     notes: '',
   });
 

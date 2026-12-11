@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
-import { Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck, KeyRound } from 'lucide-react';
+import React, { useRef, useState } from 'react';
+import { Lock, Mail, Eye, EyeOff, ArrowRight, ShieldCheck, Users } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { COMPANY_INFO } from '../data/mockData';
 import { Button } from './UI';
 
-const SAMPLE_ACCOUNTS = [
+const TEAM_DIRECTORY_HINTS = [
   { role: 'Owner', name: 'Vikram Sharma', email: 'vikram@techinfo.co', badge: 'bg-indigo-100 text-indigo-700 border-indigo-200' },
   { role: 'HR', name: 'Ayesha', email: 'ayesha@techinfo.co', badge: 'bg-fuchsia-100 text-fuchsia-700 border-fuchsia-200' },
   { role: 'Manager', name: 'Naveen', email: 'naveen@techinfo.co', badge: 'bg-amber-100 text-amber-800 border-amber-200' },
@@ -21,9 +21,15 @@ export default function LoginPage() {
   const [showPwd, setShowPwd] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const passwordInputRef = useRef(null);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!password) {
+      setError('Please enter your password to sign in.');
+      passwordInputRef.current?.focus();
+      return;
+    }
     setError('');
     setLoading(true);
     try {
@@ -35,10 +41,12 @@ export default function LoginPage() {
     }
   };
 
-  const fillDemo = (demoEmail) => {
-    setEmail(demoEmail);
-    setPassword('Trilumina@2026');
+  // Never auto-fill passwords when selecting an email — always require manual password entry
+  const selectWorkEmail = (selectedEmail) => {
+    setEmail(selectedEmail);
+    setPassword('');
     setError('');
+    setTimeout(() => passwordInputRef.current?.focus(), 0);
   };
 
   return (
@@ -71,7 +79,7 @@ export default function LoginPage() {
 
           <div>
             <p className={`text-[11px] font-semibold uppercase tracking-[0.18em] mb-2.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
-              Trilumina Studio Workspace
+              Workspace Access
             </p>
             <h1 className="text-3xl sm:text-4xl font-serif font-medium tracking-tight leading-[1.15]">
               Where thoughtful teams do their{' '}
@@ -79,7 +87,7 @@ export default function LoginPage() {
             </h1>
           </div>
 
-          {/* Quick Directory Reference for Testing */}
+          {/* Work Email Directory (password never auto-filled) */}
           <div
             className={`p-4 rounded-2xl border space-y-3 ${
               isDark
@@ -89,16 +97,16 @@ export default function LoginPage() {
           >
             <div className="flex items-center justify-between">
               <span className={`text-[11px] font-semibold uppercase tracking-wider inline-flex items-center gap-1.5 ${isDark ? 'text-indigo-300' : 'text-indigo-700'}`}>
-                <KeyRound className="w-3.5 h-3.5" /> Employee Accounts (Click to Fill)
+                <Users className="w-3.5 h-3.5" /> Work Email Directory (Password Required)
               </span>
             </div>
 
             <div className="space-y-1.5">
-              {SAMPLE_ACCOUNTS.map((acc) => (
+              {TEAM_DIRECTORY_HINTS.map((acc) => (
                 <button
                   key={acc.email}
                   type="button"
-                  onClick={() => fillDemo(acc.email)}
+                  onClick={() => selectWorkEmail(acc.email)}
                   className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer transition-all ${
                     email === acc.email
                       ? 'border-indigo-500 bg-indigo-500/15 shadow-xs'
@@ -132,7 +140,7 @@ export default function LoginPage() {
           <div>
             <h2 className="text-xl font-serif font-medium">Employee Sign In</h2>
             <p className="text-xs text-slate-500 mt-1">
-              Authenticated against Trilumina Turso Cloud HR Database
+              Enter your work email and personal password
             </p>
           </div>
 
@@ -142,7 +150,7 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4">
             <label className="block">
               <span className="block text-xs font-medium mb-1.5 text-slate-500">Work Email</span>
               <div className="relative">
@@ -150,8 +158,12 @@ export default function LoginPage() {
                 <input
                   type="email"
                   required
+                  autoComplete="off"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setPassword('');
+                  }}
                   placeholder="you@techinfo.co"
                   className={`w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm outline-none focus:border-indigo-500 ${
                     isDark
@@ -167,8 +179,10 @@ export default function LoginPage() {
               <div className="relative">
                 <Lock className="w-4 h-4 text-indigo-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
+                  ref={passwordInputRef}
                   type={showPwd ? 'text' : 'password'}
                   required
+                  autoComplete="new-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Enter your password"

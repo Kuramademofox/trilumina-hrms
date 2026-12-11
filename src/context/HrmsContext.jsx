@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { api, getToken, setToken } from '../api/client';
+import { getTodayIst } from '../utils/istDate';
 
 const HrmsContext = createContext(null);
 
@@ -205,7 +206,7 @@ export function HrmsProvider({ children }) {
   }, [refreshData, notify]);
 
   const openShiftLog = attendanceLogs.find(
-    (a) => a.employeeId === currentUser?.id && a.date === '2026-12-10' && a.clockOut === '—'
+    (a) => a.employeeId === currentUser?.id && a.date === getTodayIst() && a.clockOut === '—'
   );
   const clockedInToday = Boolean(openShiftLog);
   const clockInTime = openShiftLog?.clockIn || '—';

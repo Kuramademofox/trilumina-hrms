@@ -22,6 +22,7 @@ import {
   formatINR,
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
+import { getCurrentMonthLabelIst, getMonthEndIsoIst } from '../utils/istDate';
 
 function calcTaxOld(gross, sec80c, sec80d, hraExempt) {
   const stdDed = 50000;
@@ -68,7 +69,7 @@ export default function PayrollTaxModule() {
   );
   const [activeSlip, setActiveSlip] = useState(null);
   const [runModal, setRunModal] = useState(false);
-  const [runForm, setRunForm] = useState({ month: 'December 2026', payDate: '2026-12-31' });
+  const [runForm, setRunForm] = useState({ month: getCurrentMonthLabelIst(), payDate: getMonthEndIsoIst() });
   const [runningPayroll, setRunningPayroll] = useState(false);
 
   const targetEmp =

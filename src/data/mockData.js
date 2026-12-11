@@ -443,38 +443,39 @@ export const SHIFT_POLICY = {
   endTime: '18:30',
 };
 
-// Exact December 1–11, 2026 attendance ledger matching the 9-employee sheet
-const DEC_SHEET_ROWS = [
-  ['2026-12-01', { 'TRI-002': 'AB', 'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'P', 'TRI-007': 'EX', 'TRI-008': 'EX', 'TRI-009': 'EX', 'TRI-010': 'EX' }],
-  ['2026-12-02', { 'TRI-002': 'P',  'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'P', 'TRI-007': 'EX', 'TRI-008': 'EX', 'TRI-009': 'EX', 'TRI-010': 'EX' }],
-  ['2026-12-03', { 'TRI-002': 'P',  'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'P', 'TRI-007': 'EX', 'TRI-008': 'EX', 'TRI-009': 'EX', 'TRI-010': 'EX' }],
-  ['2026-12-04', { 'TRI-002': 'P',  'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'P', 'TRI-007': 'EX', 'TRI-008': 'EX', 'TRI-009': 'EX', 'TRI-010': 'EX' }],
-  ['2026-12-07', { 'TRI-002': 'P',  'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'P', 'TRI-007': 'P',  'TRI-008': 'P',  'TRI-009': 'P',  'TRI-010': 'EX' }],
-  ['2026-12-08', { 'TRI-002': 'P',  'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'P', 'TRI-007': 'P',  'TRI-008': 'P',  'TRI-009': 'P',  'TRI-010': 'EX' }],
-  ['2026-12-09', { 'TRI-002': 'P',  'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'P', 'TRI-007': 'P',  'TRI-008': 'P',  'TRI-009': 'P',  'TRI-010': 'EX' }],
-  ['2026-12-10', { 'TRI-002': 'P',  'TRI-003': 'P', 'TRI-004': 'P', 'TRI-005': 'P', 'TRI-006': 'AB', 'TRI-007': 'P', 'TRI-008': 'P',  'TRI-009': 'P',  'TRI-010': 'P' }],
-  ['2026-12-11', { 'TRI-002': 'AB', 'TRI-003': 'L1H', 'TRI-004': 'L', 'TRI-005': 'P', 'TRI-006': 'AB', 'TRI-007': 'P', 'TRI-008': 'AB', 'TRI-009': 'AB', 'TRI-010': 'AB' }],
-];
+export const INITIAL_ATTENDANCE_LOGS = [
+  // Dec 11, 2026
+  { id: 'ATT-101', employeeId: 'TRI-002', date: '2026-12-11', clockIn: '09:18', clockOut: '18:30', hours: '9h 12m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-102', employeeId: 'TRI-003', date: '2026-12-11', clockIn: '09:42', clockOut: '18:35', hours: '8h 53m', mode: 'Hybrid', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45)' },
+  { id: 'ATT-103', employeeId: 'TRI-004', date: '2026-12-11', clockIn: '09:55', clockOut: '18:45', hours: '8h 50m', mode: 'On-Site', status: 'Late', note: 'Past 09:45 grace cutoff' },
+  { id: 'ATT-104', employeeId: 'TRI-005', date: '2026-12-11', clockIn: '09:12', clockOut: '18:20', hours: '9h 08m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-105', employeeId: 'TRI-006', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Sick leave request pending' },
+  { id: 'ATT-106', employeeId: 'TRI-007', date: '2026-12-11', clockIn: '09:24', clockOut: '18:30', hours: '9h 06m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-107', employeeId: 'TRI-008', date: '2026-12-11', clockIn: '09:29', clockOut: '18:30', hours: '9h 01m', mode: 'Remote', status: 'Present', note: '' },
+  { id: 'ATT-108', employeeId: 'TRI-009', date: '2026-12-11', clockIn: '09:38', clockOut: '18:35', hours: '8h 57m', mode: 'Hybrid', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45)' },
+  { id: 'ATT-109', employeeId: 'TRI-010', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Dental appointment pending approval' },
 
-let attCounter = 101;
-export const INITIAL_ATTENDANCE_LOGS = DEC_SHEET_ROWS.flatMap(([date, cols]) =>
-  Object.entries(cols).map(([employeeId, code]) => {
-    const id = `ATT-${attCounter++}`;
-    if (code === 'AB') {
-      return { id, employeeId, date, clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (AB)' };
-    }
-    if (code === 'EX') {
-      return { id, employeeId, date, clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Exempt', status: 'Exempt', note: 'Pre-join / Exempt' };
-    }
-    if (code === 'L1H') {
-      return { id, employeeId, date, clockIn: '10:30', clockOut: '18:30', hours: '8h 00m', mode: 'Studio', status: 'Late', note: 'P(1Hr Late)' };
-    }
-    if (code === 'L') {
-      return { id, employeeId, date, clockIn: '09:55', clockOut: '18:30', hours: '8h 35m', mode: 'On-Site', status: 'Late', note: 'P(Late)' };
-    }
-    return { id, employeeId, date, clockIn: '09:15', clockOut: '18:30', hours: '9h 15m', mode: 'Studio', status: 'Present', note: '' };
-  })
-).reverse();
+  // Dec 10, 2026
+  { id: 'ATT-110', employeeId: 'TRI-002', date: '2026-12-10', clockIn: '09:15', clockOut: '18:30', hours: '9h 15m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-111', employeeId: 'TRI-003', date: '2026-12-10', clockIn: '09:20', clockOut: '18:30', hours: '9h 10m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-112', employeeId: 'TRI-004', date: '2026-12-10', clockIn: '09:25', clockOut: '18:35', hours: '9h 10m', mode: 'On-Site', status: 'Present', note: '' },
+  { id: 'ATT-113', employeeId: 'TRI-005', date: '2026-12-10', clockIn: '09:10', clockOut: '18:25', hours: '9h 15m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-114', employeeId: 'TRI-006', date: '2026-12-10', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent without prior leave' },
+  { id: 'ATT-115', employeeId: 'TRI-007', date: '2026-12-10', clockIn: '09:28', clockOut: '18:30', hours: '9h 02m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-116', employeeId: 'TRI-008', date: '2026-12-10', clockIn: '09:22', clockOut: '18:32', hours: '9h 10m', mode: 'Remote', status: 'Present', note: '' },
+  { id: 'ATT-117', employeeId: 'TRI-009', date: '2026-12-10', clockIn: '09:34', clockOut: '18:40', hours: '9h 06m', mode: 'Hybrid', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45)' },
+  { id: 'ATT-118', employeeId: 'TRI-010', date: '2026-12-10', clockIn: '09:16', clockOut: '18:20', hours: '9h 04m', mode: 'On-Site', status: 'Present', note: '' },
+
+  // Dec 9, 2026
+  { id: 'ATT-119', employeeId: 'TRI-002', date: '2026-12-09', clockIn: '09:14', clockOut: '18:30', hours: '9h 16m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-120', employeeId: 'TRI-003', date: '2026-12-09', clockIn: '09:26', clockOut: '18:35', hours: '9h 09m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-121', employeeId: 'TRI-004', date: '2026-12-09', clockIn: '09:19', clockOut: '18:30', hours: '9h 11m', mode: 'On-Site', status: 'Present', note: '' },
+  { id: 'ATT-122', employeeId: 'TRI-005', date: '2026-12-09', clockIn: '09:08', clockOut: '18:22', hours: '9h 14m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-123', employeeId: 'TRI-006', date: '2026-12-09', clockIn: '09:44', clockOut: '18:45', hours: '9h 01m', mode: 'On-Site', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45)' },
+  { id: 'ATT-124', employeeId: 'TRI-007', date: '2026-12-09', clockIn: '09:21', clockOut: '18:30', hours: '9h 09m', mode: 'Hybrid', status: 'Present', note: '' },
+  { id: 'ATT-125', employeeId: 'TRI-008', date: '2026-12-09', clockIn: '10:02', clockOut: '18:50', hours: '8h 48m', mode: 'Remote', status: 'Late', note: 'Past 09:45 grace cutoff' },
+  { id: 'ATT-126', employeeId: 'TRI-009', date: '2026-12-09', clockIn: '09:17', clockOut: '18:28', hours: '9h 11m', mode: 'Hybrid', status: 'Present', note: '' },
+];
 
 export const INITIAL_LEAVE_REQUESTS = [
   {

@@ -333,8 +333,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       await refreshData();
       notify(
         clockedInToday
-          ? `Clocked out at ${res.clockOutTime} IST`
-          : `Clocked in at ${res.clockInTime} IST`
+          ? `Clocked out at ${res.clockOutTime} IST (${res.worked})`
+          : `Clocked in at ${res.clockInTime} IST (${res.status})`
       );
     } catch (err) {
       notify(err.message, 'error');
@@ -494,20 +494,6 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
-
-            {isOwner && (
-              <button
-                onClick={resetDemoData}
-                title="Reset Turso Cloud database to defaults"
-                className={`p-2 rounded-xl border cursor-pointer ${
-                  isDark
-                    ? 'bg-[#121826] border-[#252f44] text-slate-300'
-                    : 'bg-white border-indigo-200 text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-            )}
           </div>
         </header>
 

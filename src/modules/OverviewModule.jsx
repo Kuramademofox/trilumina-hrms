@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
+import { getTodayIst } from '../utils/istDate';
 import { Card, StatCard, Badge, Button, Avatar } from '../components/UI';
 import { DonutChart, BarChart, AreaTrendChart } from '../components/Charts';
 import { TodoWidget } from './TodoListModule';
@@ -78,7 +79,7 @@ export default function OverviewModule() {
   );
 
   const presentToday = visibleLogs.filter(
-    (a) => a.date === '2026-12-10' && a.status !== 'On Leave' && a.status !== 'Absent'
+    (a) => a.date === getTodayIst() && a.status !== 'On Leave' && a.status !== 'Absent'
   ).length;
   const pendingKycCount = staffEmployees.filter((e) => !e.statutory.kycVerified).length;
 

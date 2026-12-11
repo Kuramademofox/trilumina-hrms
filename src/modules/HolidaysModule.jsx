@@ -10,6 +10,7 @@ import {
   InputField,
   SelectField,
 } from '../components/UI';
+import { getTodayIst, addDaysIso } from '../utils/istDate';
 
 function formatDisplayDate(iso) {
   if (!iso) return '—';
@@ -33,7 +34,7 @@ export default function HolidaysModule() {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({
     name: '',
-    date: '2026-12-26',
+    date: addDaysIso(getTodayIst(), 14),
     type: 'Declared Holiday',
   });
 
