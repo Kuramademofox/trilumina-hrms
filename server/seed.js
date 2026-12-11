@@ -93,15 +93,7 @@ const ROLE_BY_EMP_ID = {
 };
 
 export async function backfillMissingAttendance() {
-  const attAbsent = await queryOne("SELECT COUNT(*) as cnt FROM attendance_logs WHERE status = 'Absent'");
-  if (Number(attAbsent?.cnt || 0) === 0) {
-    for (const a of INITIAL_ATTENDANCE_LOGS) {
-      await execSql(
-        'INSERT OR IGNORE INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [a.id, a.employeeId, a.date, a.clockIn, a.clockOut, a.hours, a.mode, a.status, a.note]
-      );
-    }
-  }
+  // Sample attendance logs are intentionally omitted so attendance_logs reflects only real live punches and Owner marks.
   const holCount = await queryOne('SELECT COUNT(*) as cnt FROM holidays');
   if (Number(holCount?.cnt || 0) === 0) {
     for (let i = 0; i < HOLIDAYS_2026.length; i++) {

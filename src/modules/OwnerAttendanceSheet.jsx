@@ -6,6 +6,11 @@ import {
   Printer,
   Lock,
   Utensils,
+  Clock,
+  Coffee,
+  Table2,
+  ListChecks,
+  Edit3,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -93,8 +98,37 @@ function getMonthDays(monthIso) {
   });
 }
 
-function downloadOwnerSheetCsv(monthLabel, monthDays, rows) {
+function formatBreakLabel(log) {
+  if (!log) return '—';
+  const mins = Number(log.breakMinutes || 0);
+  if (log.breakStartedAt) return `${mins}m (On Break)`;
+  if (mins > 0) return `${mins}m`;
+  if (log.hours && log.hours !== '0h 00m' && log.hours !== 'In Progress') return '1h Lunch Exempt';
+  return '—';
+}
+
+function formatCellPunchSummary(cell) {
+  if (!cell.log) return cell.code || '';
+  const { clockIn, clockOut, hours } = cell.log;
+  const punch = clockIn && clockIn !== '—' ? `${clockIn}–${clockOut || '—'}` : '';
+  const brk = Number(cell.log.breakMinutes || 0) > 0 ? `, Brk ${cell.log.breakMinutes}m` : '';
+  const hrs = hours && hours !== '0h 00m' ? `, ${hours}` : '';
+  return punch ? `${cell.code} (${punch}${brk}${hrs})` : cell.code || '';
+}
+
+function triggerCsvDownload(filename, header, dataRows) {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const lines = [header.map(esc).join(','), ...dataRows.map((row) => row.map(esc).join(','))];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function downloadOwnerSheetCsv(monthLabel, monthDays, rows) {
   const header = [
     'Employee ID',
     'Employee Name',
@@ -109,34 +143,61 @@ function downloadOwnerSheetCsv(monthLabel, monthDays, rows) {
     'Net Hours (ex-1h Lunch)',
     'Attendance %',
   ];
-  const lines = [
-    header.map(esc).join(','),
-    ...rows.map((r) =>
-      [
-        r.emp.id,
-        r.emp.name,
-        r.emp.role,
-        r.emp.department,
-        ...r.cells.map((c) => c.code || ''),
-        r.counts.P,
-        r.counts.AB,
-        r.counts.PL,
-        r.counts.L,
-        r.counts.H,
-        r.netHoursLabel,
-        `${r.attendancePct}%`,
-      ]
-        .map(esc)
-        .join(',')
-    ),
+  const dataRows = rows.map((r) => [
+    r.emp.id,
+    r.emp.name,
+    r.emp.role,
+    r.emp.department,
+    ...r.cells.map((c) => formatCellPunchSummary(c)),
+    r.counts.P,
+    r.counts.AB,
+    r.counts.PL,
+    r.counts.L,
+    r.counts.H,
+    r.netHoursLabel,
+    `${r.attendancePct}%`,
+  ]);
+  triggerCsvDownload(
+    `owner-attendance-sheet-${monthLabel.replace(/\s+/g, '-').toLowerCase()}.csv`,
+    header,
+    dataRows
+  );
+}
+
+function downloadDetailedPunchesCsv(monthLabel, detailedLogs) {
+  const header = [
+    'Date',
+    'Employee ID',
+    'Employee Name',
+    'Department',
+    'Sheet Code',
+    'Status',
+    'Clock In (IST)',
+    'Clock Out (IST)',
+    'Break',
+    'Net Hours (ex-1h Lunch)',
+    'Work Mode',
+    'Notes',
   ];
-  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `owner-attendance-sheet-${monthLabel.replace(/\s+/g, '-').toLowerCase()}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const dataRows = detailedLogs.map((item) => [
+    item.date,
+    item.emp.id,
+    item.emp.name,
+    item.emp.department,
+    item.code,
+    item.status,
+    item.clockIn || '—',
+    item.clockOut || '—',
+    formatBreakLabel(item),
+    item.hours || '—',
+    item.mode || '—',
+    item.note || '',
+  ]);
+  triggerCsvDownload(
+    `owner-punch-details-${monthLabel.replace(/\s+/g, '-').toLowerCase()}.csv`,
+    header,
+    dataRows
+  );
 }
 
 export default function OwnerAttendanceSheet() {
@@ -153,6 +214,9 @@ export default function OwnerAttendanceSheet() {
 
   const isLight = theme === 'light';
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthIsoIst);
+  const [viewMode, setViewMode] = useState('matrix'); // 'matrix' | 'details'
+  const [empFilter, setEmpFilter] = useState('ALL');
+  const [showCellTimes, setShowCellTimes] = useState(true);
   const [comments, setComments] = useState(
     '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), H (Weekend / US Holiday).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.\n• Late logins incur 0% salary deduction; AB & L incur 4.55% LOP per day.'
   );
@@ -166,6 +230,9 @@ export default function OwnerAttendanceSheet() {
     clockIn: '09:20',
     clockOut: '18:20',
     note: '',
+    breakLabel: '—',
+    hoursLabel: '—',
+    modeLabel: '—',
     plUsedOtherDates: 0,
   });
 
@@ -221,6 +288,20 @@ export default function OwnerAttendanceSheet() {
       };
     });
   }, [staffEmployees, monthDays, logLookup, holidaySet]);
+
+  const detailedLogs = useMemo(() => {
+    const empById = Object.fromEntries(staffEmployees.map((e) => [e.id, e]));
+    return attendanceLogs
+      .filter((l) => String(l.date).startsWith(selectedMonth) && empById[l.employeeId])
+      .filter((l) => empFilter === 'ALL' || l.employeeId === empFilter)
+      .map((l) => {
+        const dow = new Date(`${l.date}T00:00:00Z`).getUTCDay();
+        const isOff = dow === 0 || dow === 6 || holidaySet.has(l.date);
+        const code = mapLogToSheetCode(l, isOff) || 'P';
+        return { ...l, emp: empById[l.employeeId], code };
+      })
+      .sort((a, b) => (a.date === b.date ? a.emp.name.localeCompare(b.emp.name) : b.date.localeCompare(a.date)));
+  }, [attendanceLogs, staffEmployees, selectedMonth, empFilter, holidaySet]);
 
   const monthlyStats = useMemo(() => {
     const workingDaysInMonth = monthDays.filter(
@@ -301,6 +382,9 @@ export default function OwnerAttendanceSheet() {
       clockIn: log?.clockIn && log.clockIn !== '—' ? log.clockIn : '09:20',
       clockOut: log?.clockOut && log.clockOut !== '—' ? log.clockOut : '18:20',
       note: log?.note || '',
+      breakLabel: formatBreakLabel(log),
+      hoursLabel: log?.hours || '—',
+      modeLabel: log?.mode || emp.workMode || '—',
       plUsedOtherDates,
     });
     setEditModal(true);
@@ -343,7 +427,14 @@ export default function OwnerAttendanceSheet() {
               variant="secondary"
               onClick={() => downloadOwnerSheetCsv(monthLabel, monthDays, employeeRows)}
             >
-              <Download className="w-3.5 h-3.5" /> Export CSV
+              <Download className="w-3.5 h-3.5" /> Matrix CSV
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => downloadDetailedPunchesCsv(monthLabel, detailedLogs)}
+            >
+              <Download className="w-3.5 h-3.5" /> Punch Details CSV
             </Button>
             <Button size="sm" variant="secondary" onClick={() => window.print()}>
               <Printer className="w-3.5 h-3.5" /> Print
@@ -354,6 +445,63 @@ export default function OwnerAttendanceSheet() {
 
       {/* Top Metadata Strip + Legend */}
       <Card className="p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 no-print">
+          <div className="inline-flex rounded-xl border border-indigo-400/25 p-1 bg-indigo-500/5">
+            <button
+              type="button"
+              onClick={() => setViewMode('matrix')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                viewMode === 'matrix'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-slate-500 hover:text-indigo-400'
+              }`}
+            >
+              <Table2 className="w-3.5 h-3.5" /> Sheet Matrix ({employeeRows.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('details')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors ${
+                viewMode === 'details'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-slate-500 hover:text-indigo-400'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5" /> Actual Punch Details ({detailedLogs.length})
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {viewMode === 'matrix' ? (
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-500 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showCellTimes}
+                  onChange={(e) => setShowCellTimes(e.target.checked)}
+                  className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                />
+                Show Clock-In / Net Hrs in Cells
+              </label>
+            ) : (
+              <select
+                value={empFilter}
+                onChange={(e) => setEmpFilter(e.target.value)}
+                className={`px-3 py-1.5 rounded-xl border text-xs outline-none ${
+                  isLight
+                    ? 'bg-white border-slate-200 text-slate-800'
+                    : 'bg-[#101425] border-indigo-400/25 text-slate-100'
+                }`}
+              >
+                <option value="ALL">All Staff ({staffEmployees.length})</option>
+                {staffEmployees.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.name} ({e.department})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div
             className={`rounded-xl border p-3 ${
@@ -422,133 +570,224 @@ export default function OwnerAttendanceSheet() {
         </div>
       </Card>
 
-      {/* Main Banded Spreadsheet Table (Days 1..31) */}
-      <Card className="overflow-x-auto">
-        <table className="w-full border-collapse text-xs">
-          <thead>
-            <tr className="bg-gradient-to-r from-[#1e3a5f] to-[#1e293b] text-white">
-              <th className="px-3 py-2.5 text-left sticky left-0 z-20 bg-[#1e3a5f] min-w-[195px] border-r border-white/15">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-200 block">
-                  Employee Name
-                </span>
-                <span className="text-sm font-bold">{monthHeading}</span>
-              </th>
-              {monthDays.map((d) => (
-                <th
-                  key={d.day}
-                  className={`px-1 py-2 text-center min-w-[32px] border-r border-white/10 font-mono text-[11px] ${
-                    d.isWeekend || holidaySet.has(d.date) ? 'bg-amber-400/20 text-amber-200' : ''
-                  }`}
-                >
-                  {d.day}
+      {/* Main Banded Spreadsheet Table OR Actual Punch Details Table */}
+      {viewMode === 'matrix' ? (
+        <Card className="overflow-x-auto">
+          <table className="w-full border-collapse text-xs">
+            <thead>
+              <tr className="bg-gradient-to-r from-[#1e3a5f] to-[#1e293b] text-white">
+                <th className="px-3 py-2.5 text-left sticky left-0 z-20 bg-[#1e3a5f] min-w-[195px] border-r border-white/15">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-sky-200 block">
+                    Employee Name
+                  </span>
+                  <span className="text-sm font-bold">{monthHeading}</span>
                 </th>
+                {monthDays.map((d) => (
+                  <th
+                    key={d.day}
+                    className={`px-1 py-2 text-center ${showCellTimes ? 'min-w-[44px]' : 'min-w-[32px]'} border-r border-white/10 font-mono text-[11px] ${
+                      d.isWeekend || holidaySet.has(d.date) ? 'bg-amber-400/20 text-amber-200' : ''
+                    }`}
+                  >
+                    {d.day}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+
+            <tbody>
+              {employeeRows.map(({ emp, cells, counts, netHoursLabel, attendancePct }) => (
+                <React.Fragment key={emp.id}>
+                  {/* Row 1: Employee + Colored Day Cells */}
+                  <tr className="border-t border-slate-300/60 dark:border-indigo-400/20">
+                    <td
+                      className={`px-3 py-2 sticky left-0 z-10 border-r ${
+                        isLight
+                          ? 'bg-white border-slate-200'
+                          : 'bg-[#121629] border-indigo-400/20'
+                      }`}
+                    >
+                      <p className="font-bold text-xs">{emp.name}</p>
+                      <p className="text-[10px] text-slate-500 truncate max-w-[180px]">
+                        {emp.role} • {emp.department}
+                      </p>
+                    </td>
+
+                    {cells.map((c) => {
+                      const meta = c.code ? CODE_META[c.code] : null;
+                      const punchTime =
+                        showCellTimes && c.log && c.log.clockIn && c.log.clockIn !== '—'
+                          ? c.log.clockIn
+                          : null;
+                      return (
+                        <td
+                          key={c.date}
+                          onClick={() => openCellEditor(emp, c)}
+                          title={
+                            c.log
+                              ? `${emp.name} (${c.date}): ${c.log.status} • In ${c.log.clockIn} – Out ${c.log.clockOut} • Break: ${formatBreakLabel(c.log)} • Net: ${c.log.hours}${c.log.note ? ` • Note: ${c.log.note}` : ''}`
+                              : `${emp.name} (${c.date}): ${c.isWeekend ? 'Weekend (Exempted)' : holidaySet.has(c.date) ? 'US Holiday (Exempted)' : 'Click to mark P / AB / PL / L'}`
+                          }
+                          className={`p-0.5 text-center border-r border-slate-200/60 dark:border-indigo-400/10 ${
+                            c.isWeekend || holidaySet.has(c.date) ? 'cursor-default' : 'cursor-pointer'
+                          } relative group ${
+                            meta ? '' : isLight ? 'bg-slate-50/70' : 'bg-[#0c1020]'
+                          }`}
+                        >
+                          {meta ? (
+                            <div
+                              className={`${punchTime ? 'h-10 py-0.5' : 'h-8'} rounded flex flex-col items-center justify-center font-bold border transition-transform group-hover:scale-95 ${meta.cellClass}`}
+                            >
+                              <span className="text-[10px] leading-none">{meta.code}</span>
+                              {punchTime && (
+                                <span className="text-[8px] font-mono opacity-90 leading-tight mt-0.5">
+                                  {punchTime}
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            <div className={`${showCellTimes ? 'h-10' : 'h-8'} rounded flex items-center justify-center text-[10px] text-slate-400 group-hover:bg-indigo-500/15`}>
+                              ·
+                            </div>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+
+                  {/* Row 2: Per-Employee Tally Strip */}
+                  <tr
+                    className={`border-b-2 text-[10px] ${
+                      isLight
+                        ? 'bg-slate-50/90 border-slate-300 text-slate-600'
+                        : 'bg-[#0e1222] border-indigo-400/25 text-slate-300'
+                    }`}
+                  >
+                    <td
+                      className={`px-3 py-1.5 sticky left-0 z-10 border-r font-mono text-[10px] ${
+                        isLight
+                          ? 'bg-slate-100 border-slate-200 text-indigo-700'
+                          : 'bg-[#0e1222] border-indigo-400/20 text-indigo-300'
+                      }`}
+                    >
+                      {emp.id} • {emp.workMode}
+                    </td>
+                    <td colSpan={monthDays.length} className="px-3 py-1.5">
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
+                        <span>
+                          Present (P): <strong className="text-teal-600 dark:text-teal-400">{counts.P}</strong>
+                        </span>
+                        <span>
+                          Absent (AB): <strong className="text-rose-500">{counts.AB}</strong>
+                        </span>
+                        <span>
+                          Paid Leave (PL):{' '}
+                          <strong className="text-blue-600 dark:text-blue-400">{counts.PL}/1</strong>
+                        </span>
+                        <span>
+                          Normal Leave (L):{' '}
+                          <strong className="text-orange-600 dark:text-orange-400">{counts.L}</strong>
+                        </span>
+                        <span>
+                          Wknd/Holiday (H):{' '}
+                          <strong className="text-amber-600 dark:text-amber-400">{counts.H}</strong>
+                        </span>
+                        <span>
+                          Net Hrs (ex-1h lunch):{' '}
+                          <strong className="font-mono text-indigo-500">{netHoursLabel}</strong>
+                        </span>
+                        <span className="ml-auto font-bold">
+                          Attendance %: <span className="text-indigo-500">{attendancePct}%</span>
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                </React.Fragment>
               ))}
-            </tr>
-          </thead>
-
-          <tbody>
-            {employeeRows.map(({ emp, cells, counts, netHoursLabel, attendancePct }) => (
-              <React.Fragment key={emp.id}>
-                {/* Row 1: Employee + Colored Day Cells */}
-                <tr className="border-t border-slate-300/60 dark:border-indigo-400/20">
-                  <td
-                    className={`px-3 py-2 sticky left-0 z-10 border-r ${
-                      isLight
-                        ? 'bg-white border-slate-200'
-                        : 'bg-[#121629] border-indigo-400/20'
-                    }`}
-                  >
-                    <p className="font-bold text-xs">{emp.name}</p>
-                    <p className="text-[10px] text-slate-500 truncate max-w-[180px]">
-                      {emp.role} • {emp.department}
-                    </p>
-                  </td>
-
-                  {cells.map((c) => {
-                    const meta = c.code ? CODE_META[c.code] : null;
-                    return (
-                      <td
-                        key={c.date}
-                        onClick={() => openCellEditor(emp, c)}
-                        title={
-                          c.log
-                            ? `${emp.name} (${c.date}): ${c.log.status} • ${c.log.clockIn}–${c.log.clockOut} (${c.log.hours})`
-                            : `${emp.name} (${c.date}): ${c.isWeekend ? 'Weekend (Exempted)' : holidaySet.has(c.date) ? 'US Holiday (Exempted)' : 'Click to mark P / AB / PL / L'}`
-                        }
-                        className={`p-0.5 text-center border-r border-slate-200/60 dark:border-indigo-400/10 ${
-                          c.isWeekend || holidaySet.has(c.date) ? 'cursor-default' : 'cursor-pointer'
-                        } relative group ${
-                          meta ? '' : isLight ? 'bg-slate-50/70' : 'bg-[#0c1020]'
-                        }`}
-                      >
-                        {meta ? (
-                          <div
-                            className={`h-8 rounded flex items-center justify-center font-bold text-[10px] border transition-transform group-hover:scale-95 ${meta.cellClass}`}
-                          >
-                            {meta.code}
-                          </div>
-                        ) : (
-                          <div className="h-8 rounded flex items-center justify-center text-[10px] text-slate-400 group-hover:bg-indigo-500/15">
-                            ·
-                          </div>
-                        )}
+            </tbody>
+          </table>
+        </Card>
+      ) : (
+        <Card className="overflow-x-auto">
+          <div className="px-5 py-3.5 border-b border-indigo-400/15 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold">
+                Live Attendance Punch Details — {monthLabel}
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                Real Clock-In, Clock-Out, Break, Net Hours, Mode, and Notes stored in Turso Cloud
+              </p>
+            </div>
+            <Badge tone="indigo">{detailedLogs.length} live records</Badge>
+          </div>
+          {detailedLogs.length === 0 ? (
+            <div className="p-10 text-center space-y-2">
+              <Clock className="w-8 h-8 text-indigo-400 mx-auto opacity-80" />
+              <p className="text-sm font-medium">No attendance entries recorded for {monthLabel} yet</p>
+              <p className="text-xs text-slate-500 max-w-md mx-auto">
+                Sample placeholder logs have been cleared. Real rows appear here automatically whenever team members Clock In / Clock Out, take Breaks, get Leave approved by an Owner, or when an Owner marks a cell in the Sheet Matrix.
+              </p>
+            </div>
+          ) : (
+            <table className="w-full text-xs text-left">
+              <thead>
+                <tr className="border-b border-indigo-400/20 text-[10px] uppercase tracking-wider text-slate-500">
+                  <th className="py-3 px-4">Date</th>
+                  <th className="py-3 px-4">Employee</th>
+                  <th className="py-3 px-4">Code</th>
+                  <th className="py-3 px-4">Clock In</th>
+                  <th className="py-3 px-4">Clock Out</th>
+                  <th className="py-3 px-4">Break</th>
+                  <th className="py-3 px-4">Net Hours</th>
+                  <th className="py-3 px-4">Mode</th>
+                  <th className="py-3 px-4">Notes</th>
+                  <th className="py-3 px-4 text-right">Edit</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-indigo-400/10">
+                {detailedLogs.map((log) => {
+                  const meta = CODE_META[log.code] || CODE_META.P;
+                  return (
+                    <tr key={log.id} className="hover:bg-indigo-500/5">
+                      <td className="py-3 px-4 font-mono">{log.date}</td>
+                      <td className="py-3 px-4">
+                        <p className="font-semibold">{log.emp.name}</p>
+                        <p className="text-[10px] text-slate-500">{log.emp.department}</p>
                       </td>
-                    );
-                  })}
-                </tr>
-
-                {/* Row 2: Per-Employee Tally Strip */}
-                <tr
-                  className={`border-b-2 text-[10px] ${
-                    isLight
-                      ? 'bg-slate-50/90 border-slate-300 text-slate-600'
-                      : 'bg-[#0e1222] border-indigo-400/25 text-slate-300'
-                  }`}
-                >
-                  <td
-                    className={`px-3 py-1.5 sticky left-0 z-10 border-r font-mono text-[10px] ${
-                      isLight
-                        ? 'bg-slate-100 border-slate-200 text-indigo-700'
-                        : 'bg-[#0e1222] border-indigo-400/20 text-indigo-300'
-                    }`}
-                  >
-                    {emp.id} • {emp.workMode}
-                  </td>
-                  <td colSpan={monthDays.length} className="px-3 py-1.5">
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1">
-                      <span>
-                        Present (P): <strong className="text-teal-600 dark:text-teal-400">{counts.P}</strong>
-                      </span>
-                      <span>
-                        Absent (AB): <strong className="text-rose-500">{counts.AB}</strong>
-                      </span>
-                      <span>
-                        Paid Leave (PL):{' '}
-                        <strong className="text-blue-600 dark:text-blue-400">{counts.PL}/1</strong>
-                      </span>
-                      <span>
-                        Normal Leave (L):{' '}
-                        <strong className="text-orange-600 dark:text-orange-400">{counts.L}</strong>
-                      </span>
-                      <span>
-                        Wknd/Holiday (H):{' '}
-                        <strong className="text-amber-600 dark:text-amber-400">{counts.H}</strong>
-                      </span>
-                      <span>
-                        Net Hrs (ex-1h lunch):{' '}
-                        <strong className="font-mono text-indigo-500">{netHoursLabel}</strong>
-                      </span>
-                      <span className="ml-auto font-bold">
-                        Attendance %: <span className="text-indigo-500">{attendancePct}%</span>
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              </React.Fragment>
-            ))}
-          </tbody>
-        </table>
-      </Card>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${meta.chipClass}`}
+                        >
+                          {log.code}
+                        </span>
+                      </td>
+                      <td className="py-3 px-4 font-mono">{log.clockIn || '—'}</td>
+                      <td className="py-3 px-4 font-mono">{log.clockOut || '—'}</td>
+                      <td className="py-3 px-4 text-slate-500">{formatBreakLabel(log)}</td>
+                      <td className="py-3 px-4 font-mono font-semibold text-indigo-500">
+                        {log.hours || '—'}
+                      </td>
+                      <td className="py-3 px-4">{log.mode || '—'}</td>
+                      <td className="py-3 px-4 text-slate-500 max-w-xs truncate" title={log.note || ''}>
+                        {log.note || '—'}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <Button
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => openCellEditor(log.emp, { date: log.date, log, isWeekend: false })}
+                        >
+                          <Edit3 className="w-3 h-3" /> Edit
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </Card>
+      )}
 
       {/* Bottom 2-Column Section: Comments + Monthly Statistics */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -613,6 +852,23 @@ export default function OwnerAttendanceSheet() {
         maxWidth="max-w-md"
       >
         <form onSubmit={handleSaveCell} className="space-y-4">
+          <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-indigo-500/5 border border-indigo-400/20 text-[11px]">
+            <div>
+              <span className="text-[10px] text-slate-500 block">Break</span>
+              <span className="font-semibold inline-flex items-center gap-1">
+                <Coffee className="w-3 h-3 text-amber-500" /> {cellForm.breakLabel}
+              </span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-500 block">Net Hours</span>
+              <span className="font-mono font-semibold text-indigo-500">{cellForm.hoursLabel}</span>
+            </div>
+            <div>
+              <span className="text-[10px] text-slate-500 block">Mode</span>
+              <span className="font-semibold">{cellForm.modeLabel}</span>
+            </div>
+          </div>
+
           <SelectField
             label="Attendance Status"
             value={cellForm.status}

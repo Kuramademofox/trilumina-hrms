@@ -525,39 +525,7 @@ export const SHIFT_POLICY = {
   endTime: '18:30',
 };
 
-export const INITIAL_ATTENDANCE_LOGS = [
-  // Dec 11, 2026 (Net worked hours = gross span minus 1h lunch break)
-  { id: 'ATT-101', employeeId: 'TRI-002', date: '2026-12-11', clockIn: '09:18', clockOut: '18:30', hours: '8h 12m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-102', employeeId: 'TRI-003', date: '2026-12-11', clockIn: '09:42', clockOut: '18:35', hours: '7h 53m', mode: 'Hybrid', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45) • 1h lunch exempted' },
-  { id: 'ATT-103', employeeId: 'TRI-004', date: '2026-12-11', clockIn: '09:55', clockOut: '18:45', hours: '7h 50m', mode: 'On-Site', status: 'Late', note: 'Past 09:45 grace cutoff • 1h lunch exempted' },
-  { id: 'ATT-104', employeeId: 'TRI-005', date: '2026-12-11', clockIn: '09:12', clockOut: '18:20', hours: '8h 08m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-105', employeeId: 'TRI-006', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (No Show)' },
-  { id: 'ATT-106', employeeId: 'TRI-007', date: '2026-12-11', clockIn: '09:24', clockOut: '18:30', hours: '8h 06m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-107', employeeId: 'TRI-008', date: '2026-12-11', clockIn: '09:29', clockOut: '18:30', hours: '8h 01m', mode: 'Remote', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-108', employeeId: 'TRI-009', date: '2026-12-11', clockIn: '09:38', clockOut: '18:35', hours: '7h 57m', mode: 'Hybrid', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45) • 1h lunch exempted' },
-  { id: 'ATT-109', employeeId: 'TRI-010', date: '2026-12-11', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent (No Show)' },
-
-  // Dec 10, 2026
-  { id: 'ATT-110', employeeId: 'TRI-002', date: '2026-12-10', clockIn: '09:15', clockOut: '18:30', hours: '8h 15m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-111', employeeId: 'TRI-003', date: '2026-12-10', clockIn: '09:20', clockOut: '18:30', hours: '8h 10m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-112', employeeId: 'TRI-004', date: '2026-12-10', clockIn: '09:25', clockOut: '18:35', hours: '8h 10m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-113', employeeId: 'TRI-005', date: '2026-12-10', clockIn: '09:10', clockOut: '18:25', hours: '8h 15m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-114', employeeId: 'TRI-006', date: '2026-12-10', clockIn: '—', clockOut: '—', hours: '0h 00m', mode: 'Unplanned', status: 'Absent', note: 'Absent without prior leave' },
-  { id: 'ATT-115', employeeId: 'TRI-007', date: '2026-12-10', clockIn: '09:28', clockOut: '18:30', hours: '8h 02m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-116', employeeId: 'TRI-008', date: '2026-12-10', clockIn: '09:22', clockOut: '18:32', hours: '8h 10m', mode: 'Remote', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-117', employeeId: 'TRI-009', date: '2026-12-10', clockIn: '09:34', clockOut: '18:40', hours: '8h 06m', mode: 'Hybrid', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45) • 1h lunch exempted' },
-  { id: 'ATT-118', employeeId: 'TRI-010', date: '2026-12-10', clockIn: '09:16', clockOut: '18:20', hours: '8h 04m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
-
-  // Dec 9, 2026
-  { id: 'ATT-119', employeeId: 'TRI-002', date: '2026-12-09', clockIn: '09:14', clockOut: '18:30', hours: '8h 16m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-120', employeeId: 'TRI-003', date: '2026-12-09', clockIn: '09:26', clockOut: '18:35', hours: '8h 09m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-121', employeeId: 'TRI-004', date: '2026-12-09', clockIn: '09:19', clockOut: '18:30', hours: '8h 11m', mode: 'On-Site', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-122', employeeId: 'TRI-005', date: '2026-12-09', clockIn: '09:08', clockOut: '18:22', hours: '8h 14m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-123', employeeId: 'TRI-006', date: '2026-12-09', clockIn: '09:44', clockOut: '18:45', hours: '8h 01m', mode: 'On-Site', status: 'Present (Grace)', note: 'Within 15m grace (≤ 09:45) • 1h lunch exempted' },
-  { id: 'ATT-124', employeeId: 'TRI-007', date: '2026-12-09', clockIn: '09:21', clockOut: '18:30', hours: '8h 09m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-  { id: 'ATT-125', employeeId: 'TRI-008', date: '2026-12-09', clockIn: '10:02', clockOut: '18:50', hours: '7h 48m', mode: 'Remote', status: 'Late', note: 'Past 09:45 grace cutoff • 1h lunch exempted' },
-  { id: 'ATT-126', employeeId: 'TRI-009', date: '2026-12-09', clockIn: '09:17', clockOut: '18:28', hours: '8h 11m', mode: 'Hybrid', status: 'Present', note: '1h lunch break exempted' },
-];
+export const INITIAL_ATTENDANCE_LOGS = [];
 
 export const INITIAL_LEAVE_REQUESTS = [];
 
