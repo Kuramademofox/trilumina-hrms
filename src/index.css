@@ -13,10 +13,10 @@
   }
 
   body {
-    background-color: #e4ebf3;
-    background-image: radial-gradient(at 15% 15%, #eef4fb 0%, #e1e9f3 48%, #d7e2ef 100%);
+    background-color: #efe7d8;
+    background-image: radial-gradient(at 15% 15%, #f7f1e6 0%, #ede4d3 50%, #e4d9c4 100%);
     background-attachment: fixed;
-    color: #0f172a;
+    color: #1f2937;
   }
 
   html.dark-mode body,

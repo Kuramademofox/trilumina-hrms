@@ -395,7 +395,7 @@ export default function OverviewModule() {
                     className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-150 hover:-translate-y-0.5 ${
                       isDark
                         ? 'bg-[#0e141e] border-[#253347] hover:border-sky-500/40'
-                        : 'bg-slate-50 border-slate-200 hover:border-sky-300 shadow-2xs'
+                        : 'bg-[#f5f0e6] border-[#e3dac9] hover:border-sky-400 shadow-2xs'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -451,7 +451,7 @@ export default function OverviewModule() {
                   className={`p-3 rounded-xl border ${b.accent} transition-all duration-150 hover:-translate-y-0.5 ${
                     isDark
                       ? 'bg-[#0e141e] border-[#253347] hover:border-sky-500/40'
-                      : 'bg-slate-50 border-slate-200 hover:border-sky-300'
+                      : 'bg-[#f5f0e6] border-[#e3dac9] hover:border-sky-400'
                   }`}
                 >
                   <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{b.label}</p>

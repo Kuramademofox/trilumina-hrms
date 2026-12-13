@@ -410,7 +410,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     <div className={`min-h-screen flex ${
       isDark
         ? 'bg-[radial-gradient(at_18%_12%,#131c2b_0%,#0b1018_52%,#070b11_100%)] text-slate-100'
-        : 'bg-[radial-gradient(at_15%_15%,#eef4fb_0%,#e1e9f3_48%,#d7e2ef_100%)] text-slate-900'
+        : 'bg-[radial-gradient(at_15%_15%,#f7f1e6_0%,#ede4d3_50%,#e4d9c4_100%)] text-slate-800'
     }`}>
       {/* Floating Hover-Expandable Left Sidebar (Desktop) */}
       <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-3 ml-3 my-3 h-[calc(100vh-1.5rem)] rounded-2xl bg-gradient-to-b from-[#0b1f33] via-[#0e2a45] to-[#091829] border border-sky-900/50 shadow-2xl transition-[width] duration-300 ease-out overflow-hidden z-40">
@@ -432,7 +432,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           className={`no-print sticky top-3 z-30 mx-4 sm:mx-6 mt-3 rounded-xl border backdrop-blur-md px-4 sm:px-5 h-14 flex items-center justify-between gap-3 ${
             isDark
               ? 'bg-[#161f2d]/90 border-[#253347] shadow-lg'
-              : 'bg-white/90 border-[#d6e0ec] shadow-sm'
+              : 'bg-[#fcf9f2]/92 border-[#e3dac9] shadow-sm'
           }`}
         >
           <div className="flex items-center gap-2.5 flex-1 max-w-md">
@@ -441,7 +441,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               className={`lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                 isDark
                   ? 'bg-[#1e293b] border-[#334155] text-slate-200'
-                  : 'bg-slate-100 border-slate-200 text-slate-800'
+                  : 'bg-[#f4eee2] border-[#dcd2c0] text-slate-800'
               }`}
               aria-label="Open mobile menu"
             >
@@ -459,7 +459,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                 className={`w-full pl-9 pr-3 py-1.5 rounded-lg border text-xs sm:text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 ${
                   isDark
                     ? 'bg-[#0e141e] border-[#253347] text-slate-100 placeholder:text-slate-500'
-                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white'
+                    : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 placeholder:text-slate-400 focus:bg-[#fcf9f2]'
                 }`}
               />
             </div>
@@ -472,7 +472,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all hover:-translate-y-[1px] ${
                 isDark
                   ? 'bg-[#1e293b] border-[#334155] text-slate-200 hover:bg-[#273549]'
-                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                  : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-700 hover:bg-[#ede5d6]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${syncing ? 'animate-spin' : ''}`} />
@@ -562,7 +562,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             className={`p-2 rounded-lg border cursor-pointer transition-all hover:-translate-y-[1px] ${
               isDark
                 ? 'bg-[#1e293b] border-[#334155] text-amber-300 hover:bg-[#273549]'
-                : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
+                : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-700 hover:bg-[#ede5d6]'
             }`}
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -576,7 +576,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
       <footer
         className={`no-print border-t px-6 py-3 pb-20 lg:pb-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
-          isDark ? 'border-[#253347] text-slate-400' : 'border-[#d4deeb] text-slate-500'
+          isDark ? 'border-[#253347] text-slate-400' : 'border-[#dfd5c3] text-slate-600'
         }`}
       >
         <span>{COMPANY_INFO.name}</span>
@@ -589,7 +589,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       className={`no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t px-2 py-1.5 grid grid-cols-5 gap-1 ${
         isDark
           ? 'bg-[#161f2d] border-[#253347] text-slate-300'
-          : 'bg-white border-[#d6e0ec] text-slate-600'
+          : 'bg-[#fcf9f2] border-[#e3dac9] text-slate-700'
       }`}
     >
       {mobileQuickItems.map((item) => {

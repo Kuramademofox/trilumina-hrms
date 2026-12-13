@@ -21,7 +21,7 @@ export function Card({ children, className = '', onClick }) {
       className={`rounded-2xl border transition-all duration-200 ${
         isDark
           ? 'bg-[#161f2d] border-[#253347] text-slate-100 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.04)]'
-          : 'bg-white border-[#d6e0ec] text-slate-900 shadow-[0_8px_24px_-8px_rgba(15,45,82,0.12),0_2px_6px_-1px_rgba(15,45,82,0.05)]'
+          : 'bg-[#fcf9f2] border-[#e3dac9] text-slate-800 shadow-[0_8px_24px_-8px_rgba(68,54,32,0.12),0_2px_6px_-1px_rgba(68,54,32,0.05)]'
       } ${
         onClick
           ? 'cursor-pointer hover:-translate-y-1 hover:border-sky-400/70 dark:hover:border-sky-500/50 hover:shadow-[0_18px_36px_-10px_rgba(14,116,144,0.22)] dark:hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.8)]'
@@ -84,10 +84,10 @@ export function Button({
     primary: 'bg-gradient-to-r from-[#0f4c81] to-[#0e7490] hover:from-[#135c9c] hover:to-[#1189ab] text-white border border-sky-700/30 shadow-sm shadow-sky-900/20',
     secondary: isDark
       ? 'bg-[#1e293b] hover:bg-[#273549] text-slate-100 border border-[#334155]'
-      : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 shadow-2xs',
+      : 'bg-[#faf6ee] hover:bg-[#f2ebdd] text-slate-800 border border-[#dcd2c0] shadow-2xs',
     ghost: isDark
       ? 'hover:bg-[#1e293b] text-slate-300'
-      : 'hover:bg-slate-100 text-slate-600',
+      : 'hover:bg-[#ebe3d4] text-slate-700',
     danger: 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-sm',
     success: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm',
   };
@@ -138,7 +138,7 @@ export function SectionHeader({ title, subtitle, actions }) {
   const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
-    <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b ${isDark ? 'border-[#253347]' : 'border-[#d4deeb]'}`}>
+    <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b ${isDark ? 'border-[#253347]' : 'border-[#dfd5c3]'}`}>
       <div>
         <h1
           className={`text-xl sm:text-2xl font-bold tracking-tight ${
@@ -164,7 +164,7 @@ export function SegmentedTabs({ tabs, active, onChange }) {
   return (
     <div
       className={`inline-flex flex-wrap gap-1 p-1 rounded-xl border mb-6 ${
-        isDark ? 'bg-[#101722] border-[#253347]' : 'bg-slate-200/75 border-[#cbd6e4]'
+        isDark ? 'bg-[#101722] border-[#253347]' : 'bg-[#e9e1d2] border-[#d8cebb]'
       }`}
     >
       {tabs.map((t) => {
@@ -249,12 +249,12 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
         className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl ${
           isDark
             ? 'bg-[#161f2d] border-[#253347] text-slate-100'
-            : 'bg-white border-[#d6e0ec] text-slate-900'
+            : 'bg-[#fcf9f2] border-[#e3dac9] text-slate-800'
         }`}
       >
         <div
           className={`sticky top-0 z-10 flex items-start justify-between gap-4 px-6 py-4 border-b ${
-            isDark ? 'bg-[#121925] border-[#253347]' : 'bg-slate-50 border-slate-200'
+            isDark ? 'bg-[#121925] border-[#253347]' : 'bg-[#f4eee2] border-[#e3dac9]'
           }`}
         >
           <div>
@@ -294,7 +294,7 @@ export function InputField({ label, className = '', ...props }) {
         className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 ${
           isDark
             ? 'bg-[#0e141e] border-[#253347] text-slate-100 placeholder:text-slate-500'
-            : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white'
+            : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 placeholder:text-slate-400 focus:bg-[#fcf9f2]'
         }`}
         {...props}
       />
@@ -316,7 +316,7 @@ export function SelectField({ label, options = [], className = '', ...props }) {
         className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 ${
           isDark
             ? 'bg-[#0e141e] border-[#253347] text-slate-100'
-            : 'bg-slate-50 border-slate-200 text-slate-900 focus:bg-white'
+            : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 focus:bg-[#fcf9f2]'
         }`}
         {...props}
       >

@@ -58,7 +58,7 @@ export default function LoginPage() {
           className={`rounded-2xl border p-7 sm:p-8 shadow-2xl space-y-5 ${
             isDark
               ? 'bg-[#131b26] border-[#253347] text-slate-100'
-              : 'bg-white border-white/60 text-slate-900'
+              : 'bg-[#fcf9f2] border-[#e8decb] text-slate-900'
           }`}
         >
           <div>
@@ -94,7 +94,7 @@ export default function LoginPage() {
                   className={`w-full pl-10 pr-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/25 focus:border-sky-600 ${
                     isDark
                       ? 'bg-[#0b1018] border-[#253347] text-white placeholder:text-slate-500'
-                      : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white'
+                      : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 placeholder:text-slate-400 focus:bg-[#fcf9f2]'
                   }`}
                 />
               </div>
@@ -117,7 +117,7 @@ export default function LoginPage() {
                   className={`w-full pl-10 pr-10 py-2.5 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/25 focus:border-sky-600 ${
                     isDark
                       ? 'bg-[#0b1018] border-[#253347] text-white placeholder:text-slate-500'
-                      : 'bg-slate-50 border-slate-200 text-slate-900 placeholder:text-slate-400 focus:bg-white'
+                      : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 placeholder:text-slate-400 focus:bg-[#fcf9f2]'
                   }`}
                 />
                 <button
