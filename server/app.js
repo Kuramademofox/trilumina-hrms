@@ -122,8 +122,8 @@ function mapEmployee(row) {
     managerId: row.manager_id,
     avatarColor: row.avatar_color,
     profileImage: row.profile_image || null,
-    panImage: row.pan_image || null,
-    aadhaarImage: row.aadhaar_image || null,
+    hasPanImage: Boolean(row.has_pan_image || row.pan_image),
+    hasAadhaarImage: Boolean(row.has_aadhaar_image || row.aadhaar_image),
     skills: JSON.parse(row.skills_json || '[]'),
     bio: row.bio,
     emergencyContact: JSON.parse(row.emergency_contact_json || '{}'),
@@ -145,8 +145,8 @@ function redactPrivateForManager(emp) {
       taxRegime: emp.statutory?.taxRegime || 'New',
       taxDeclaration: emp.statutory?.taxDeclaration || { sec80c: 150000, sec80d: 25000, hraExempt: 180000 },
     },
-    panImage: null,
-    aadhaarImage: null,
+    hasPanImage: false,
+    hasAadhaarImage: false,
   };
 }
 
@@ -202,7 +202,7 @@ const SHIFT_START_REL_MINS = 19 * 60 + 30; // 19:30 (7:30 PM IST)
 const SHIFT_GRACE_END_REL_MINS = SHIFT_START_REL_MINS + 15; // 19:45 (7:45 PM IST)
 const SHIFT_END_REL_MINS = 28 * 60 + 30; // 04:30 AM IST next day (1440 + 270)
 const SHIFT_SPAN_MINS = 540; // 9h gross (8h net ex-1h lunch)
-const AUTO_LEAVE_POLICY_START = '2026-12-01';
+const AUTO_LEAVE_POLICY_START = '2026-12-14';
 let lastMissedSyncAt = 0;
 
 function getLastCompletedShiftDateIst() {
@@ -472,7 +472,11 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   const isOwnerHr = ADMIN_HR_ROLES.has(user.rbacRole);
   const isTeamLead = PRIVILEGED_ROLES.has(user.rbacRole);
 
-  const allEmployees = (await queryAll('SELECT * FROM employees ORDER BY id ASC')).map(mapEmployee);
+  const empCols = `id, name, email, rbac_role, job_role, department, practice, phone, location, work_mode, employment_type, status, join_date, manager_id, avatar_color, profile_image,
+    CASE WHEN pan_image IS NOT NULL AND length(pan_image) > 0 THEN 1 ELSE 0 END AS has_pan_image,
+    CASE WHEN aadhaar_image IS NOT NULL AND length(aadhaar_image) > 0 THEN 1 ELSE 0 END AS has_aadhaar_image,
+    skills_json, bio, emergency_contact_json, ctc_annual, leave_balance_json, statutory_json, is_active, token_version`;
+  const allEmployees = (await queryAll(`SELECT ${empCols} FROM employees ORDER BY id ASC`)).map(mapEmployee);
   const employees = isOwnerHr
     ? allEmployees
     : isTeamLead
@@ -902,6 +906,9 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can edit an Owner record' });
+  }
 
   const cur = mapEmployee(existing);
   const b = req.body || {};
@@ -922,8 +929,8 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   // Employees cannot change salary, bank, or tax declarations — only Owner/HR can edit statutory via PUT
   const nextStatutory = isOwnerHr ? (b.statutory ?? cur.statutory) : cur.statutory;
   const nextProfileImg = b.profileImage !== undefined ? b.profileImage : cur.profileImage;
-  const nextPanImg = b.panImage !== undefined ? b.panImage : cur.panImage;
-  const nextAadhaarImg = b.aadhaarImage !== undefined ? b.aadhaarImage : cur.aadhaarImage;
+  const nextPanImg = typeof b.panImage === 'string' && b.panImage.startsWith('data:') ? b.panImage : existing.pan_image;
+  const nextAadhaarImg = typeof b.aadhaarImage === 'string' && b.aadhaarImage.startsWith('data:') ? b.aadhaarImage : existing.aadhaar_image;
 
   await execSql(
     `UPDATE employees SET
@@ -958,6 +965,25 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   return res.json({ employee: updated });
 });
 
+app.get('/api/employees/:id/kyc-images', authMiddleware, async (req, res) => {
+  const targetId = req.params.id;
+  const isOwnerHr = ADMIN_HR_ROLES.has(req.user.rbacRole);
+  const isSelf = req.user.id === targetId;
+  if (!isOwnerHr && !isSelf) {
+    return res.status(403).json({ error: 'Only Owner, HR, or the profile owner can access KYC images' });
+  }
+  const existing = await queryOne('SELECT id, rbac_role, pan_image, aadhaar_image FROM employees WHERE id = ?', [targetId]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner' && !isSelf) {
+    return res.status(403).json({ error: 'Only an Owner can view another Owner KYC images' });
+  }
+  return res.json({
+    id: existing.id,
+    panImage: existing.pan_image || null,
+    aadhaarImage: existing.aadhaar_image || null,
+  });
+});
+
 app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
   const isOwnerHr = ADMIN_HR_ROLES.has(req.user.rbacRole);
@@ -967,6 +993,9 @@ app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can update images on an Owner account' });
+  }
 
   const { field, dataUrl } = req.body || {};
   const colMap = {
@@ -1073,8 +1102,11 @@ app.post('/api/employees/:id/reset-password', authMiddleware, async (req, res) =
   if (!newPassword || String(newPassword).length < 6) {
     return res.status(400).json({ error: 'Password must be at least 6 characters' });
   }
-  const existing = await queryOne('SELECT id, name FROM employees WHERE id = ?', [req.params.id]);
+  const existing = await queryOne('SELECT id, name, rbac_role FROM employees WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can reset an Owner password' });
+  }
   const hash = bcrypt.hashSync(String(newPassword), 10);
   await execSql('UPDATE employees SET password_hash = ?, token_version = token_version + 1 WHERE id = ?', [hash, req.params.id]);
   await addAudit(`${req.user.name} (${req.user.id})`, `Reset Password & Revoked Sessions for ${req.params.id}`, existing.name, 'Security', req.ip);
@@ -1085,8 +1117,11 @@ app.post('/api/employees/:id/revoke-session', authMiddleware, async (req, res) =
   if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner or HR can force logout an employee' });
   }
-  const existing = await queryOne('SELECT id, name FROM employees WHERE id = ?', [req.params.id]);
+  const existing = await queryOne('SELECT id, name, rbac_role FROM employees WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can force logout an Owner session' });
+  }
   await execSql('UPDATE employees SET token_version = token_version + 1 WHERE id = ?', [req.params.id]);
   await addAudit(`${req.user.name} (${req.user.id})`, `Force Logged Out Session for ${req.params.id}`, existing.name, 'Security', req.ip);
   return res.json({ ok: true });
@@ -1918,7 +1953,7 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
   const status = b.status === 'Idle' ? 'Idle' : 'Active';
 
   const now = new Date();
-  const today = now.toISOString().slice(0, 10);
+  const today = getActiveShiftDateIst();
   const timeIst = now.toLocaleTimeString('en-IN', {
     timeZone: 'Asia/Kolkata',
     hour12: false,
@@ -2002,7 +2037,7 @@ app.post('/api/todos', authMiddleware, async (req, res) => {
     return res.status(400).json({ error: 'Task title is required' });
   }
   const id = `TD-${Date.now().toString().slice(-5)}-${Math.floor(10 + Math.random() * 89)}`;
-  const createdAt = new Date().toISOString().slice(0, 10);
+  const createdAt = getIstDate();
   await execSql(
     'INSERT INTO todos (id, employee_id, title, priority, due_date, done, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)',
     [id, req.user.id, String(b.title).trim(), b.priority || 'Medium', b.dueDate || createdAt, createdAt]
@@ -2050,7 +2085,7 @@ app.post('/api/leads', authMiddleware, async (req, res) => {
     return res.status(400).json({ error: 'Lead name and company are required' });
   }
   const id = `LD-${Date.now().toString().slice(-4)}-${Math.floor(10 + Math.random() * 89)}`;
-  const createdAt = new Date().toISOString().slice(0, 10);
+  const createdAt = getIstDate();
   await execSql(
     'INSERT INTO leads (id, name, company, email, phone, source, stage, value_inr, owner_id, follow_up, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
@@ -2214,6 +2249,9 @@ app.post('/api/audit', authMiddleware, async (req, res) => {
 app.post('/api/admin/reset', authMiddleware, async (req, res) => {
   if (req.user.rbacRole !== 'Owner') {
     return res.status(403).json({ error: 'Only Owner can reset database' });
+  }
+  if (process.env.ALLOW_DB_RESET !== 'true') {
+    return res.status(403).json({ error: 'Database reset is disabled in production (set ALLOW_DB_RESET=true to enable)' });
   }
   await seedDatabase(true);
   return res.json({ ok: true });

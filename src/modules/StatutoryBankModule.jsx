@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Landmark,
   Eye,
@@ -42,10 +42,32 @@ export default function StatutoryBankModule() {
   const [revealed, setRevealed] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [lightbox, setLightbox] = useState(null);
+  const [kycImages, setKycImages] = useState({ panImage: null, aadhaarImage: null });
 
   const emp = employees.find((e) => e.id === (canManageAll ? selectedId : currentUser.id)) || currentUser;
   const isOwnProfile = emp.id === currentUser.id;
-  const canEditImages = isAdminOrHr || isOwnProfile;
+  const isOwnerUser = currentUser.rbacRole === 'Owner';
+  const canEditImages = isOwnProfile || (isAdminOrHr && (emp.rbacRole !== 'Owner' || isOwnerUser));
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!emp?.id || (!isAdminOrHr && !isOwnProfile) || (emp.rbacRole === 'Owner' && !isOwnerUser && !isOwnProfile)) {
+      setKycImages({ panImage: null, aadhaarImage: null });
+      return;
+    }
+    api(`/api/employees/${emp.id}/kyc-images`)
+      .then((res) => {
+        if (!cancelled) {
+          setKycImages({ panImage: res.panImage || null, aadhaarImage: res.aadhaarImage || null });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setKycImages({ panImage: null, aadhaarImage: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [emp?.id, emp?.rbacRole, isAdminOrHr, isOwnProfile, isOwnerUser]);
 
   const uploadImage = async (field, dataUrl) => {
     try {
@@ -53,6 +75,7 @@ export default function StatutoryBankModule() {
         method: 'POST',
         body: JSON.stringify({ field, dataUrl }),
       });
+      setKycImages((prev) => ({ ...prev, [field]: dataUrl }));
       await refreshData();
       notify(dataUrl ? 'Identity card image saved to database' : 'Image removed');
     } catch (err) {
@@ -319,15 +342,15 @@ export default function StatutoryBankModule() {
               Stored securely in Turso/libSQL; visible only to Owner, HR, and the profile owner
             </p>
           </div>
-          <Badge tone={emp.panImage && emp.aadhaarImage ? 'emerald' : 'amber'}>
-            {emp.panImage && emp.aadhaarImage ? 'Both Cards Uploaded' : 'Upload Pending'}
+          <Badge tone={(kycImages.panImage || emp.hasPanImage) && (kycImages.aadhaarImage || emp.hasAadhaarImage) ? 'emerald' : 'amber'}>
+            {(kycImages.panImage || emp.hasPanImage) && (kycImages.aadhaarImage || emp.hasAadhaarImage) ? 'Both Cards Uploaded' : 'Upload Pending'}
           </Badge>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <ImageUploadTile
             label="PAN Card Image"
             hint={`PAN: ${isOwnProfile || revealed ? emp.statutory.pan : '•••••' + emp.statutory.pan.slice(-4)}`}
-            src={emp.panImage}
+            src={kycImages.panImage}
             canEdit={canEditImages}
             onUpload={(dataUrl) => uploadImage('panImage', dataUrl)}
             onRemove={() => uploadImage('panImage', null)}
@@ -336,7 +359,7 @@ export default function StatutoryBankModule() {
           <ImageUploadTile
             label="Aadhaar Card Image"
             hint={`Aadhaar: ${emp.statutory.aadhaarMasked}`}
-            src={emp.aadhaarImage}
+            src={kycImages.aadhaarImage}
             canEdit={canEditImages}
             onUpload={(dataUrl) => uploadImage('aadhaarImage', dataUrl)}
             onRemove={() => uploadImage('aadhaarImage', null)}

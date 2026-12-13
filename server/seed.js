@@ -93,15 +93,6 @@ const ROLE_BY_EMP_ID = {
 };
 
 export async function backfillMissingAttendance() {
-  const attCount = await queryOne('SELECT COUNT(*) as cnt FROM attendance_logs');
-  if (Number(attCount?.cnt || 0) === 0) {
-    for (const a of INITIAL_ATTENDANCE_LOGS) {
-      await execSql(
-        'INSERT OR IGNORE INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [a.id, a.employeeId, a.date, a.clockIn, a.clockOut, a.hours, a.mode, a.status, a.note]
-      );
-    }
-  }
   const holCount = await queryOne('SELECT COUNT(*) as cnt FROM holidays');
   if (Number(holCount?.cnt || 0) === 0) {
     for (let i = 0; i < HOLIDAYS_2026.length; i++) {
@@ -109,40 +100,6 @@ export async function backfillMissingAttendance() {
       await execSql(
         'INSERT OR IGNORE INTO holidays (id, date, name, type, declared_by, is_declared) VALUES (?, ?, ?, ?, ?, ?)',
         [`HOL-${101 + i}`, h.date, h.name, h.type, 'Ayesha (HR)', 1]
-      );
-    }
-  }
-  const wfhCount = await queryOne('SELECT COUNT(*) as cnt FROM wfh_activity');
-  if (Number(wfhCount?.cnt || 0) === 0) {
-    const initialWfh = [
-      { id: 'WFH-2026-12-11-TRI-002', empId: 'TRI-002', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
-      { id: 'WFH-2026-12-11-TRI-003', empId: 'TRI-003', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
-      { id: 'WFH-2026-12-11-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
-      { id: 'WFH-2026-12-11-TRI-008', empId: 'TRI-008', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
-    ];
-    for (const w of initialWfh) {
-      await execSql(
-        'INSERT OR IGNORE INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [w.id, w.empId, '2026-12-11', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
-      );
-    }
-  }
-
-  // Pre-seeded sample tasks (todos) removed; employees add live tasks as needed.
-
-  const leadCount = await queryOne('SELECT COUNT(*) as cnt FROM leads');
-  if (Number(leadCount?.cnt || 0) === 0) {
-    const initialLeads = [
-      { id: 'LD-101', name: 'Raghavendra Kulkarni', company: 'Meridian FinTech Pvt Ltd', email: 'raghav@meridianfin.in', phone: '+91 98450 22190', source: 'Inbound Web', stage: 'Proposal', val: 2400000, ownerId: 'TRI-003', followUp: '2026-12-12', notes: 'Cloud architecture & React core revamp' },
-      { id: 'LD-102', name: 'Meera Deshmukh', company: 'HealthBridge Diagnostics', email: 'meera@healthbridge.co.in', phone: '+91 99801 44312', source: 'Referral', stage: 'Qualified', val: 1850000, ownerId: 'TRI-002', followUp: '2026-12-13', notes: 'HIPAA-grade patient portal & mobile sync' },
-      { id: 'LD-103', name: 'Siddharth Bansal', company: 'Vanguard Logistics Hub', email: 'siddharth@vanguardlog.com', phone: '+91 98112 77045', source: 'LinkedIn', stage: 'Contacted', val: 1200000, ownerId: 'TRI-003', followUp: '2026-12-14', notes: 'Fleet tracking telemetry & dashboard' },
-      { id: 'LD-104', name: 'Ananya Chatterjee', company: 'Kaveri Retail Cloud', email: 'ananya@kaveriretail.in', phone: '+91 97400 88219', source: 'Partner', stage: 'Won', val: 3100000, ownerId: 'TRI-002', followUp: '2026-12-18', notes: 'Signed Q1 2027 digital commerce platform' },
-      { id: 'LD-105', name: 'Nikhil Varma', company: 'Deccan Energy Systems', email: 'nikhil@deccanenergy.in', phone: '+91 98850 61204', source: 'Conference', stage: 'New', val: 950000, ownerId: 'TRI-003', followUp: '2026-12-15', notes: 'Solar SCADA analytics portal inquiry' },
-    ];
-    for (const ld of initialLeads) {
-      await execSql(
-        'INSERT OR IGNORE INTO leads (id, name, company, email, phone, source, stage, value_inr, owner_id, follow_up, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [ld.id, ld.name, ld.company, ld.email, ld.phone, ld.source, ld.stage, ld.val, ld.ownerId, ld.followUp, ld.notes, '2026-12-10']
       );
     }
   }
@@ -311,32 +268,5 @@ export async function seedDatabase(force = false) {
     );
   }
 
-  const initialWfh = [
-    { id: 'WFH-2026-12-11-TRI-002', empId: 'TRI-002', mode: 'Hybrid', active: 17100, idle: 960, mouse: 4120, keys: 6850, last: '14:12:05', status: 'Active' },
-    { id: 'WFH-2026-12-11-TRI-003', empId: 'TRI-003', mode: 'Hybrid', active: 15840, idle: 1440, mouse: 3890, keys: 9120, last: '14:08:22', status: 'Active' },
-    { id: 'WFH-2026-12-11-TRI-005', empId: 'TRI-005', mode: 'Hybrid', active: 18900, idle: 720, mouse: 5340, keys: 11240, last: '14:15:40', status: 'Active' },
-    { id: 'WFH-2026-12-11-TRI-008', empId: 'TRI-008', mode: 'Remote', active: 14600, idle: 1080, mouse: 3420, keys: 7980, last: '14:10:55', status: 'Active' },
-  ];
-  for (const w of initialWfh) {
-    await execSql(
-      'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [w.id, w.empId, '2026-12-11', w.mode, w.active, w.idle, w.mouse, w.keys, w.last, w.status]
-    );
-  }
-
-  // Sample todos intentionally omitted on fresh seed.
-
-  const initialLeads = [
-    { id: 'LD-101', name: 'Raghavendra Kulkarni', company: 'Meridian FinTech Pvt Ltd', email: 'raghav@meridianfin.in', phone: '+91 98450 22190', source: 'Inbound Web', stage: 'Proposal', val: 2400000, ownerId: 'TRI-003', followUp: '2026-12-12', notes: 'Cloud architecture & React core revamp' },
-    { id: 'LD-102', name: 'Meera Deshmukh', company: 'HealthBridge Diagnostics', email: 'meera@healthbridge.co.in', phone: '+91 99801 44312', source: 'Referral', stage: 'Qualified', val: 1850000, ownerId: 'TRI-002', followUp: '2026-12-13', notes: 'HIPAA-grade patient portal & mobile sync' },
-    { id: 'LD-103', name: 'Siddharth Bansal', company: 'Vanguard Logistics Hub', email: 'siddharth@vanguardlog.com', phone: '+91 98112 77045', source: 'LinkedIn', stage: 'Contacted', val: 1200000, ownerId: 'TRI-003', followUp: '2026-12-14', notes: 'Fleet tracking telemetry & dashboard' },
-    { id: 'LD-104', name: 'Ananya Chatterjee', company: 'Kaveri Retail Cloud', email: 'ananya@kaveriretail.in', phone: '+91 97400 88219', source: 'Partner', stage: 'Won', val: 3100000, ownerId: 'TRI-002', followUp: '2026-12-18', notes: 'Signed Q1 2027 digital commerce platform' },
-    { id: 'LD-105', name: 'Nikhil Varma', company: 'Deccan Energy Systems', email: 'nikhil@deccanenergy.in', phone: '+91 98850 61204', source: 'Conference', stage: 'New', val: 950000, ownerId: 'TRI-003', followUp: '2026-12-15', notes: 'Solar SCADA analytics portal inquiry' },
-  ];
-  for (const ld of initialLeads) {
-    await execSql(
-      'INSERT INTO leads (id, name, company, email, phone, source, stage, value_inr, owner_id, follow_up, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [ld.id, ld.name, ld.company, ld.email, ld.phone, ld.source, ld.stage, ld.val, ld.ownerId, ld.followUp, ld.notes, '2026-12-10']
-    );
-  }
+  // Dummy WFH, todos, and sample leads intentionally omitted for production rollout.
 }

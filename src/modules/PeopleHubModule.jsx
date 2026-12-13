@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Plus,
   ArrowLeft,
@@ -75,6 +75,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
   const [resetPwdVal, setResetPwdVal] = useState('');
   const [revealed, setRevealed] = useState(false);
   const [lightbox, setLightbox] = useState(null);
+  const [kycImages, setKycImages] = useState({ panImage: null, aadhaarImage: null });
 
   const uploadEmpImage = async (empId, field, dataUrl) => {
     try {
@@ -82,6 +83,9 @@ export default function PeopleHubModule({ globalSearch = '' }) {
         method: 'POST',
         body: JSON.stringify({ field, dataUrl }),
       });
+      if (field === 'panImage' || field === 'aadhaarImage') {
+        setKycImages((prev) => ({ ...prev, [field]: dataUrl }));
+      }
       await refreshData();
       notify(dataUrl ? 'Image saved to database' : 'Image removed');
     } catch (err) {
@@ -156,6 +160,27 @@ export default function PeopleHubModule({ globalSearch = '' }) {
   const isOwnProfile = selectedEmp?.id === currentUser?.id;
   // Owner & HR always see full mobile number & contact details; employees see their own full profile
   const canViewPii = isOwnProfile || isAdminOrHr;
+  const canEditSelected = isOwnProfile || (isAdminOrHr && (selectedEmp?.rbacRole !== 'Owner' || isOwner));
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!selectedEmp?.id || !canViewPii || (selectedEmp.rbacRole === 'Owner' && !isOwner && !isOwnProfile)) {
+      setKycImages({ panImage: null, aadhaarImage: null });
+      return;
+    }
+    api(`/api/employees/${selectedEmp.id}/kyc-images`)
+      .then((res) => {
+        if (!cancelled) {
+          setKycImages({ panImage: res.panImage || null, aadhaarImage: res.aadhaarImage || null });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setKycImages({ panImage: null, aadhaarImage: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedEmp?.id, selectedEmp?.rbacRole, canViewPii, isOwner, isOwnProfile]);
 
   const handleCreateEmployee = async (e) => {
     e.preventDefault();
@@ -373,17 +398,17 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            {(isAdminOrHr || isOwnProfile) && (
+            {canEditSelected && (
               <Button variant="secondary" size="sm" onClick={openEditProfile}>
                 <Edit3 className="w-3.5 h-3.5" /> {isAdminOrHr ? 'Edit Profile' : 'Edit My Details'}
               </Button>
             )}
-            {isAdminOrHr && can('statutory', 'edit') && (
+            {isAdminOrHr && canEditSelected && can('statutory', 'edit') && (
               <Button size="sm" onClick={openEditBank}>
                 <Landmark className="w-3.5 h-3.5" /> Edit Bank & Statutory
               </Button>
             )}
-            {isAdminOrHr && !isOwnProfile && (
+            {isAdminOrHr && canEditSelected && !isOwnProfile && (
               <>
                 <Button variant="secondary" size="sm" onClick={() => setResetPwdOpen(true)}>
                   <KeyRound className="w-3.5 h-3.5" /> Reset Password
@@ -597,8 +622,8 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                 <ImageUploadTile
                   label="PAN Card Image"
                   hint={`PAN: ${isOwnProfile || revealed ? selectedEmp.statutory.pan : '•••••' + selectedEmp.statutory.pan.slice(-4)}`}
-                  src={selectedEmp.panImage}
-                  canEdit={isAdminOrHr || isOwnProfile}
+                  src={kycImages.panImage}
+                  canEdit={canEditSelected}
                   onUpload={(dataUrl) => uploadEmpImage(selectedEmp.id, 'panImage', dataUrl)}
                   onRemove={() => uploadEmpImage(selectedEmp.id, 'panImage', null)}
                   onPreview={(src, title) => setLightbox({ src, title })}
@@ -606,8 +631,8 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                 <ImageUploadTile
                   label="Aadhaar Card Image"
                   hint={`Aadhaar: ${selectedEmp.statutory.aadhaarMasked || 'XXXX-XXXX-0000'}`}
-                  src={selectedEmp.aadhaarImage}
-                  canEdit={isAdminOrHr || isOwnProfile}
+                  src={kycImages.aadhaarImage}
+                  canEdit={canEditSelected}
                   onUpload={(dataUrl) => uploadEmpImage(selectedEmp.id, 'aadhaarImage', dataUrl)}
                   onRemove={() => uploadEmpImage(selectedEmp.id, 'aadhaarImage', null)}
                   onPreview={(src, title) => setLightbox({ src, title })}
