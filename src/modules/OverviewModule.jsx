@@ -172,10 +172,10 @@ export default function OverviewModule() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200 dark:border-[#2b313a]">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#c6cdd6] dark:border-[#343b48]">
         <div>
           <h1 className="text-xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-[#525c6a] dark:text-[#aeb8c4] mt-0.5">
             Signed in as {currentUser.name} ({activeRole})
           </p>
         </div>
@@ -355,14 +355,14 @@ export default function OverviewModule() {
             </div>
             <button
               onClick={() => navigateTo('time', 'attendance')}
-              className="text-xs font-semibold text-indigo-600 hover:underline inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-[#435c77] dark:text-[#89a9cc] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
-              Open Time & Leave <ArrowRight className="w-3.5 h-3.5" />
+              Open Time &amp; Leave <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {(isEmployeeOnly ? visibleLeaves : pendingLeaves).length === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-500">
+            <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
               {isEmployeeOnly ? 'You have no leave requests logged.' : 'No pending leave requests right now.'}
             </p>
           ) : (
@@ -372,8 +372,8 @@ export default function OverviewModule() {
                 return (
                   <div
                     key={req.id}
-                    className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      isDark ? 'bg-[#10131e] border-[#242a3d]' : 'bg-slate-50/70 border-slate-200/80'
+                    className={`p-4 rounded border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                      isDark ? 'bg-[#1c2028] border-[#343b48]' : 'bg-[#e3e6eb] border-[#c6cdd6]'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -419,20 +419,20 @@ export default function OverviewModule() {
             </div>
             <div className="grid grid-cols-2 gap-3">
               {[
-                { label: 'Casual', val: currentUser.leaveBalance.casual, accent: 'border-l-4 border-l-indigo-500' },
-                { label: 'Sick', val: currentUser.leaveBalance.sick, accent: 'border-l-4 border-l-cyan-500' },
-                { label: 'Earned', val: currentUser.leaveBalance.earned, accent: 'border-l-4 border-l-emerald-500' },
-                { label: 'Comp-Off', val: currentUser.leaveBalance.compOff, accent: 'border-l-4 border-l-fuchsia-500' },
+                { label: 'Casual', val: currentUser.leaveBalance.casual },
+                { label: 'Sick', val: currentUser.leaveBalance.sick },
+                { label: 'Earned', val: currentUser.leaveBalance.earned },
+                { label: 'Comp-Off', val: currentUser.leaveBalance.compOff },
               ].map((b) => (
                 <div
                   key={b.label}
-                  className={`p-3 rounded-xl border ${b.accent} ${
-                    isDark ? 'bg-[#10131e] border-[#242a3d]' : 'bg-slate-50/70 border-slate-200/80'
+                  className={`p-3 rounded border ${
+                    isDark ? 'bg-[#1c2028] border-[#343b48]' : 'bg-[#e3e6eb] border-[#c6cdd6]'
                   }`}
                 >
-                  <p className="text-[11px] text-slate-500">{b.label}</p>
-                  <p className="text-xl font-bold mt-0.5">
-                    {b.val} <span className="text-xs font-normal text-slate-400">days</span>
+                  <p className={`text-[11px] ${isDark ? 'text-[#aeb8c4]' : 'text-[#525c6a]'}`}>{b.label}</p>
+                  <p className="text-xl font-semibold mt-0.5">
+                    {b.val} <span className={`text-xs font-normal ${isDark ? 'text-[#9aa5b3]' : 'text-[#5b6573]'}`}>days</span>
                   </p>
                 </div>
               ))}
@@ -442,12 +442,12 @@ export default function OverviewModule() {
           <Card className="p-6 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-indigo-600" />
+                <Clock className="w-4 h-4 text-[#435c77] dark:text-[#89a9cc]" />
                 <h2 className="text-base font-semibold">Upcoming Studio Holidays</h2>
               </div>
               <button
                 onClick={() => navigateTo('holidays')}
-                className="text-xs font-semibold text-indigo-600 hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#435c77] dark:text-[#89a9cc] hover:underline cursor-pointer"
               >
                 Calendar
               </button>

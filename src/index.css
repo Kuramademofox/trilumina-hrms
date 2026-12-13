@@ -13,13 +13,25 @@
   }
 
   body {
-    background-color: #f1f3f6;
-    color: #1e293b;
+    background-color: #dfe3e8;
+    color: #242932;
   }
 
+  html.dark-mode body,
   body.dark-mode {
-    background-color: #121518;
-    color: #e2e8f0;
+    background-color: #181c22;
+    color: #e6ebf2;
+  }
+
+  html.dark-mode select,
+  html.dark-mode input,
+  html.dark-mode textarea {
+    color: #e6ebf2;
+  }
+
+  html.dark-mode option {
+    background-color: #222730;
+    color: #e6ebf2;
   }
 }
 

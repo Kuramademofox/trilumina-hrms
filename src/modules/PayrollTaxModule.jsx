@@ -316,7 +316,7 @@ export default function PayrollTaxModule() {
                 <ReceiptIndianRupee className="w-4 h-4 text-emerald-500" />
                 Monthly Payroll Generator
               </h2>
-              <p className="text-xs text-slate-600 mt-1">
+              <p className={`text-xs mt-1 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
                 Generates itemized Basic/HRA/Allowances, EPF, Telangana PT, TDS, and <strong>4.55%/day LOP</strong> for{' '}
                 <strong>{staffEmployees.length} active employees</strong> across{' '}
                 <strong>{totalLopDays} LOP day(s)</strong> (AB &amp; L; weekends, US holidays &amp; 1 Paid Leave incur 0%).

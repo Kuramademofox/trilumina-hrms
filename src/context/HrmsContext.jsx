@@ -107,7 +107,12 @@ export function HrmsProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    document.body.classList.toggle('dark-mode', theme === 'dark');
+    const isDarkTheme = theme === 'dark';
+    document.documentElement.classList.toggle('dark-mode', isDarkTheme);
+    document.documentElement.classList.toggle('dark', isDarkTheme);
+    document.body.classList.toggle('dark-mode', isDarkTheme);
+    document.body.classList.toggle('dark', isDarkTheme);
+    document.documentElement.style.colorScheme = isDarkTheme ? 'dark' : 'light';
     localStorage.setItem('trilumina_theme', theme);
   }, [theme]);
 

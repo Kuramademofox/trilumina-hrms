@@ -105,10 +105,25 @@ function SidebarRail({
   return (
     <div className="flex flex-col h-full text-slate-100 select-none">
       {/* Brand Header */}
-      <div className="h-14 px-4 border-b border-white/10 flex items-center justify-between shrink-0">
-        <div className="min-w-0">
-          <div className="font-semibold text-sm tracking-tight text-white">Trilumina HRMS</div>
-          <p className="text-[11px] text-slate-400">Company Portal</p>
+      <div
+        className={`h-14 px-3.5 border-b border-white/10 flex items-center shrink-0 ${
+          isMobileDrawer ? 'justify-between' : 'justify-center group-hover/sidebar:justify-between'
+        }`}
+      >
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded bg-[#435c77] text-white font-semibold text-sm flex items-center justify-center shrink-0">
+            T
+          </div>
+          <div
+            className={
+              isMobileDrawer
+                ? 'block'
+                : 'hidden group-hover/sidebar:block whitespace-nowrap overflow-hidden'
+            }
+          >
+            <div className="font-semibold text-sm tracking-tight text-white">Trilumina HRMS</div>
+            <p className="text-[11px] text-slate-400">Company Portal</p>
+          </div>
         </div>
         {isMobileDrawer && (
           <button
@@ -122,7 +137,7 @@ function SidebarRail({
       </div>
 
       {/* Scrollable Nav Items */}
-      <nav className="flex-1 px-2.5 py-3 space-y-4 overflow-y-auto">
+      <nav className="flex-1 px-2 py-3 space-y-4 overflow-y-auto overflow-x-hidden">
         {NAV_GROUPS.map((group) => {
           const visibleItems = group.items.filter((item) => {
             if (item.ownerOnly && !isOwner) return false;
@@ -134,9 +149,16 @@ function SidebarRail({
           if (visibleItems.length === 0) return null;
           return (
             <div key={group.title} className="space-y-0.5">
-              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <p
+                className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap ${
+                  isMobileDrawer ? 'block' : 'hidden group-hover/sidebar:block'
+                }`}
+              >
                 {group.title}
               </p>
+              {!isMobileDrawer && (
+                <div className="mx-3 my-1.5 h-px bg-white/10 group-hover/sidebar:hidden" />
+              )}
               {visibleItems.map((space) => {
                 const Icon = space.icon;
                 const allowed = can(space.permMod, 'view');
@@ -162,20 +184,34 @@ function SidebarRail({
                       setActiveSpace(space.id);
                       setMobileOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`relative w-full flex items-center gap-2 px-3 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isMobileDrawer
+                        ? 'justify-between'
+                        : 'justify-center group-hover/sidebar:justify-between'
+                    } ${
                       active
-                        ? 'bg-[#2c4a66] text-white'
+                        ? 'bg-[#435c77] text-white'
                         : 'text-slate-300 hover:bg-white/8 hover:text-white'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className="w-4 h-4 shrink-0 text-slate-400" />
-                      <span className="truncate">{label}</span>
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : 'text-slate-400'}`} />
+                      <span
+                        className={`truncate whitespace-nowrap ${
+                          isMobileDrawer ? 'inline' : 'hidden group-hover/sidebar:inline'
+                        }`}
+                      >
+                        {label}
+                      </span>
                     </span>
 
-                    <span className="inline-flex shrink-0">
+                    {!isMobileDrawer && badge !== null && (
+                      <span className="w-1.5 h-1.5 rounded-full bg-slate-300 absolute top-2 right-2.5 group-hover/sidebar:hidden" />
+                    )}
+
+                    <span className={isMobileDrawer ? 'inline-flex' : 'hidden group-hover/sidebar:inline-flex'}>
                       {!allowed ? (
-                        <Lock className="w-3.5 h-3.5 opacity-60" />
+                        <Lock className="w-3.5 h-3.5 opacity-60 shrink-0" />
                       ) : badge !== null ? (
                         <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-700 text-slate-200">
                           {badge}
@@ -192,9 +228,17 @@ function SidebarRail({
 
       {/* Authenticated User Footer */}
       <div className="p-3 border-t border-white/10 bg-black/20 space-y-2.5 shrink-0">
-        <div className="flex items-center gap-2.5">
+        <div
+          className={`flex items-center gap-2.5 ${
+            isMobileDrawer ? 'justify-start' : 'justify-center group-hover/sidebar:justify-start'
+          }`}
+        >
           <Avatar name={currentUser.name} color={currentUser.avatarColor} src={currentUser.profileImage} size="sm" />
-          <div className="min-w-0 flex-1">
+          <div
+            className={`min-w-0 flex-1 ${
+              isMobileDrawer ? 'block' : 'hidden group-hover/sidebar:block'
+            }`}
+          >
             <div className="flex items-center justify-between gap-1.5">
               <p className="text-xs font-semibold truncate text-white">{currentUser.name}</p>
               <Badge tone="neutral">{activeRole}</Badge>
@@ -203,7 +247,7 @@ function SidebarRail({
           </div>
         </div>
 
-        <div className="flex gap-2">
+        <div className={`gap-2 ${isMobileDrawer ? 'flex' : 'hidden group-hover/sidebar:flex'}`}>
           <button
             onClick={() => {
               setMobileOpen(false);
@@ -361,9 +405,9 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   ].filter((item) => canAccessSpace(item.id));
 
   return (
-    <div className={`min-h-screen flex ${isDark ? 'text-[#e2e8f0]' : 'text-[#1e293b]'}`}>
-      {/* Fixed Left Sidebar */}
-      <aside className="hidden lg:block w-56 shrink-0 sticky top-0 h-screen bg-[#1e2530] border-r border-[#2b3340] overflow-hidden z-40">
+    <div className={`min-h-screen flex ${isDark ? 'bg-[#181c22] text-[#e6ebf2]' : 'bg-[#dfe3e8] text-[#242932]'}`}>
+      {/* Hover-Expandable Left Sidebar (Desktop) */}
+      <aside className="hidden lg:block w-[72px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-[#1d222b] border-r border-[#2d3442] transition-[width] duration-300 ease-out overflow-hidden z-40">
         <SidebarRail isMobileDrawer={false} {...sidebarProps} />
       </aside>
 
@@ -371,7 +415,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-[#1e2530] border-r border-[#2b3340] shadow-xl">
+          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-[#1d222b] border-r border-[#2d3442] shadow-xl">
             <SidebarRail isMobileDrawer={true} {...sidebarProps} />
           </aside>
         </div>
@@ -381,8 +425,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         <header
           className={`no-print sticky top-0 z-30 border-b px-4 sm:px-6 h-14 flex items-center justify-between gap-3 ${
             isDark
-              ? 'bg-[#1a1e24] border-[#2b313a]'
-              : 'bg-white border-[#d8dce2]'
+              ? 'bg-[#222730] border-[#343b48]'
+              : 'bg-[#eceff2] border-[#c6cdd6]'
           }`}
         >
           <div className="flex items-center gap-2.5 flex-1 max-w-md">
@@ -390,8 +434,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               onClick={() => setMobileOpen(true)}
               className={`lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-medium cursor-pointer ${
                 isDark
-                  ? 'bg-[#252a32] border-[#343b45] text-slate-200'
-                  : 'bg-white border-[#cbd2db] text-slate-700'
+                  ? 'bg-[#2b313c] border-[#3e4654] text-[#e2e8f0]'
+                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#242932]'
               }`}
               aria-label="Open mobile menu"
             >
@@ -399,17 +443,17 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               <span className="sm:inline hidden">Menu</span>
             </button>
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#747e8c] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search employees, tickets, documents..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded border text-xs sm:text-sm outline-none focus:border-[#2c4a66] ${
+                className={`w-full pl-9 pr-3 py-1.5 rounded border text-xs sm:text-sm outline-none focus:border-[#4e6d8f] ${
                   isDark
-                    ? 'bg-[#121518] border-[#2f3640] text-white placeholder:text-slate-500'
-                    : 'bg-gray-50 border-[#cbd2db] text-slate-900 placeholder:text-slate-400 focus:bg-white'
+                    ? 'bg-[#181c22] border-[#343b48] text-[#e6ebf2] placeholder:text-[#7c8796]'
+                    : 'bg-[#f4f6f8] border-[#bdc4ce] text-[#242932] placeholder:text-[#747e8c] focus:bg-[#f9fafb]'
                 }`}
               />
             </div>
@@ -421,8 +465,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               title={`Refresh data${lastSyncedAt ? ` (synced ${lastSyncedAt} IST)` : ''}`}
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border cursor-pointer ${
                 isDark
-                  ? 'bg-[#252a32] border-[#343b45] text-slate-300 hover:bg-[#2d333d]'
-                  : 'bg-white border-[#cbd2db] text-slate-600 hover:bg-gray-50'
+                  ? 'bg-[#2b313c] border-[#3e4654] text-[#cbd5e1] hover:bg-[#343b48]'
+                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#3c434f] hover:bg-[#d7dce3]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -497,8 +541,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                 title={shiftCompletedToday ? `Last session: ${todayShiftLog.clockIn}–${todayShiftLog.clockOut} (${todayShiftLog.hours}) • Click to Clock In again` : 'Clock In for your shift'}
                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border cursor-pointer ${
                   isDark
-                    ? 'bg-[#2c4a66] border-[#3b6082] text-white hover:bg-[#233d54]'
-                    : 'bg-[#2c4a66] border-[#223b52] text-white hover:bg-[#223b52]'
+                    ? 'bg-[#4e6d8f] border-[#5f80a3] text-white hover:bg-[#5c7ea3]'
+                    : 'bg-[#435c77] border-[#364c63] text-[#f5f7fa] hover:bg-[#364c63]'
                 }`}
               >
                 <LogIn className="w-3.5 h-3.5" />
@@ -511,8 +555,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               title="Toggle Light / Dark Theme"
               className={`p-1.5 rounded border cursor-pointer ${
                 isDark
-                  ? 'bg-[#252a32] border-[#343b45] text-slate-300'
-                  : 'bg-white border-[#cbd2db] text-slate-600 hover:bg-gray-50'
+                  ? 'bg-[#2b313c] border-[#3e4654] text-[#e2e8f0] hover:bg-[#343b48]'
+                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#3c434f] hover:bg-[#d7dce3]'
               }`}
             >
               {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -526,7 +570,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
         <footer
           className={`no-print border-t px-6 py-3 pb-20 lg:pb-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
-            isDark ? 'border-[#2b313a] text-slate-400' : 'border-[#d8dce2] text-slate-500'
+            isDark ? 'border-[#343b48] text-[#9aa5b3]' : 'border-[#c6cdd6] text-[#525c6a]'
           }`}
         >
           <span>{COMPANY_INFO.name}</span>
@@ -538,8 +582,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       <nav
         className={`no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t px-2 py-1.5 grid grid-cols-5 gap-1 ${
           isDark
-            ? 'bg-[#1a1e24] border-[#2b313a] text-slate-300'
-            : 'bg-white border-[#d8dce2] text-slate-600'
+            ? 'bg-[#222730] border-[#343b48] text-[#cbd5e1]'
+            : 'bg-[#eceff2] border-[#c6cdd6] text-[#454d59]'
         }`}
       >
         {mobileQuickItems.map((item) => {

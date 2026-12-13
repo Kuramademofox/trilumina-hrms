@@ -72,43 +72,43 @@ export function DonutChart({
           <span className={`text-lg font-bold leading-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             {displayVal}
           </span>
-          <span className="text-[11px] font-medium text-slate-400 truncate max-w-[100px]">
-            {displayLbl}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex-1 w-full space-y-2">
-        {segments.map((seg) => {
-          const pctStr = total > 0 ? Math.round(seg.pct * 100) : 0;
-          return (
-            <div
-              key={seg.label}
-              onMouseEnter={() => setHovered(seg.idx)}
-              onMouseLeave={() => setHovered(null)}
-              className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl text-xs transition-colors cursor-pointer ${
-                hovered === seg.idx
-                  ? isDark
-                    ? 'bg-white/10'
-                    : 'bg-indigo-50/80'
-                  : ''
-              }`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className="w-2.5 h-2.5 rounded-full shrink-0"
-                  style={{ backgroundColor: seg.color }}
-                />
-                <span className="font-medium truncate">{seg.label}</span>
-              </div>
-              <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
-                <span className="font-bold">{formatValue ? formatValue(seg.val) : seg.val}</span>
-                <span className="text-slate-400 w-9 text-right">{pctStr}%</span>
-              </div>
+              <span className={`text-[11px] font-medium truncate max-w-[100px] ${isDark ? 'text-slate-300' : 'text-slate-500'}`}>
+                {displayLbl}
+              </span>
             </div>
-          );
-        })}
-      </div>
+          </div>
+
+          <div className="flex-1 w-full space-y-2">
+            {segments.map((seg) => {
+              const pctStr = total > 0 ? Math.round(seg.pct * 100) : 0;
+              return (
+                <div
+                  key={seg.label}
+                  onMouseEnter={() => setHovered(seg.idx)}
+                  onMouseLeave={() => setHovered(null)}
+                  className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs transition-colors cursor-pointer ${
+                    hovered === seg.idx
+                      ? isDark
+                        ? 'bg-white/10'
+                        : 'bg-[#dde2e8]'
+                      : ''
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2.5 h-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: seg.color }}
+                    />
+                    <span className={`font-medium truncate ${isDark ? 'text-slate-200' : 'text-slate-700'}`}>{seg.label}</span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0 font-mono text-[11px]">
+                    <span className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{formatValue ? formatValue(seg.val) : seg.val}</span>
+                    <span className={`w-9 text-right ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{pctStr}%</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
     </div>
   );
 }
