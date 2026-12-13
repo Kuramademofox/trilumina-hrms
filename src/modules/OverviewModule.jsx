@@ -175,7 +175,7 @@ export default function OverviewModule() {
       <div className="rounded-lg bg-gradient-to-r from-[#233831] to-[#1a2924] text-[#f3efe7] p-5 sm:p-6 border border-[#314a41] shadow-[0_12px_28px_-10px_rgba(24,20,16,0.35),inset_0_1px_0_rgba(255,255,255,0.08)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-wider text-[#b4c4bc]">
-            {todayIst} • Shift 19:30 – 04:30 IST • {activeRole}
+            {getTodayIst()} • Shift 19:30 – 04:30 IST • {activeRole}
           </p>
           <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white mt-0.5">
             {currentUser.name} — Workspace Overview
