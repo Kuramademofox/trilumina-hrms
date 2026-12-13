@@ -171,52 +171,31 @@ export default function OverviewModule() {
   };
 
   return (
-    <div className="space-y-7">
-      {/* Classic Executive Ledger Banner */}
-      <div className="relative overflow-hidden rounded-lg bg-[#252b31] p-6 sm:p-7 text-[#f3f0e8] shadow-sm border border-[#3a4149] border-t-4 border-t-[#8c7853]">
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-[#1b2025] border border-[#3e464f] text-[11px] font-medium tracking-wider uppercase text-[#c7c2b6]">
-              <Sparkles className="w-3.5 h-3.5 text-[#c2a878]" />
-              Trilumina PeopleOS • {activeRole}
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-serif font-medium tracking-tight text-[#f4f1ea]">
-              Good day, {currentUser.name.split(' ')[0]}
-            </h1>
-            <p className="text-sm font-serif italic text-[#c4bfb3]">
-              Where thoughtful teams do their best work.
-            </p>
-          </div>
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-200 dark:border-[#2b313a]">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight">Dashboard</h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            Signed in as {currentUser.name} ({activeRole})
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
-            {isAdminOrHr && can('directory', 'create') ? (
-              <button
-                onClick={() => navigateTo('people')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
-              >
-                <UserPlus className="w-3.5 h-3.5" /> Add Employee
-              </button>
-            ) : (
-              <button
-                onClick={() => navigateTo('people')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
-              >
-                <User className="w-3.5 h-3.5" /> My Profile
-              </button>
-            )}
-            <button
-              onClick={() => navigateTo('payroll', 'payslips')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-white/15 hover:bg-white/25 text-white border border-white/25 transition-all cursor-pointer"
-            >
-              <ReceiptIndianRupee className="w-3.5 h-3.5" /> My Payslips
-            </button>
-            <button
-              onClick={() => navigateTo('time', 'leaves')}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white text-indigo-700 hover:bg-indigo-50 shadow-md transition-all cursor-pointer"
-            >
-              <CalendarPlus className="w-3.5 h-3.5" /> Apply Leave
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdminOrHr && can('directory', 'create') ? (
+            <Button size="sm" variant="secondary" onClick={() => navigateTo('people')}>
+              <UserPlus className="w-3.5 h-3.5" /> Add Employee
+            </Button>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={() => navigateTo('people')}>
+              <User className="w-3.5 h-3.5" /> My Profile
+            </Button>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => navigateTo('payroll', 'payslips')}>
+            <ReceiptIndianRupee className="w-3.5 h-3.5" /> Payslips
+          </Button>
+          <Button size="sm" onClick={() => navigateTo('time', 'leaves')}>
+            <CalendarPlus className="w-3.5 h-3.5" /> Apply Leave
+          </Button>
         </div>
       </div>
 
