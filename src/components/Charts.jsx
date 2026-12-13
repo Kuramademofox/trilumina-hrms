@@ -46,7 +46,7 @@ export function DonutChart({
             cy={size / 2}
             r={r}
             fill="none"
-            stroke={isDark ? '#242736' : '#e2e8f0'}
+            stroke={isDark ? '#1a365d' : '#dbeafe'}
             strokeWidth={thickness}
           />
           {total > 0 &&
@@ -90,7 +90,7 @@ export function DonutChart({
                     hovered === seg.idx
                       ? isDark
                         ? 'bg-white/10'
-                        : 'bg-[#dde2e8]'
+                        : 'bg-blue-50'
                       : ''
                   }`}
                 >

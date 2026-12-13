@@ -111,7 +111,7 @@ function SidebarRail({
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-400 to-teal-400 text-[#092138] font-bold text-base flex items-center justify-center shrink-0 shadow-md">
+          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-white to-blue-100 text-[#0a2342] font-bold text-base flex items-center justify-center shrink-0 shadow-md">
             T
           </div>
           <div
@@ -122,7 +122,7 @@ function SidebarRail({
             }
           >
             <div className="font-bold text-sm tracking-tight text-white">Trilumina HRMS</div>
-            <p className="text-[11px] text-sky-200/75">Workforce Portal</p>
+            <p className="text-[11px] text-blue-200/80">Workforce Portal</p>
           </div>
         </div>
         {isMobileDrawer && (
@@ -190,12 +190,12 @@ function SidebarRail({
                         : 'justify-center group-hover/sidebar:justify-between'
                     } ${
                       active
-                        ? 'bg-gradient-to-r from-sky-500 to-cyan-500 text-[#082032] font-semibold shadow-md shadow-sky-900/30'
-                        : 'text-slate-300 hover:bg-white/10 hover:text-white hover:translate-x-0.5'
+                        ? 'bg-white text-[#0a2342] font-semibold shadow-md shadow-blue-950/35'
+                        : 'text-blue-100/85 hover:bg-white/12 hover:text-white hover:translate-x-0.5'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#082032]' : 'text-sky-300/80'}`} />
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#0a2342]' : 'text-blue-300'}`} />
                       <span
                         className={`truncate whitespace-nowrap ${
                           isMobileDrawer ? 'inline' : 'hidden group-hover/sidebar:inline'
@@ -214,7 +214,7 @@ function SidebarRail({
                         <Lock className="w-3.5 h-3.5 opacity-60 shrink-0" />
                       ) : badge !== null ? (
                         <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
-                          active ? 'bg-[#082032]/15 text-[#082032]' : 'bg-sky-500/20 text-sky-200 border border-sky-400/30'
+                          active ? 'bg-[#0a2342] text-white' : 'bg-white/15 text-white border border-white/25'
                         }`}>
                           {badge}
                         </span>
@@ -409,11 +409,11 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   return (
     <div className={`min-h-screen flex ${
       isDark
-        ? 'bg-[radial-gradient(at_18%_12%,#131c2b_0%,#0b1018_52%,#070b11_100%)] text-slate-100'
-        : 'bg-[radial-gradient(at_15%_15%,#f7f1e6_0%,#ede4d3_50%,#e4d9c4_100%)] text-slate-800'
+        ? 'bg-gradient-to-br from-[#050f20] via-[#091d3a] to-[#0e2d56] text-white'
+        : 'bg-gradient-to-br from-[#f4f8ff] via-[#e1ecfe] to-[#c9ddfc] text-[#0b2342]'
     }`}>
       {/* Floating Hover-Expandable Left Sidebar (Desktop) */}
-      <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-3 ml-3 my-3 h-[calc(100vh-1.5rem)] rounded-2xl bg-gradient-to-b from-[#0b1f33] via-[#0e2a45] to-[#091829] border border-sky-900/50 shadow-2xl transition-[width] duration-300 ease-out overflow-hidden z-40">
+      <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-3 ml-3 my-3 h-[calc(100vh-1.5rem)] rounded-2xl bg-gradient-to-b from-[#061428] via-[#0b2545] to-[#123d73] border border-blue-400/25 shadow-2xl transition-[width] duration-300 ease-out overflow-hidden z-40">
         <SidebarRail isMobileDrawer={false} {...sidebarProps} />
       </aside>
 
@@ -421,7 +421,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/55" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-gradient-to-b from-[#0b1f33] via-[#0e2a45] to-[#091829] border-r border-sky-900/50 shadow-2xl">
+          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-gradient-to-b from-[#061428] via-[#0b2545] to-[#123d73] border-r border-blue-400/25 shadow-2xl">
             <SidebarRail isMobileDrawer={true} {...sidebarProps} />
           </aside>
         </div>
@@ -431,8 +431,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         <header
           className={`no-print sticky top-3 z-30 mx-4 sm:mx-6 mt-3 rounded-xl border backdrop-blur-md px-4 sm:px-5 h-14 flex items-center justify-between gap-3 ${
             isDark
-              ? 'bg-[#161f2d]/90 border-[#253347] shadow-lg'
-              : 'bg-[#fcf9f2]/92 border-[#e3dac9] shadow-sm'
+              ? 'bg-[#0c1d36]/92 border-[#1c3963] shadow-lg'
+              : 'bg-white/95 border-blue-200/80 shadow-sm'
           }`}
         >
           <div className="flex items-center gap-2.5 flex-1 max-w-md">
@@ -440,26 +440,26 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               onClick={() => setMobileOpen(true)}
               className={`lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold cursor-pointer ${
                 isDark
-                  ? 'bg-[#1e293b] border-[#334155] text-slate-200'
-                  : 'bg-[#f4eee2] border-[#dcd2c0] text-slate-800'
+                  ? 'bg-[#122847] border-[#244675] text-white'
+                  : 'bg-blue-50 border-blue-200 text-[#0b2342]'
               }`}
               aria-label="Open mobile menu"
             >
-              <Menu className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+              <Menu className="w-4 h-4 text-[#134074] dark:text-blue-300" />
               <span className="sm:inline hidden">Menu</span>
             </button>
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-sky-600/70 dark:text-sky-400/70 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#134074]/70 dark:text-blue-300/70 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search employees, tickets, documents..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded-lg border text-xs sm:text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 ${
+                className={`w-full pl-9 pr-3 py-1.5 rounded-lg border text-xs sm:text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
                   isDark
-                    ? 'bg-[#0e141e] border-[#253347] text-slate-100 placeholder:text-slate-500'
-                    : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 placeholder:text-slate-400 focus:bg-[#fcf9f2]'
+                    ? 'bg-[#071324] border-[#1c3963] text-white placeholder:text-blue-300/45'
+                    : 'bg-blue-50/45 border-blue-200 text-[#0b2342] placeholder:text-slate-400 focus:bg-white'
                 }`}
               />
             </div>
@@ -471,8 +471,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               title={`Refresh data${lastSyncedAt ? ` (synced ${lastSyncedAt} IST)` : ''}`}
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all hover:-translate-y-[1px] ${
                 isDark
-                  ? 'bg-[#1e293b] border-[#334155] text-slate-200 hover:bg-[#273549]'
-                  : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-700 hover:bg-[#ede5d6]'
+                  ? 'bg-[#122847] border-[#244675] text-white hover:bg-[#19355c]'
+                  : 'bg-white border-blue-200 text-[#0b2342] hover:bg-blue-50'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 text-emerald-500 ${syncing ? 'animate-spin' : ''}`} />
@@ -545,11 +545,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             <button
               onClick={() => runClockAction('in')}
               title={shiftCompletedToday ? `Last session: ${todayShiftLog.clockIn}–${todayShiftLog.clockOut} (${todayShiftLog.hours}) • Click to Clock In again` : 'Clock In for your shift'}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all hover:-translate-y-[1px] ${
-                isDark
-                  ? 'bg-gradient-to-r from-[#0f4c81] to-[#0e7490] border-sky-700/40 text-white shadow-sm'
-                  : 'bg-gradient-to-r from-[#0f4c81] to-[#0e7490] border-sky-800/20 text-white shadow-sm'
-              }`}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all hover:-translate-y-[1px] bg-gradient-to-r from-[#0a2342] via-[#134074] to-[#1d5fa7] border-blue-900/30 text-white shadow-sm"
             >
               <LogIn className="w-3.5 h-3.5" />
               <span className="hidden sm:inline">Clock In</span>
@@ -561,8 +557,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             title="Toggle Light / Dark Theme"
             className={`p-2 rounded-lg border cursor-pointer transition-all hover:-translate-y-[1px] ${
               isDark
-                ? 'bg-[#1e293b] border-[#334155] text-amber-300 hover:bg-[#273549]'
-                : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-700 hover:bg-[#ede5d6]'
+                ? 'bg-[#122847] border-[#244675] text-amber-300 hover:bg-[#19355c]'
+                : 'bg-white border-blue-200 text-[#0b2342] hover:bg-blue-50'
             }`}
           >
             {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
@@ -576,7 +572,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
       <footer
         className={`no-print border-t px-6 py-3 pb-20 lg:pb-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
-          isDark ? 'border-[#253347] text-slate-400' : 'border-[#dfd5c3] text-slate-600'
+          isDark ? 'border-[#1c3963] text-blue-200/70' : 'border-blue-200/80 text-[#0b2342]/75'
         }`}
       >
         <span>{COMPANY_INFO.name}</span>
@@ -588,8 +584,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     <nav
       className={`no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t px-2 py-1.5 grid grid-cols-5 gap-1 ${
         isDark
-          ? 'bg-[#161f2d] border-[#253347] text-slate-300'
-          : 'bg-[#fcf9f2] border-[#e3dac9] text-slate-700'
+          ? 'bg-[#0c1d36] border-[#1c3963] text-blue-100'
+          : 'bg-white border-blue-200 text-[#0b2342]'
       }`}
     >
       {mobileQuickItems.map((item) => {
@@ -601,8 +597,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             onClick={() => setActiveSpace(item.id)}
             className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-semibold cursor-pointer ${
               active
-                ? 'text-sky-600 bg-sky-50 dark:bg-sky-500/15 dark:text-sky-300'
-                : 'hover:text-slate-900 dark:hover:text-white'
+                ? 'text-white bg-gradient-to-r from-[#0a2342] to-[#195294] dark:bg-white dark:from-white dark:to-blue-100 dark:text-[#0a2342]'
+                : 'hover:text-[#0a2342] dark:hover:text-white'
             }`}
             >
               <Icon className="w-4 h-4" />

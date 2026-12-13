@@ -13,29 +13,29 @@
   }
 
   body {
-    background-color: #efe7d8;
-    background-image: radial-gradient(at 15% 15%, #f7f1e6 0%, #ede4d3 50%, #e4d9c4 100%);
+    background-color: #e1ecfe;
+    background-image: linear-gradient(135deg, #f4f8ff 0%, #e1ecfe 48%, #c9ddfc 100%);
     background-attachment: fixed;
-    color: #1f2937;
+    color: #0b2342;
   }
 
   html.dark-mode body,
   body.dark-mode {
-    background-color: #0b1018;
-    background-image: radial-gradient(at 18% 12%, #131c2b 0%, #0b1018 52%, #070b11 100%);
+    background-color: #050f20;
+    background-image: linear-gradient(135deg, #050f20 0%, #091d3a 52%, #0e2d56 100%);
     background-attachment: fixed;
-    color: #f1f5f9;
+    color: #ffffff;
   }
 
   html.dark-mode select,
   html.dark-mode input,
   html.dark-mode textarea {
-    color: #f1f5f9;
+    color: #ffffff;
   }
 
   html.dark-mode option {
-    background-color: #161f2e;
-    color: #f1f5f9;
+    background-color: #0c1d36;
+    color: #ffffff;
   }
 }
 

@@ -20,11 +20,11 @@ export function Card({ children, className = '', onClick }) {
       onClick={onClick}
       className={`rounded-2xl border transition-all duration-200 ${
         isDark
-          ? 'bg-[#161f2d] border-[#253347] text-slate-100 shadow-[0_10px_28px_-8px_rgba(0,0,0,0.65),inset_0_1px_0_rgba(255,255,255,0.04)]'
-          : 'bg-[#fcf9f2] border-[#e3dac9] text-slate-800 shadow-[0_8px_24px_-8px_rgba(68,54,32,0.12),0_2px_6px_-1px_rgba(68,54,32,0.05)]'
+          ? 'bg-[#0c1d36] border-[#1c3963] text-white shadow-[0_12px_30px_-8px_rgba(2,8,23,0.75),inset_0_1px_0_rgba(255,255,255,0.06)]'
+          : 'bg-white border-blue-200/80 text-[#0b2342] shadow-[0_10px_28px_-8px_rgba(11,35,66,0.12),0_2px_6px_-1px_rgba(11,35,66,0.06)]'
       } ${
         onClick
-          ? 'cursor-pointer hover:-translate-y-1 hover:border-sky-400/70 dark:hover:border-sky-500/50 hover:shadow-[0_18px_36px_-10px_rgba(14,116,144,0.22)] dark:hover:shadow-[0_18px_36px_-10px_rgba(0,0,0,0.8)]'
+          ? 'cursor-pointer hover:-translate-y-1 hover:border-blue-500/70 dark:hover:border-blue-400/60 hover:shadow-[0_18px_36px_-10px_rgba(19,64,116,0.22)] dark:hover:shadow-[0_18px_36px_-10px_rgba(2,8,23,0.9)]'
           : ''
       } ${className}`}
     >
@@ -81,13 +81,13 @@ export function Button({
     lg: 'px-5 py-2.5 text-sm',
   };
   const variants = {
-    primary: 'bg-gradient-to-r from-[#0f4c81] to-[#0e7490] hover:from-[#135c9c] hover:to-[#1189ab] text-white border border-sky-700/30 shadow-sm shadow-sky-900/20',
+    primary: 'bg-gradient-to-r from-[#0a2342] via-[#134074] to-[#1d5fa7] hover:from-[#0f2f58] hover:via-[#19508f] hover:to-[#246fc0] text-white border border-blue-900/30 shadow-sm shadow-blue-950/25',
     secondary: isDark
-      ? 'bg-[#1e293b] hover:bg-[#273549] text-slate-100 border border-[#334155]'
-      : 'bg-[#faf6ee] hover:bg-[#f2ebdd] text-slate-800 border border-[#dcd2c0] shadow-2xs',
+      ? 'bg-[#122847] hover:bg-[#19355c] text-white border border-[#244675]'
+      : 'bg-white hover:bg-blue-50 text-[#0b2342] border border-blue-200 shadow-2xs',
     ghost: isDark
-      ? 'hover:bg-[#1e293b] text-slate-300'
-      : 'hover:bg-[#ebe3d4] text-slate-700',
+      ? 'hover:bg-[#163156] text-blue-100'
+      : 'hover:bg-blue-100/70 text-[#0b2342]',
     danger: 'bg-gradient-to-r from-rose-600 to-red-600 hover:from-rose-500 hover:to-red-500 text-white shadow-sm',
     success: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm',
   };
@@ -138,17 +138,17 @@ export function SectionHeader({ title, subtitle, actions }) {
   const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
-    <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b ${isDark ? 'border-[#253347]' : 'border-[#dfd5c3]'}`}>
+    <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6 pb-4 border-b ${isDark ? 'border-[#1c3963]' : 'border-blue-200/80'}`}>
       <div>
         <h1
           className={`text-xl sm:text-2xl font-bold tracking-tight ${
-            isDark ? 'text-white' : 'text-slate-900'
+            isDark ? 'text-white' : 'text-[#0a2342]'
           }`}
         >
           {title}
         </h1>
         {subtitle && (
-          <p className={`text-xs sm:text-sm mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+          <p className={`text-xs sm:text-sm mt-0.5 ${isDark ? 'text-blue-200/75' : 'text-slate-600'}`}>
             {subtitle}
           </p>
         )}
@@ -164,7 +164,7 @@ export function SegmentedTabs({ tabs, active, onChange }) {
   return (
     <div
       className={`inline-flex flex-wrap gap-1 p-1 rounded-xl border mb-6 ${
-        isDark ? 'bg-[#101722] border-[#253347]' : 'bg-[#e9e1d2] border-[#d8cebb]'
+        isDark ? 'bg-[#091629] border-[#1c3963]' : 'bg-white/85 border-blue-200 shadow-2xs'
       }`}
     >
       {tabs.map((t) => {
@@ -176,10 +176,10 @@ export function SegmentedTabs({ tabs, active, onChange }) {
             onClick={() => onChange(t.id)}
             className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold transition-all duration-150 cursor-pointer ${
               isActive
-                ? 'bg-gradient-to-r from-[#0f4c81] to-[#0e7490] text-white shadow-sm'
+                ? 'bg-gradient-to-r from-[#0a2342] to-[#195294] text-white shadow-sm'
                 : isDark
-                ? 'text-slate-400 hover:text-white hover:bg-white/5'
-                : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+                ? 'text-blue-200/80 hover:text-white hover:bg-white/10'
+                : 'text-[#0b2342]/75 hover:text-[#0a2342] hover:bg-blue-50'
             }`}
           >
             {Icon && <Icon className="w-3.5 h-3.5" />}
@@ -248,28 +248,24 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
       <div
         className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl ${
           isDark
-            ? 'bg-[#161f2d] border-[#253347] text-slate-100'
-            : 'bg-[#fcf9f2] border-[#e3dac9] text-slate-800'
+            ? 'bg-[#0c1d36] border-[#1c3963] text-white'
+            : 'bg-white border-blue-200 text-[#0b2342]'
         }`}
       >
         <div
-          className={`sticky top-0 z-10 flex items-start justify-between gap-4 px-6 py-4 border-b ${
-            isDark ? 'bg-[#121925] border-[#253347]' : 'bg-[#f4eee2] border-[#e3dac9]'
-          }`}
+          className="sticky top-0 z-10 flex items-start justify-between gap-4 px-6 py-4 border-b border-blue-900/30 bg-gradient-to-r from-[#0a2342] to-[#154580] text-white"
         >
           <div>
-            <h3 className="text-base font-bold">{title}</h3>
+            <h3 className="text-base font-bold text-white">{title}</h3>
             {subtitle && (
-              <p className={`text-xs mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+              <p className="text-xs mt-0.5 text-blue-100/80">
                 {subtitle}
               </p>
             )}
           </div>
           <button
             onClick={onClose}
-            className={`p-1.5 rounded-lg cursor-pointer ${
-              isDark ? 'hover:bg-[#223045] text-slate-400' : 'hover:bg-slate-200 text-slate-500'
-            }`}
+            className="p-1.5 rounded-lg cursor-pointer hover:bg-white/15 text-blue-100 hover:text-white"
           >
             <X className="w-4 h-4" />
           </button>
@@ -286,15 +282,15 @@ export function InputField({ label, className = '', ...props }) {
   return (
     <label className={`block ${className}`}>
       {label && (
-        <span className={`block text-xs font-semibold mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+        <span className={`block text-xs font-semibold mb-1.5 ${isDark ? 'text-blue-100' : 'text-[#0b2342]'}`}>
           {label}
         </span>
       )}
       <input
-        className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 ${
+        className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
           isDark
-            ? 'bg-[#0e141e] border-[#253347] text-slate-100 placeholder:text-slate-500'
-            : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 placeholder:text-slate-400 focus:bg-[#fcf9f2]'
+            ? 'bg-[#071324] border-[#1c3963] text-white placeholder:text-blue-300/45'
+            : 'bg-blue-50/40 border-blue-200 text-[#0b2342] placeholder:text-slate-400 focus:bg-white'
         }`}
         {...props}
       />
@@ -308,15 +304,15 @@ export function SelectField({ label, options = [], className = '', ...props }) {
   return (
     <label className={`block ${className}`}>
       {label && (
-        <span className={`block text-xs font-semibold mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+        <span className={`block text-xs font-semibold mb-1.5 ${isDark ? 'text-blue-100' : 'text-[#0b2342]'}`}>
           {label}
         </span>
       )}
       <select
-        className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-sky-500/20 focus:border-sky-600 ${
+        className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
           isDark
-            ? 'bg-[#0e141e] border-[#253347] text-slate-100'
-            : 'bg-[#f5f0e6] border-[#ddd3c1] text-slate-900 focus:bg-[#fcf9f2]'
+            ? 'bg-[#071324] border-[#1c3963] text-white'
+            : 'bg-blue-50/40 border-blue-200 text-[#0b2342] focus:bg-white'
         }`}
         {...props}
       >
@@ -375,7 +371,7 @@ export function ImageUploadTile({ label, hint, src, canEdit, onUpload, onRemove,
   return (
     <div
       className={`p-4 rounded-2xl border space-y-3 ${
-        isDark ? 'bg-[#101115] border-[#24262f]' : 'bg-stone-50/70 border-stone-200/80'
+        isDark ? 'bg-[#081528] border-[#1c3963]' : 'bg-blue-50/50 border-blue-200/80'
       }`}
     >
       <div className="flex items-center justify-between gap-2">

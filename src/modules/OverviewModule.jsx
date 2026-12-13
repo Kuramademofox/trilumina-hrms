@@ -172,9 +172,9 @@ export default function OverviewModule() {
 
   return (
     <div className="space-y-6">
-      <div className="rounded-2xl bg-gradient-to-r from-[#0d2a45] via-[#114266] to-[#0e6b7c] text-white p-5 sm:p-6 border border-sky-400/20 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-2xl bg-gradient-to-r from-[#061428] via-[#0d2d57] to-[#1a5296] text-white p-5 sm:p-6 border border-blue-400/25 shadow-xl flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-sky-200">
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-blue-200">
             <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20">{activeRole}</span>
             <span>{getTodayIst()}</span>
             <span>•</span>
@@ -212,7 +212,7 @@ export default function OverviewModule() {
           </button>
           <button
             onClick={() => navigateTo('time', 'leaves')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 shadow-md transition-all hover:-translate-y-[1px] cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-white hover:bg-blue-50 text-[#0a2342] shadow-md transition-all hover:-translate-y-[1px] cursor-pointer"
           >
             <CalendarPlus className="w-3.5 h-3.5" /> Apply Leave
           </button>
@@ -394,8 +394,8 @@ export default function OverviewModule() {
                     key={req.id}
                     className={`p-4 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-150 hover:-translate-y-0.5 ${
                       isDark
-                        ? 'bg-[#0e141e] border-[#253347] hover:border-sky-500/40'
-                        : 'bg-[#f5f0e6] border-[#e3dac9] hover:border-sky-400 shadow-2xs'
+                        ? 'bg-[#081528] border-[#1c3963] hover:border-blue-400/50'
+                        : 'bg-blue-50/55 border-blue-100 hover:bg-white hover:border-blue-300 shadow-2xs'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -450,8 +450,8 @@ export default function OverviewModule() {
                   key={b.label}
                   className={`p-3 rounded-xl border ${b.accent} transition-all duration-150 hover:-translate-y-0.5 ${
                     isDark
-                      ? 'bg-[#0e141e] border-[#253347] hover:border-sky-500/40'
-                      : 'bg-[#f5f0e6] border-[#e3dac9] hover:border-sky-400'
+                      ? 'bg-[#081528] border-[#1c3963] hover:border-blue-400/50'
+                      : 'bg-blue-50/55 border-blue-100 hover:bg-white hover:border-blue-300'
                   }`}
                 >
                   <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>{b.label}</p>
