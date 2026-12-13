@@ -528,12 +528,12 @@ export default function RbacSecurityModule() {
               <button
                 key={r}
                 onClick={() => setSelectedRoleTab(r)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-semibold cursor-pointer ${
+                className={`px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer ${
                   selectedRoleTab === r
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                    ? 'bg-[#2f4550] text-[#f4f1ea] border border-[#22333b] shadow-2xs'
                     : isLight
-                    ? 'bg-slate-100 text-slate-700 hover:bg-indigo-50'
-                    : 'bg-[#1a1b21] text-slate-400 hover:text-white'
+                    ? 'bg-[#ebe7de] border border-[#c6c0b2] text-[#45484c] hover:bg-[#e1dcd1]'
+                    : 'bg-[#202328] border border-[#343840] text-[#9ca1a7] hover:text-[#e2e4e8]'
                 }`}
               >
                 {r}

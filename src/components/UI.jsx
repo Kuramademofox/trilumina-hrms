@@ -17,10 +17,10 @@ export function Card({ children, className = '', onClick }) {
   return (
     <div
       onClick={onClick}
-      className={`rounded-2xl border transition-all duration-200 ${
+      className={`rounded-lg border transition-colors duration-150 ${
         isDark
-          ? 'bg-gradient-to-br from-[#13182b] to-[#101425] border-indigo-400/20 text-slate-100 shadow-[0_6px_22px_-6px_rgba(0,0,0,0.5)]'
-          : 'bg-gradient-to-br from-[#f8faff] to-[#f2f5fc] border-indigo-200/80 text-slate-900 shadow-[0_4px_18px_-6px_rgba(67,56,202,0.12)]'
+          ? 'bg-[#202328] border-[#343840] text-[#e2e4e8] shadow-xs'
+          : 'bg-[#f4f1ea] border-[#c8c2b4] text-[#1f2428] shadow-2xs'
       } ${className}`}
     >
       {children}
@@ -29,23 +29,23 @@ export function Card({ children, className = '', onClick }) {
 }
 
 const LIGHT_BADGE = {
-  terracotta: 'bg-indigo-50 text-indigo-700 border-indigo-200',
-  emerald: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  amber: 'bg-amber-50 text-amber-700 border-amber-200',
-  rose: 'bg-rose-50 text-rose-700 border-rose-200',
-  sky: 'bg-cyan-50 text-cyan-700 border-cyan-200',
-  purple: 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200',
-  neutral: 'bg-slate-100 text-slate-600 border-slate-200',
+  terracotta: 'bg-[#e3e7ea] text-[#2f4550] border-[#bcc5cb]',
+  emerald: 'bg-[#e3eae5] text-[#2d523c] border-[#bac9bf]',
+  amber: 'bg-[#efe8d8] text-[#685126] border-[#d3c5a6]',
+  rose: 'bg-[#ede1e1] text-[#6e3333] border-[#cfb5b5]',
+  sky: 'bg-[#e4e8ec] text-[#374b5c] border-[#bec8d1]',
+  purple: 'bg-[#e9e5ea] text-[#4c4054] border-[#c9c0cc]',
+  neutral: 'bg-[#eae6dc] text-[#4c4942] border-[#c9c3b6]',
 };
 
 const DARK_BADGE = {
-  terracotta: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30',
-  emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  sky: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
-  purple: 'bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30',
-  neutral: 'bg-slate-500/15 text-slate-300 border-slate-500/25',
+  terracotta: 'bg-[#2f4550]/35 text-[#bccad1] border-[#4b6775]/45',
+  emerald: 'bg-[#314c3b]/35 text-[#aec7b6] border-[#4c725a]/45',
+  amber: 'bg-[#5c4a28]/35 text-[#d4c094] border-[#826a3b]/45',
+  rose: 'bg-[#5e3131]/35 text-[#d6b2b2] border-[#874949]/45',
+  sky: 'bg-[#314252]/35 text-[#b5c5d4] border-[#4d667d]/45',
+  purple: 'bg-[#463b4d]/35 text-[#c8bdd0] border-[#6b5a75]/45',
+  neutral: 'bg-[#2d3036] text-[#b4b8be] border-[#41454d]',
 };
 
 export function Badge({ children, tone = 'neutral', className = '' }) {
@@ -53,7 +53,7 @@ export function Badge({ children, tone = 'neutral', className = '' }) {
   const map = theme === 'dark' ? DARK_BADGE : LIGHT_BADGE;
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${map[tone] || map.neutral} ${className}`}
+      className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded text-[11px] font-semibold border whitespace-nowrap ${map[tone] || map.neutral} ${className}`}
     >
       {children}
     </span>
@@ -76,20 +76,20 @@ export function Button({
     lg: 'px-5 py-2.5 text-sm',
   };
   const variants = {
-    primary: 'bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-500 hover:to-violet-500 text-white shadow-sm shadow-indigo-500/20',
+    primary: 'bg-[#2f4550] hover:bg-[#3c5663] text-[#f4f1ea] border border-[#22333b] shadow-2xs',
     secondary: isDark
-      ? 'bg-[#1c1e2a] hover:bg-[#252838] text-zinc-200 border border-[#2e3246]'
-      : 'bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 shadow-2xs',
+      ? 'bg-[#282c32] hover:bg-[#31363e] text-[#dfe2e6] border border-[#3d424b]'
+      : 'bg-[#ebe7de] hover:bg-[#e1dcd1] text-[#24282c] border border-[#bfb8a9] shadow-2xs',
     ghost: isDark
-      ? 'hover:bg-[#1e202c] text-zinc-300'
-      : 'hover:bg-slate-100 text-slate-600',
-    danger: 'bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white',
-    success: 'bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white',
+      ? 'hover:bg-[#2a2e35] text-[#c2c6cc]'
+      : 'hover:bg-[#e5e0d5] text-[#45484c]',
+    danger: 'bg-[#733838] hover:bg-[#854242] text-[#f7f3f3] border border-[#592a2a]',
+    success: 'bg-[#395b46] hover:bg-[#456d54] text-[#f3f6f4] border border-[#2b4535]',
   };
   return (
     <button
       disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md font-semibold transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${className}`}
       {...props}
     >
       {children}
@@ -133,22 +133,22 @@ export function SectionHeader({ eyebrow, title, subtitle, actions }) {
   const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
-    <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+    <div className={`flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6 pb-4 border-b ${isDark ? 'border-[#2f333b]' : 'border-[#ccc6b8]'}`}>
       <div>
         {eyebrow && (
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-indigo-600 mb-1">
+          <p className={`text-[11px] font-bold uppercase tracking-[0.16em] mb-1 ${isDark ? 'text-[#9aa6b0]' : 'text-[#445660]'}`}>
             {eyebrow}
           </p>
         )}
         <h1
           className={`text-2xl sm:text-3xl font-serif font-medium tracking-tight ${
-            isDark ? 'text-white' : 'text-zinc-900'
+            isDark ? 'text-[#edeae2]' : 'text-[#1f2428]'
           }`}
         >
           {title}
         </h1>
         {subtitle && (
-          <p className={`text-sm mt-1 ${isDark ? 'text-zinc-400' : 'text-zinc-500'}`}>
+          <p className={`text-sm mt-1 ${isDark ? 'text-[#9ba1a8]' : 'text-[#5b5e61]'}`}>
             {subtitle}
           </p>
         )}
@@ -163,8 +163,8 @@ export function SegmentedTabs({ tabs, active, onChange }) {
   const isDark = theme === 'dark';
   return (
     <div
-      className={`inline-flex flex-wrap gap-1 p-1 rounded-2xl border mb-6 ${
-        isDark ? 'bg-[#141519] border-[#25272e]' : 'bg-stone-100/80 border-stone-200/80'
+      className={`inline-flex flex-wrap gap-1 p-1 rounded-lg border mb-6 ${
+        isDark ? 'bg-[#1a1c20] border-[#2f333b]' : 'bg-[#e6e1d7] border-[#c6c0b2]'
       }`}
     >
       {tabs.map((t) => {
@@ -174,14 +174,14 @@ export function SegmentedTabs({ tabs, active, onChange }) {
           <button
             key={t.id}
             onClick={() => onChange(t.id)}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold transition-colors cursor-pointer ${
               isActive
                 ? isDark
-                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
-                  : 'bg-white text-indigo-700 shadow-xs border border-indigo-200/70'
+                  ? 'bg-[#2f4550] text-[#f4f1ea] border border-[#445f6d]'
+                  : 'bg-[#f4f1ea] text-[#22323b] shadow-2xs border border-[#bfb8a9]'
                 : isDark
-                ? 'text-zinc-400 hover:text-white'
-                : 'text-zinc-600 hover:text-zinc-900'
+                ? 'text-[#9ca1a7] hover:text-[#e2e4e8]'
+                : 'text-[#55534d] hover:text-[#1f2428]'
             }`}
           >
             {Icon && <Icon className="w-3.5 h-3.5" />}
@@ -197,18 +197,18 @@ export function StatCard({ label, value, hint, icon: Icon, tone = 'terracotta', 
   const { theme } = useHrms();
   const isDark = theme === 'dark';
   const iconColors = {
-    terracotta: 'bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-sm shadow-indigo-500/25',
-    emerald: 'bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm shadow-emerald-500/25',
-    sky: 'bg-gradient-to-br from-sky-500 to-cyan-500 text-white shadow-sm shadow-sky-500/25',
-    amber: 'bg-gradient-to-br from-amber-500 to-orange-500 text-white shadow-sm shadow-amber-500/25',
-    purple: 'bg-gradient-to-br from-fuchsia-500 to-pink-600 text-white shadow-sm shadow-fuchsia-500/25',
+    terracotta: 'bg-[#364954] text-[#f4f1ea] border border-[#283740]',
+    emerald: 'bg-[#3b5746] text-[#f4f1ea] border border-[#2c4234]',
+    sky: 'bg-[#3e505e] text-[#f4f1ea] border border-[#2e3d48]',
+    amber: 'bg-[#6b5834] text-[#f4f1ea] border border-[#524326]',
+    purple: 'bg-[#54495a] text-[#f4f1ea] border border-[#3e3643]',
   };
   const topBorder = {
-    terracotta: 'border-t-indigo-500',
-    emerald: 'border-t-emerald-500',
-    sky: 'border-t-cyan-500',
-    amber: 'border-t-amber-500',
-    purple: 'border-t-fuchsia-500',
+    terracotta: 'border-t-[#364954]',
+    emerald: 'border-t-[#3b5746]',
+    sky: 'border-t-[#3e505e]',
+    amber: 'border-t-[#6b5834]',
+    purple: 'border-t-[#54495a]',
   };
   return (
     <Card
@@ -248,15 +248,15 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
       <div
-        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-2xl border shadow-2xl ${
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-lg border shadow-xl ${
           isDark
-            ? 'bg-[#141519] border-[#292b34] text-zinc-100'
-            : 'bg-white border-stone-200 text-zinc-900'
+            ? 'bg-[#202328] border-[#343840] text-[#e2e4e8]'
+            : 'bg-[#f4f1ea] border-[#c0b9aa] text-[#1f2428]'
         }`}
       >
         <div
-          className={`sticky top-0 z-10 flex items-start justify-between gap-4 px-6 py-4 border-b backdrop-blur-md ${
-            isDark ? 'bg-[#141519]/95 border-[#25272e]' : 'bg-white/95 border-stone-200'
+          className={`sticky top-0 z-10 flex items-start justify-between gap-4 px-6 py-4 border-b ${
+            isDark ? 'bg-[#1b1e23] border-[#31353d]' : 'bg-[#ebe7de] border-[#c8c2b4]'
           }`}
         >
           <div>
@@ -293,10 +293,10 @@ export function InputField({ label, className = '', ...props }) {
         </span>
       )}
       <input
-        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all focus:border-indigo-500 ${
+        className={`w-full px-3.5 py-2 rounded-md border text-sm outline-none transition-colors focus:border-[#2f4550] ${
           isDark
-            ? 'bg-[#0e0f12] border-[#282a32] text-zinc-100 placeholder:text-zinc-500'
-            : 'bg-stone-50/70 border-stone-200 text-zinc-900 placeholder:text-zinc-400 focus:bg-white'
+            ? 'bg-[#16181c] border-[#343840] text-[#e2e4e8] placeholder:text-[#737880]'
+            : 'bg-[#ebe7de] border-[#c6c0b2] text-[#1f2428] placeholder:text-[#7a766e] focus:bg-[#f9f7f2]'
         }`}
         {...props}
       />
@@ -315,10 +315,10 @@ export function SelectField({ label, options = [], className = '', ...props }) {
         </span>
       )}
       <select
-        className={`w-full px-3.5 py-2.5 rounded-xl border text-sm outline-none transition-all focus:border-indigo-500 ${
+        className={`w-full px-3.5 py-2 rounded-md border text-sm outline-none transition-colors focus:border-[#2f4550] ${
           isDark
-            ? 'bg-[#0e0f12] border-[#282a32] text-zinc-100'
-            : 'bg-stone-50/70 border-stone-200 text-zinc-900 focus:bg-white'
+            ? 'bg-[#16181c] border-[#343840] text-[#e2e4e8]'
+            : 'bg-[#ebe7de] border-[#c6c0b2] text-[#1f2428] focus:bg-[#f9f7f2]'
         }`}
         {...props}
       >

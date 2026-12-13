@@ -43,43 +43,43 @@ const NAV_GROUPS = [
   {
     title: 'Core',
     items: [
-      { id: 'overview', label: 'Overview', icon: LayoutDashboard, permMod: 'dashboard', activeBg: 'from-indigo-500 to-violet-500 shadow-indigo-500/30', iconBg: 'text-indigo-300' },
-      { id: 'people', label: 'Employee Directory', icon: Users, permMod: 'directory', activeBg: 'from-cyan-500 to-blue-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
-      { id: 'todos', label: 'My To-Do List', icon: ListTodo, permMod: 'dashboard', nonOwnerOnly: true, activeBg: 'from-emerald-500 to-cyan-500 shadow-emerald-500/30', iconBg: 'text-emerald-300' },
+      { id: 'overview', label: 'Overview', icon: LayoutDashboard, permMod: 'dashboard', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'people', label: 'Employee Directory', icon: Users, permMod: 'directory', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'todos', label: 'My To-Do List', icon: ListTodo, permMod: 'dashboard', nonOwnerOnly: true, activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
     ],
   },
   {
     title: 'Dashboards & CRM',
     items: [
-      { id: 'attdashboard', label: 'Attendance Dashboard', icon: BarChart2, permMod: 'attendance', activeBg: 'from-violet-500 to-indigo-600 shadow-violet-500/30', iconBg: 'text-violet-300' },
-      { id: 'ownersheet', label: 'Attendance Sheet', icon: Table2, permMod: 'attendance', ownerOnly: true, activeBg: 'from-teal-500 to-emerald-600 shadow-teal-500/30', iconBg: 'text-teal-300' },
-      { id: 'tasksheet', label: 'Task Sheet', icon: ClipboardList, permMod: 'dashboard', activeBg: 'from-cyan-500 to-teal-500 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
-      { id: 'leads', label: 'Leads DB', icon: Briefcase, permMod: 'dashboard', activeBg: 'from-sky-500 to-indigo-600 shadow-sky-500/30', iconBg: 'text-sky-300' },
-      { id: 'itadmin', label: 'IT Admin', icon: Cpu, permMod: 'tracking', privilegedOnly: true, activeBg: 'from-cyan-500 to-teal-600 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
+      { id: 'attdashboard', label: 'Attendance Dashboard', icon: BarChart2, permMod: 'attendance', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'ownersheet', label: 'Attendance Sheet', icon: Table2, permMod: 'attendance', ownerOnly: true, activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'tasksheet', label: 'Task Sheet', icon: ClipboardList, permMod: 'dashboard', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'leads', label: 'Leads DB', icon: Briefcase, permMod: 'dashboard', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'itadmin', label: 'IT Admin', icon: Cpu, permMod: 'tracking', privilegedOnly: true, activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
     ],
   },
   {
     title: 'Time & Activity',
     items: [
-      { id: 'holidays', label: 'Holidays', icon: CalendarDays, permMod: 'attendance', activeBg: 'from-amber-500 to-pink-500 shadow-amber-500/30', iconBg: 'text-amber-300' },
-      { id: 'attendance', label: 'Attendance & Leave', icon: CalendarClock, permMod: 'attendance', activeBg: 'from-amber-500 to-orange-500 shadow-amber-500/30', iconBg: 'text-amber-300' },
-      { id: 'tracking', label: 'Working Hours', icon: Clock, permMod: 'tracking', activeBg: 'from-emerald-500 to-teal-500 shadow-emerald-500/30', iconBg: 'text-emerald-300' },
-      { id: 'screentime', label: 'Screen Time (WFH)', icon: Monitor, permMod: 'tracking', privilegedOnly: true, activeBg: 'from-cyan-500 to-indigo-500 shadow-cyan-500/30', iconBg: 'text-cyan-300' },
+      { id: 'holidays', label: 'Holidays', icon: CalendarDays, permMod: 'attendance', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'attendance', label: 'Attendance & Leave', icon: CalendarClock, permMod: 'attendance', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'tracking', label: 'Working Hours', icon: Clock, permMod: 'tracking', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'screentime', label: 'Screen Time (WFH)', icon: Monitor, permMod: 'tracking', privilegedOnly: true, activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
     ],
   },
   {
     title: 'Compensation & Docs',
     items: [
-      { id: 'payroll', label: 'Payroll & Tax', icon: Landmark, permMod: 'payroll', activeBg: 'from-emerald-500 to-indigo-600 shadow-emerald-500/30', iconBg: 'text-emerald-300' },
-      { id: 'vault', label: 'Statutory & Vault', icon: FolderLock, permMod: 'vault', activeBg: 'from-violet-500 to-purple-600 shadow-violet-500/30', iconBg: 'text-violet-300' },
+      { id: 'payroll', label: 'Payroll & Tax', icon: Landmark, permMod: 'payroll', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'vault', label: 'Statutory & Vault', icon: FolderLock, permMod: 'vault', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
     ],
   },
   {
     title: 'Growth & Support',
     items: [
-      { id: 'performance', label: 'Goals & Performance', icon: Target, permMod: 'performance', activeBg: 'from-fuchsia-500 to-pink-500 shadow-fuchsia-500/30', iconBg: 'text-fuchsia-300' },
-      { id: 'tickets', label: 'HR Helpdesk', icon: LifeBuoy, permMod: 'tickets', activeBg: 'from-sky-500 to-blue-600 shadow-sky-500/30', iconBg: 'text-sky-300' },
-      { id: 'security', label: 'Security & RBAC', icon: ShieldCheck, permMod: 'rbac', privilegedOnly: true, hideIfDenied: true, activeBg: 'from-rose-500 to-pink-600 shadow-rose-500/30', iconBg: 'text-rose-300' },
+      { id: 'performance', label: 'Goals & Performance', icon: Target, permMod: 'performance', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'tickets', label: 'HR Helpdesk', icon: LifeBuoy, permMod: 'tickets', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'security', label: 'Security & RBAC', icon: ShieldCheck, permMod: 'rbac', privilegedOnly: true, hideIfDenied: true, activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
     ],
   },
 ];
@@ -111,7 +111,7 @@ function SidebarRail({
         }`}
       >
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-pink-500 text-white font-serif text-xl font-bold flex items-center justify-center shadow-md shadow-indigo-500/30 shrink-0">
+          <div className="w-9 h-9 rounded-md bg-[#2f4550] border border-[#4b6775] text-[#f4f1ea] font-serif text-xl font-bold flex items-center justify-center shrink-0">
             T
           </div>
           <div
@@ -122,11 +122,11 @@ function SidebarRail({
             }
           >
             <div className="flex items-center gap-1.5">
-              <span className="font-bold text-sm tracking-tight text-white">Trilumina</span>
-              <span className="font-serif italic text-xs text-cyan-300">PeopleOS</span>
+              <span className="font-bold text-sm tracking-tight text-[#f4f1ea]">Trilumina</span>
+              <span className="font-serif italic text-xs text-[#c2a878]">PeopleOS</span>
             </div>
-            <p className="text-[10px] tracking-wider uppercase text-indigo-300/80 flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />
+            <p className="text-[10px] tracking-wider uppercase text-[#9aa4ad] flex items-center gap-1">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#6d947b] inline-block" />
               Turso Cloud Live
             </p>
           </div>
@@ -134,7 +134,7 @@ function SidebarRail({
         {isMobileDrawer && (
           <button
             onClick={() => setMobileOpen(false)}
-            className="p-1.5 rounded-lg text-indigo-200 hover:bg-white/10 cursor-pointer"
+            className="p-1.5 rounded-md text-[#b8bec4] hover:bg-white/10 cursor-pointer"
             aria-label="Close mobile menu"
           >
             <X className="w-4 h-4" />
@@ -156,7 +156,7 @@ function SidebarRail({
           return (
             <div key={group.title} className="space-y-1">
               <p
-                className={`px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-indigo-300/60 whitespace-nowrap ${
+                className={`px-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#838c94] whitespace-nowrap ${
                   isMobileDrawer ? 'block' : 'hidden group-hover/sidebar:block'
                 }`}
               >
@@ -190,18 +190,18 @@ function SidebarRail({
                       setActiveSpace(space.id);
                       setMobileOpen(false);
                     }}
-                    className={`relative w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`relative w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                       isMobileDrawer
                         ? 'justify-between'
                         : 'justify-center group-hover/sidebar:justify-between'
                     } ${
                       active
-                        ? `bg-gradient-to-r ${space.activeBg} text-white shadow-md`
-                        : 'text-indigo-100/80 hover:bg-white/10 hover:text-white'
+                        ? `${space.activeBg} text-[#f4f1ea]`
+                        : 'text-[#c4c8cc] hover:bg-white/8 hover:text-[#f4f1ea]'
                     }`}
                   >
                     <span className="flex items-center gap-3 min-w-0">
-                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-white' : space.iconBg}`} />
+                      <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#e3d2b0]' : space.iconBg}`} />
                       <span
                         className={`truncate whitespace-nowrap ${
                           isMobileDrawer ? 'inline' : 'hidden group-hover/sidebar:inline'
@@ -212,7 +212,7 @@ function SidebarRail({
                     </span>
 
                     {!isMobileDrawer && badge !== null && (
-                      <span className="w-2 h-2 rounded-full bg-pink-400 absolute top-2 right-2.5 group-hover/sidebar:hidden" />
+                      <span className="w-2 h-2 rounded-full bg-[#c2a878] absolute top-2 right-2.5 group-hover/sidebar:hidden" />
                     )}
 
                     <span className={isMobileDrawer ? 'inline-flex' : 'hidden group-hover/sidebar:inline-flex'}>
@@ -220,10 +220,10 @@ function SidebarRail({
                         <Lock className="w-3.5 h-3.5 opacity-60 shrink-0" />
                       ) : badge !== null ? (
                         <span
-                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          className={`px-2 py-0.5 rounded text-[10px] font-bold ${
                             active
-                              ? 'bg-white/25 text-white'
-                              : 'bg-pink-500/25 text-pink-200 border border-pink-400/30'
+                              ? 'bg-black/25 text-[#f4f1ea]'
+                              : 'bg-[#343942] text-[#d4c094] border border-[#4a515d]'
                           }`}
                         >
                           {badge}
@@ -252,10 +252,10 @@ function SidebarRail({
             }`}
           >
             <div className="flex items-center justify-between gap-1.5">
-              <p className="text-xs font-semibold truncate text-white">{currentUser.name}</p>
+              <p className="text-xs font-semibold truncate text-[#f4f1ea]">{currentUser.name}</p>
               <Badge tone="terracotta">{activeRole}</Badge>
             </div>
-            <p className="text-[11px] text-indigo-200/70 truncate">{currentUser.email}</p>
+            <p className="text-[11px] text-[#98a0a8] truncate">{currentUser.email}</p>
           </div>
         </div>
 
@@ -265,13 +265,13 @@ function SidebarRail({
               setMobileOpen(false);
               onOpenPassword();
             }}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl border border-white/15 bg-white/5 text-indigo-100 hover:bg-white/15 text-[11px] font-semibold cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md border border-white/15 bg-white/5 text-[#d4d8dc] hover:bg-white/12 text-[11px] font-semibold cursor-pointer"
           >
             <KeyRound className="w-3 h-3" /> Password
           </button>
           <button
             onClick={onLogout}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl border border-rose-400/30 bg-rose-500/20 text-rose-100 hover:bg-rose-500/30 text-[11px] font-semibold cursor-pointer"
+            className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-md border border-[#874949]/50 bg-[#5e3131]/40 text-[#e8d5d5] hover:bg-[#5e3131]/65 text-[11px] font-semibold cursor-pointer"
           >
             <Power className="w-3 h-3" /> Sign Out
           </button>
@@ -417,9 +417,9 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   ].filter((item) => canAccessSpace(item.id));
 
   return (
-    <div className={`min-h-screen flex ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+    <div className={`min-h-screen flex ${isDark ? 'text-[#e2e4e8]' : 'text-[#1f2428]'}`}>
       {/* Desktop Left Hover-Expandable Navbar */}
-      <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-gradient-to-b from-[#13152a] via-[#181936] to-[#0f1221] border-r border-indigo-950/60 shadow-xl transition-[width] duration-300 ease-out overflow-hidden z-40">
+      <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-[#1c1f24] border-r border-[#2e3239] shadow-md transition-[width] duration-300 ease-out overflow-hidden z-40">
         <SidebarRail isMobileDrawer={false} {...sidebarProps} />
       </aside>
 
@@ -427,7 +427,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/55" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-gradient-to-b from-[#13152a] via-[#181936] to-[#0f1221] border-r border-indigo-950/60 shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#1c1f24] border-r border-[#2e3239] shadow-2xl">
             <SidebarRail isMobileDrawer={true} {...sidebarProps} />
           </aside>
         </div>
@@ -437,38 +437,38 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         <header
           className={`no-print sticky top-0 z-30 border-b px-4 sm:px-8 h-16 flex items-center justify-between gap-3 ${
             isDark
-              ? 'bg-gradient-to-r from-[#0e1326] via-[#131530] to-[#0f172a] border-indigo-400/15'
-              : 'bg-gradient-to-r from-[#eef1fa] via-[#f1edf9] to-[#e9f2f7] border-indigo-200/70'
+              ? 'bg-[#1c1f24] border-[#2e3239]'
+              : 'bg-[#ebe7de] border-[#c8c2b4]'
           }`}
         >
           <div className="flex items-center gap-2.5 flex-1 max-w-md">
             <button
               onClick={() => setMobileOpen(true)}
-              className={`lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer ${
+              className={`lg:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-md border text-xs font-semibold cursor-pointer ${
                 isDark
-                  ? 'bg-[#121826] border-[#252f44] text-slate-200'
-                  : 'bg-white border-indigo-200 text-slate-800'
+                  ? 'bg-[#252930] border-[#393e47] text-[#dfe2e6]'
+                  : 'bg-[#f4f1ea] border-[#bfb8a9] text-[#1f2428]'
               }`}
               aria-label="Open mobile menu"
             >
-              <Menu className="w-4 h-4 text-indigo-500" />
+              <Menu className="w-4 h-4 text-[#2f4550] dark:text-[#b4c0c7]" />
               <span className="sm:inline hidden">Menu</span>
             </button>
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-indigo-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#73787d] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search workspace..."
-                className={`w-full pl-10 pr-16 py-2 rounded-xl border text-xs sm:text-sm outline-none transition-colors focus:border-indigo-500 ${
+                className={`w-full pl-10 pr-16 py-2 rounded-md border text-xs sm:text-sm outline-none transition-colors focus:border-[#2f4550] ${
                   isDark
-                    ? 'bg-[#121826] border-[#252f44] text-slate-100 placeholder:text-slate-500'
-                    : 'bg-white/90 border-indigo-200/80 text-slate-900 placeholder:text-slate-400 focus:bg-white'
+                    ? 'bg-[#16181c] border-[#343840] text-[#e2e4e8] placeholder:text-[#737880]'
+                    : 'bg-[#f4f1ea] border-[#c6c0b2] text-[#1f2428] placeholder:text-[#7a766e] focus:bg-[#f9f7f2]'
                 }`}
               />
-              <span className="hidden md:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-indigo-200/60 text-[10px] font-mono text-slate-400">
+              <span className="hidden md:inline-block absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 py-0.5 rounded border border-[#c6c0b2] dark:border-[#3d424b] text-[10px] font-mono text-[#73787d]">
                 Ctrl+/
               </span>
             </div>
@@ -478,14 +478,14 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             <button
               onClick={() => refreshData().catch(() => {})}
               title={`Turso Cloud auto-sync every 12s${lastSyncedAt ? ` (last synced ${lastSyncedAt} IST)` : ''} • Click to sync now`}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border cursor-pointer transition-all ${
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-[11px] font-semibold border cursor-pointer transition-colors ${
                 isDark
-                  ? 'bg-[#121826] border-[#252f44] text-emerald-300 hover:border-emerald-400/50'
-                  : 'bg-white border-indigo-200 text-slate-700 hover:bg-indigo-50'
+                  ? 'bg-[#252930] border-[#393e47] text-[#aec7b6] hover:border-[#556b5d]'
+                  : 'bg-[#f4f1ea] border-[#c6c0b2] text-[#35393d] hover:bg-[#e5e0d5]'
               }`}
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin text-indigo-500' : 'text-emerald-500'}`} />
+              <span className="w-2 h-2 rounded-full bg-[#4c725a]" />
+              <RefreshCw className={`w-3 h-3 ${syncing ? 'animate-spin text-[#2f4550]' : 'text-[#4c725a]'}`} />
               <span className="hidden lg:inline">{syncing ? 'Syncing…' : lastSyncedAt ? `Live ${lastSyncedAt}` : 'Live'}</span>
             </button>
 

@@ -24,12 +24,12 @@ import { DonutChart, BarChart, AreaTrendChart } from '../components/Charts';
 import { TodoWidget } from './TodoListModule';
 
 const DEPT_COLORS = [
-  'linear-gradient(135deg, #6366f1, #8b5cf6)',
-  'linear-gradient(135deg, #06b6d4, #3b82f6)',
-  'linear-gradient(135deg, #10b981, #14b8a6)',
-  'linear-gradient(135deg, #f59e0b, #f97316)',
-  'linear-gradient(135deg, #ec4899, #f43f5e)',
-  'linear-gradient(135deg, #a855f7, #ec4899)',
+  '#465b68',
+  '#4d6959',
+  '#7d6944',
+  '#6e4b4b',
+  '#5c5568',
+  '#4a5a6e',
 ];
 
 export default function OverviewModule() {
@@ -91,11 +91,11 @@ export default function OverviewModule() {
       else counts.Present += 1;
     });
     return [
-      { label: 'Present', value: counts.Present, color: '#10b981' },
-      { label: 'Grace (15m)', value: counts['Grace Period'], color: '#06b6d4' },
-      { label: 'Late', value: counts.Late, color: '#f59e0b' },
-      { label: 'On Leave', value: counts['On Leave'], color: '#8b5cf6' },
-      { label: 'Absent', value: counts.Absent, color: '#f43f5e' },
+      { label: 'Present', value: counts.Present, color: '#4d6b57' },
+      { label: 'Grace (15m)', value: counts['Grace Period'], color: '#4d6575' },
+      { label: 'Late', value: counts.Late, color: '#8a6f3d' },
+      { label: 'On Leave', value: counts['On Leave'], color: '#6b6078' },
+      { label: 'Absent', value: counts.Absent, color: '#7c4444' },
     ];
   }, [visibleLogs]);
 
@@ -150,10 +150,10 @@ export default function OverviewModule() {
       else map.Open += 1;
     });
     return [
-      { label: 'Open', value: map.Open, color: '#f43f5e' },
-      { label: 'In Progress', value: map['In Progress'], color: '#f59e0b' },
-      { label: 'Pending', value: map['Pending Approval'], color: '#6366f1' },
-      { label: 'Resolved', value: map.Resolved, color: '#10b981' },
+      { label: 'Open', value: map.Open, color: '#7c4444' },
+      { label: 'In Progress', value: map['In Progress'], color: '#8a6f3d' },
+      { label: 'Pending', value: map['Pending Approval'], color: '#4d6575' },
+      { label: 'Resolved', value: map.Resolved, color: '#4d6b57' },
     ];
   }, [visibleTickets]);
 
@@ -172,18 +172,18 @@ export default function OverviewModule() {
 
   return (
     <div className="space-y-7">
-      {/* Aesthetic Studio Twilight Banner */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#1e1b4b] via-[#3730a3] to-[#5b21b6] p-6 sm:p-8 text-white shadow-lg shadow-indigo-950/20 border border-white/15">
+      {/* Classic Executive Ledger Banner */}
+      <div className="relative overflow-hidden rounded-lg bg-[#252b31] p-6 sm:p-7 text-[#f3f0e8] shadow-sm border border-[#3a4149] border-t-4 border-t-[#8c7853]">
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 border border-white/20 text-[11px] font-medium tracking-wider uppercase text-indigo-100">
-              <Sparkles className="w-3.5 h-3.5 text-cyan-300" />
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded bg-[#1b2025] border border-[#3e464f] text-[11px] font-medium tracking-wider uppercase text-[#c7c2b6]">
+              <Sparkles className="w-3.5 h-3.5 text-[#c2a878]" />
               Trilumina PeopleOS • {activeRole}
             </div>
-            <h1 className="text-2xl sm:text-3xl font-serif font-medium tracking-tight text-white">
+            <h1 className="text-2xl sm:text-3xl font-serif font-medium tracking-tight text-[#f4f1ea]">
               Good day, {currentUser.name.split(' ')[0]}
             </h1>
-            <p className="text-sm font-serif italic text-indigo-100">
+            <p className="text-sm font-serif italic text-[#c4bfb3]">
               Where thoughtful teams do their best work.
             </p>
           </div>
@@ -333,7 +333,7 @@ export default function OverviewModule() {
             </div>
             <Badge tone="emerald">Live Turso Feed</Badge>
           </div>
-          <AreaTrendChart data={trendData} color="#6366f1" height={165} />
+          <AreaTrendChart data={trendData} color="#465b68" height={165} />
         </Card>
 
         <Card className="lg:col-span-5 p-6 space-y-4">

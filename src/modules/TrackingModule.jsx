@@ -311,12 +311,12 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
               <button
                 key={t.id}
                 onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+                className={`inline-flex items-center gap-2 px-4 py-2 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                   tab === t.id
-                    ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-xs'
+                    ? 'bg-[#2f4550] text-[#f4f1ea] border border-[#22333b] shadow-2xs'
                     : isLight
-                    ? 'bg-white border border-slate-200 text-slate-700 hover:bg-indigo-50'
-                    : 'bg-[#141519] border border-[#25272e] text-slate-400 hover:text-white'
+                    ? 'bg-[#ebe7de] border border-[#c6c0b2] text-[#45484c] hover:bg-[#e1dcd1]'
+                    : 'bg-[#202328] border border-[#343840] text-[#9ca1a7] hover:text-[#e2e4e8]'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
@@ -737,8 +737,8 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                   <Badge tone={pct === 100 ? 'emerald' : 'terracotta'}>{pct}% Complete</Badge>
                 </div>
 
-                <div className={`h-2 rounded-full overflow-hidden ${isLight ? 'bg-slate-100' : 'bg-[#22242c]'}`}>
-                  <div className="h-full bg-gradient-to-r from-indigo-600 to-cyan-500 transition-all" style={{ width: `${pct}%` }} />
+                <div className={`h-2 rounded overflow-hidden ${isLight ? 'bg-[#dcd6c8]' : 'bg-[#282b32]'}`}>
+                  <div className="h-full bg-[#465b68] transition-all" style={{ width: `${pct}%` }} />
                 </div>
 
                 <div className="space-y-2">

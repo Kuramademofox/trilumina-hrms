@@ -436,12 +436,12 @@ export default function AttendanceLeaveModule() {
           <button
             key={t.id}
             onClick={() => setTab(t.id)}
-            className={`px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all ${
+            className={`px-4 py-2 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
               tab === t.id
-                ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                ? 'bg-[#2f4550] text-[#f4f1ea] border border-[#22333b] shadow-2xs'
                 : isLight
-                ? 'bg-white border border-slate-200 text-slate-600 hover:bg-indigo-50'
-                : 'bg-[#16181e] text-slate-400 hover:text-white'
+                ? 'bg-[#ebe7de] border border-[#c6c0b2] text-[#45484c] hover:bg-[#e1dcd1]'
+                : 'bg-[#202328] border border-[#343840] text-[#9ca1a7] hover:text-[#e2e4e8]'
             }`}
           >
             {t.label}

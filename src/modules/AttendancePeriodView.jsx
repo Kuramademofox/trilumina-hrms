@@ -239,12 +239,12 @@ export default function AttendancePeriodView({ visibleLogs, visibleEmployees, on
                   key={item.id}
                   type="button"
                   onClick={() => setMode(item.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold cursor-pointer transition-colors ${
                     mode === item.id
-                      ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-sm'
+                      ? 'bg-[#2f4550] text-[#f4f1ea] shadow-2xs'
                       : isLight
-                      ? 'text-slate-600 hover:text-slate-900'
-                      : 'text-slate-400 hover:text-white'
+                      ? 'text-[#55534d] hover:text-[#1f2428]'
+                      : 'text-[#9ca1a7] hover:text-[#e2e4e8]'
                   }`}
                 >
                   <Icon className="w-3.5 h-3.5" />

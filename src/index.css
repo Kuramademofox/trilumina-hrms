@@ -15,33 +15,33 @@
   }
 
   body {
-    background-color: #dde3f1;
-    background-image: linear-gradient(135deg, #dce3f3 0%, #e4dff3 50%, #d8e8f0 100%);
+    background-color: #e3dfd6;
+    background-image: linear-gradient(180deg, #e7e3da 0%, #dcd7cc 100%);
     background-attachment: fixed;
-    color: #0f172a;
+    color: #1f2428;
   }
 
   body.dark-mode {
-    background-color: #0b1020;
-    background-image: linear-gradient(135deg, #0b1020 0%, #151430 52%, #0c1729 100%);
+    background-color: #17191c;
+    background-image: linear-gradient(180deg, #1b1d21 0%, #141619 100%);
     background-attachment: fixed;
-    color: #f1f5f9;
+    color: #e2e4e8;
   }
 }
 
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 7px;
+  height: 7px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(99, 102, 241, 0.25);
-  border-radius: 9999px;
+  background: rgba(71, 85, 97, 0.35);
+  border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(99, 102, 241, 0.55);
+  background: rgba(47, 69, 80, 0.6);
 }
 
 @media print {
