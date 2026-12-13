@@ -142,10 +142,10 @@ export function BarChart({ data = [], height = 180, formatValue }) {
               </span>
               <div className="w-full flex-1 flex items-end justify-center">
                 <div
-                  className="w-full max-w-[44px] rounded-t transition-all duration-200 shadow-xs hover:-translate-y-0.5"
+                  className="w-full max-w-[44px] rounded-t-xl transition-all duration-200 shadow-sm hover:-translate-y-0.5"
                   style={{
                     height: `${pct}%`,
-                    background: d.gradient || d.color || '#435c77',
+                    background: d.gradient || d.color || 'linear-gradient(180deg, #0ea5e9, #0f4c81)',
                     opacity: hovered !== null && !isHov ? 0.65 : 1,
                   }}
                 />
