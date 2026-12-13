@@ -155,12 +155,12 @@ export default function PayrollTaxModule() {
   };
 
   const targetEmp =
-    (isPrivileged
+    (isOwner
       ? staffEmployees.find((e) => e.id === selectedEmpId) || staffEmployees[0]
       : employees.find((e) => e.id === currentUser.id)) || currentUser;
 
-  const canSeeSalaryAndPayslips = isAdminOrHr || targetEmp.id === currentUser.id;
-  const canEditTax = isPrivileged; // Owner, HR, or Manager fixes tax; employees CANNOT change tax or salary!
+  const canSeeSalaryAndPayslips = isOwner || targetEmp.id === currentUser.id;
+  const canEditTax = isOwner; // Only Owners can set or edit tax/salary!
   const effectiveCtc = Number(targetEmp.ctcAnnual || 0);
 
   const empSlips = canSeeSalaryAndPayslips ? payslips.filter((p) => p.employeeId === targetEmp.id) : [];
@@ -210,7 +210,7 @@ export default function PayrollTaxModule() {
 
   const handleRegimeSwitch = async (regime) => {
     if (!canEditTax) {
-      notify('Only Management (Owner, HR, or Manager) can change tax settings', 'error');
+      notify('Only Workspace Owners can change tax settings', 'error');
       return;
     }
     try {
@@ -271,7 +271,7 @@ export default function PayrollTaxModule() {
   const latestSlip = displaySlips[0];
   const latestNet = latestSlip ? Math.max(0, sumObj(latestSlip.earnings) - sumObj(latestSlip.deductions)) : 0;
   const totalLopDays = staffEmployees.reduce((sum, emp) => sum + countEmpLopDays(emp.id), 0);
-  const allStaffSlips = isAdminOrHr
+  const allStaffSlips = isOwner
     ? payslips.filter((p) => staffEmployees.some((e) => e.id === p.employeeId))
     : [];
 
@@ -283,16 +283,16 @@ export default function PayrollTaxModule() {
         subtitle={
           canEditTax
             ? 'Generate monthly payroll batches with automatic LOP deductions, manage employee tax regimes, and print payslips'
-            : 'View your monthly payslips and tax configuration (tax & salary are fixed by Management / HR)'
+            : 'View your monthly payslips and tax configuration (tax & salary are fixed by Workspace Owners)'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {isAdminOrHr && (
+            {isOwner && (
               <Button size="sm" onClick={() => setRunModal(true)}>
                 <Play className="w-3.5 h-3.5" /> Generate Monthly Payroll
               </Button>
             )}
-            {isPrivileged && (
+            {isOwner && (
               <SelectField
                 value={targetEmp.id}
                 onChange={(e) => setSelectedEmpId(e.target.value)}
@@ -304,8 +304,8 @@ export default function PayrollTaxModule() {
         }
       />
 
-      {/* Dedicated Payroll Generation Control Panel for Owner / HR */}
-      {isAdminOrHr && (
+      {/* Dedicated Payroll Generation Control Panel for Owner */}
+      {isOwner && (
         <Card className="p-6 border-l-4 border-l-emerald-500 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>

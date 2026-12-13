@@ -37,7 +37,8 @@ export default function StatutoryBankModule() {
   } = useHrms();
 
   const isLight = theme === 'light';
-  const canManageAll = can('statutory', 'viewPII');
+  const isOwnerUser = currentUser.rbacRole === 'Owner';
+  const canManageAll = isOwnerUser;
   const [selectedId, setSelectedId] = useState(currentUser.id);
   const [revealed, setRevealed] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -46,12 +47,11 @@ export default function StatutoryBankModule() {
 
   const emp = employees.find((e) => e.id === (canManageAll ? selectedId : currentUser.id)) || currentUser;
   const isOwnProfile = emp.id === currentUser.id;
-  const isOwnerUser = currentUser.rbacRole === 'Owner';
-  const canEditImages = isOwnProfile || (isAdminOrHr && (emp.rbacRole !== 'Owner' || isOwnerUser));
+  const canEditImages = isOwnerUser;
 
   useEffect(() => {
     let cancelled = false;
-    if (!emp?.id || (!isAdminOrHr && !isOwnProfile) || (emp.rbacRole === 'Owner' && !isOwnerUser && !isOwnProfile)) {
+    if (!emp?.id || (!isOwnerUser && !isOwnProfile)) {
       setKycImages({ panImage: null, aadhaarImage: null });
       return;
     }
@@ -67,7 +67,7 @@ export default function StatutoryBankModule() {
     return () => {
       cancelled = true;
     };
-  }, [emp?.id, emp?.rbacRole, isAdminOrHr, isOwnProfile, isOwnerUser]);
+  }, [emp?.id, isOwnProfile, isOwnerUser]);
 
   const uploadImage = async (field, dataUrl) => {
     try {
@@ -187,7 +187,7 @@ export default function StatutoryBankModule() {
               {revealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               {revealed ? 'Mask Sensitive Fields' : 'Reveal Sensitive Fields'}
             </Button>
-            {can('statutory', 'edit') && (
+            {isOwnerUser && can('statutory', 'edit') && (
               <Button onClick={openEditModal}>
                 <Edit3 className="w-4 h-4" /> Edit Fields
               </Button>
@@ -339,7 +339,7 @@ export default function StatutoryBankModule() {
           <div>
             <h2 className="text-base font-semibold">PAN & Aadhaar Card Images</h2>
             <p className="text-xs text-zinc-500">
-              Stored securely in Turso/libSQL; visible only to Owner, HR, and the profile owner
+              Stored securely in Turso/libSQL; visible only to Workspace Owners and the profile owner (editable by Owner only)
             </p>
           </div>
           <Badge tone={(kycImages.panImage || emp.hasPanImage) && (kycImages.aadhaarImage || emp.hasAadhaarImage) ? 'emerald' : 'amber'}>

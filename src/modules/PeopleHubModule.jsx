@@ -158,13 +158,13 @@ export default function PeopleHubModule({ globalSearch = '' }) {
 
   const hasPrivateAccess = selectedEmp ? canAccessPrivate(selectedEmp.id) : false;
   const isOwnProfile = selectedEmp?.id === currentUser?.id;
-  // Owner & HR always see full mobile number & contact details; employees see their own full profile
-  const canViewPii = isOwnProfile || isAdminOrHr;
-  const canEditSelected = isOwnProfile || (isAdminOrHr && (selectedEmp?.rbacRole !== 'Owner' || isOwner));
+  // Only Owner sees other employees' private info & edits profiles/KYC/work-mode; employees see only their own private info
+  const canViewPii = isOwnProfile || isOwner;
+  const canEditSelected = isOwner;
 
   useEffect(() => {
     let cancelled = false;
-    if (!selectedEmp?.id || !canViewPii || (selectedEmp.rbacRole === 'Owner' && !isOwner && !isOwnProfile)) {
+    if (!selectedEmp?.id || !canViewPii) {
       setKycImages({ panImage: null, aadhaarImage: null });
       return;
     }
@@ -325,7 +325,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           <div className="flex items-center gap-4">
             <div className="relative group">
               <Avatar name={selectedEmp.name} color={selectedEmp.avatarColor} src={selectedEmp.profileImage} size="lg" />
-              {(isAdminOrHr || isOwnProfile) && (
+              {isOwner && (
                 <label
                   title="Upload Profile Photo"
                   className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-sm cursor-pointer hover:bg-indigo-500"
@@ -360,7 +360,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               <p className="text-sm text-zinc-500 mt-0.5">
                 {selectedEmp.role} • {selectedEmp.department} • {selectedEmp.location}
               </p>
-              {isPrivileged && (
+              {isOwner && (
                 <div className="flex flex-wrap items-center gap-2 mt-2.5">
                   <span className="text-[11px] font-semibold text-slate-500">Work Mode:</span>
                   <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -400,15 +400,15 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           <div className="flex flex-wrap gap-2">
             {canEditSelected && (
               <Button variant="secondary" size="sm" onClick={openEditProfile}>
-                <Edit3 className="w-3.5 h-3.5" /> {isAdminOrHr ? 'Edit Profile' : 'Edit My Details'}
+                <Edit3 className="w-3.5 h-3.5" /> Edit Profile
               </Button>
             )}
-            {isAdminOrHr && canEditSelected && can('statutory', 'edit') && (
+            {isOwner && canEditSelected && can('statutory', 'edit') && (
               <Button size="sm" onClick={openEditBank}>
                 <Landmark className="w-3.5 h-3.5" /> Edit Bank & Statutory
               </Button>
             )}
-            {isAdminOrHr && canEditSelected && !isOwnProfile && (
+            {isOwner && canEditSelected && !isOwnProfile && (
               <>
                 <Button variant="secondary" size="sm" onClick={() => setResetPwdOpen(true)}>
                   <KeyRound className="w-3.5 h-3.5" /> Reset Password
@@ -508,7 +508,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               </p>
               <p className="flex items-center gap-2.5 text-slate-500">
                 <Phone className="w-4 h-4 text-emerald-500" />
-                {canViewPii ? selectedEmp.phone : '+91 ••••• •' + selectedEmp.phone.slice(-4)}
+                {canViewPii ? selectedEmp.phone : 'Restricted (Owner only)'}
               </p>
               <p className="flex items-center gap-2.5 text-slate-500">
                 <MapPin className="w-4 h-4 text-cyan-500" /> {selectedEmp.location} ({selectedEmp.workMode})
@@ -539,7 +539,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                 <div className="flex justify-between py-2">
                   <span className="text-zinc-500">Emergency Phone</span>
                   <span className="font-medium">
-                    {canViewPii ? selectedEmp.emergencyContact.phone : 'Masked'}
+                    {canViewPii ? selectedEmp.emergencyContact.phone : 'Restricted (Owner only)'}
                   </span>
                 </div>
               </div>
@@ -562,7 +562,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                   variant="secondary"
                   onClick={() => {
                     if (!revealed && !canAccessPrivate(selectedEmp.id)) {
-                      notify('Only Admin, HR, or the profile owner can reveal private details', 'error');
+                      notify('Only Workspace Owners or the profile owner can reveal private details', 'error');
                       return;
                     }
                     if (!revealed) logAudit(`Revealed Bank/PAN for ${selectedEmp.id}`, 'People Hub', 'Sensitive');
@@ -572,7 +572,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                   {revealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   {revealed ? 'Mask' : 'Reveal'}
                 </Button>
-                {!selectedEmp.statutory.kycVerified && can('statutory', 'approve') && (
+                {!selectedEmp.statutory.kycVerified && isOwner && can('statutory', 'approve') && (
                   <Button
                     size="sm"
                     variant="success"
@@ -723,11 +723,11 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           </div>
         )}
 
-        {/* Edit Profile Modal (Owner/HR full edit; Employee contact/skills/emergency only) */}
-        <Modal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} title={isAdminOrHr ? `Edit Profile — ${selectedEmp.name}` : 'Edit My Contact & Personal Details'}>
+        {/* Edit Profile Modal (Owner-only edit) */}
+        <Modal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} title={`Edit Profile — ${selectedEmp.name}`}>
           <form onSubmit={saveEditProfile} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {isAdminOrHr && (
+              {isOwner && (
                 <>
                   <InputField label="Full Name" required value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
                   <InputField label="Job Title / Role" required value={editForm.role || ''} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })} />
@@ -760,7 +760,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                 </>
               )}
               <InputField label="Mobile Phone" value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
-              {isAdminOrHr && (
+              {isOwner && (
                 <InputField label="Annual CTC (INR)" type="number" value={editForm.ctcAnnual || 0} onChange={(e) => setEditForm({ ...editForm, ctcAnnual: e.target.value })} />
               )}
               {isOwner && (
@@ -880,7 +880,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
         title="People & Profiles"
         subtitle="Click any person to view or edit their profile, bank/statutory details, payslips, documents, and assets in one place"
         actions={
-          can('directory', 'create') && (
+          isOwner && can('directory', 'create') && (
             <Button onClick={() => setAddOpen(true)}>
               <Plus className="w-4 h-4" /> Add Employee
             </Button>
@@ -931,7 +931,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               <span className="font-mono text-[11px]">{emp.id}</span>
             </div>
 
-            {isPrivileged && (
+            {isOwner && (
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="mt-3 pt-2.5 border-t border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between gap-2"

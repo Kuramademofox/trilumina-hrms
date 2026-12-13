@@ -162,17 +162,20 @@ export function HrmsProvider({ children }) {
   const activeRole = currentUser?.rbacRole || 'Employee';
   const currentRoleDef = rolesConfig[activeRole] || { badge: activeRole, permissions: {} };
 
-  // Only Owner & HR access ALL employees' private info; Manager accesses team workflows (accept/deny) + own private info; Employee accesses ONLY self
+  // Only Owner accesses other employees' private info; HR/Manager/Employee access ONLY self private info.
+  // Managers see ONLY pure Employees in directory/team views (no Owners, HR, or other Managers).
   const isOwner = activeRole === 'Owner';
   const isHr = activeRole === 'HR';
   const isManager = activeRole === 'Manager';
   const isAdminOrHr = isOwner || isHr;
   const isPrivileged = isOwner || isHr || isManager;
-  const staffEmployees = employees.filter((e) => e.rbacRole !== 'Owner');
+  const staffEmployees = isManager
+    ? employees.filter((e) => e.rbacRole === 'Employee')
+    : employees.filter((e) => e.rbacRole !== 'Owner');
 
   const canAccessPrivate = useCallback(
-    (targetEmpId) => isAdminOrHr || targetEmpId === currentUser?.id,
-    [isAdminOrHr, currentUser?.id]
+    (targetEmpId) => isOwner || targetEmpId === currentUser?.id,
+    [isOwner, currentUser?.id]
   );
 
   const canViewTeamRecord = useCallback(

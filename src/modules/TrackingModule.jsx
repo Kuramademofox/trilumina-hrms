@@ -47,6 +47,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     employees,
     staffEmployees,
     currentUser,
+    isOwner,
     isPrivileged,
     canViewTeamRecord,
     canAccessPrivate,
@@ -638,35 +639,41 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      <div className="inline-flex rounded-lg border border-slate-200/80 dark:border-slate-700 overflow-hidden">
-                        {[
-                          { val: 'Remote', label: 'WFH' },
-                          { val: 'Hybrid', label: 'Hybrid' },
-                          { val: 'On-Site', label: 'On-Site' },
-                        ].map((opt) => {
-                          const active = row.emp.workMode === opt.val;
-                          return (
-                            <button
-                              key={opt.val}
-                              type="button"
-                              onClick={() => handleWorkModeChange(row.emp.id, opt.val)}
-                              className={`px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
-                                active
-                                  ? opt.val === 'Remote'
-                                    ? 'bg-cyan-600 text-white'
-                                    : opt.val === 'Hybrid'
-                                    ? 'bg-indigo-600 text-white'
-                                    : 'bg-slate-700 text-white'
-                                  : isLight
-                                  ? 'bg-white text-slate-600 hover:bg-slate-100'
-                                  : 'bg-[#101115] text-slate-400 hover:text-white'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                      {isOwner ? (
+                        <div className="inline-flex rounded-lg border border-slate-200/80 dark:border-slate-700 overflow-hidden">
+                          {[
+                            { val: 'Remote', label: 'WFH' },
+                            { val: 'Hybrid', label: 'Hybrid' },
+                            { val: 'On-Site', label: 'On-Site' },
+                          ].map((opt) => {
+                            const active = row.emp.workMode === opt.val;
+                            return (
+                              <button
+                                key={opt.val}
+                                type="button"
+                                onClick={() => handleWorkModeChange(row.emp.id, opt.val)}
+                                className={`px-2.5 py-1 text-[11px] font-semibold cursor-pointer transition-colors ${
+                                  active
+                                    ? opt.val === 'Remote'
+                                      ? 'bg-cyan-600 text-white'
+                                      : opt.val === 'Hybrid'
+                                      ? 'bg-indigo-600 text-white'
+                                      : 'bg-slate-700 text-white'
+                                    : isLight
+                                    ? 'bg-white text-slate-600 hover:bg-slate-100'
+                                    : 'bg-[#101115] text-slate-400 hover:text-white'
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <Badge tone={row.emp.workMode === 'Remote' ? 'sky' : row.emp.workMode === 'Hybrid' ? 'indigo' : 'neutral'}>
+                          {row.emp.workMode === 'Remote' ? 'WFH' : row.emp.workMode}
+                        </Badge>
+                      )}
                     </td>
                     <td className="px-4 py-3 font-semibold text-emerald-500">
                       {row.isWfh ? formatScreenDuration(row.activeSec) : '—'}

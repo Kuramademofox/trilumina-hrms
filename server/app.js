@@ -57,7 +57,7 @@ export function ensureReady() {
       await seedDatabase(false);
       await backfillMissingAttendance();
 
-      // Sync Manager RBAC row once if viewPII is still enabled
+      // Sync HR & Manager RBAC rows so personal/salary/work-mode governance stays Owner-only
       const mgrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'Manager'");
       if (mgrRoleRow) {
         const perms = JSON.parse(mgrRoleRow.permissions_json);
@@ -66,8 +66,23 @@ export function ensureReady() {
           for (const k of Object.keys(perms)) perms[k].viewPII = false;
           await execSql('UPDATE rbac_roles SET permissions_json = ?, description = ? WHERE role_name = ?', [
             JSON.stringify(perms),
-            'Approves or denies team leaves & timesheets and reviews performance. Private info & salaries restricted to Owner/HR.',
+            'Views employees list (redacted) and approves team workflows. Personal, salary, and work-mode changes are restricted to Owners.',
             'Manager',
+          ]);
+        }
+      }
+      const hrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'HR'");
+      if (hrRoleRow) {
+        const perms = JSON.parse(hrRoleRow.permissions_json);
+        if (Object.values(perms).some((p) => Boolean(p?.viewPII)) || perms.directory?.edit || perms.payroll?.create) {
+          for (const k of Object.keys(perms)) perms[k].viewPII = false;
+          if (perms.directory) { perms.directory.create = false; perms.directory.edit = false; }
+          if (perms.payroll) { perms.payroll.create = false; perms.payroll.edit = false; perms.payroll.approve = false; }
+          if (perms.statutory) { perms.statutory.edit = false; perms.statutory.approve = false; }
+          await execSql('UPDATE rbac_roles SET permissions_json = ?, description = ? WHERE role_name = ?', [
+            JSON.stringify(perms),
+            'Operations & holidays admin. Personal details, KYC checks, salaried details, payroll runs, and work mode are Owner-only.',
+            'HR',
           ]);
         }
       }
@@ -135,11 +150,11 @@ function mapEmployee(row) {
   };
 }
 
-function redactPrivateForManager(emp) {
+function redactPrivateInfo(emp) {
   return {
     ...emp,
-    phone: 'Restricted (Owner/HR only)',
-    emergencyContact: { name: 'Restricted (Owner/HR only)', relation: '—', phone: 'Restricted' },
+    phone: 'Restricted (Owner only)',
+    emergencyContact: { name: 'Restricted (Owner only)', relation: '—', phone: 'Restricted' },
     ctcAnnual: null,
     statutory: {
       taxRegime: emp.statutory?.taxRegime || 'New',
@@ -477,11 +492,16 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     CASE WHEN aadhaar_image IS NOT NULL AND length(aadhaar_image) > 0 THEN 1 ELSE 0 END AS has_aadhaar_image,
     skills_json, bio, emergency_contact_json, ctc_annual, leave_balance_json, statutory_json, is_active, token_version`;
   const allEmployees = (await queryAll(`SELECT ${empCols} FROM employees ORDER BY id ASC`)).map(mapEmployee);
-  const employees = isOwnerHr
-    ? allEmployees
-    : isTeamLead
-    ? allEmployees.map((e) => (e.id === user.id ? e : redactPrivateForManager(e)))
-    : allEmployees.filter((e) => e.id === user.id);
+  const employees =
+    user.rbacRole === 'Owner'
+      ? allEmployees
+      : user.rbacRole === 'HR'
+      ? allEmployees.filter((e) => e.rbacRole !== 'Owner').map((e) => (e.id === user.id ? e : redactPrivateInfo(e)))
+      : user.rbacRole === 'Manager'
+      ? allEmployees
+          .filter((e) => e.rbacRole === 'Employee' || e.id === user.id)
+          .map((e) => (e.id === user.id ? e : redactPrivateInfo(e)))
+      : allEmployees.filter((e) => e.id === user.id);
 
   const attendanceLogs = (
     isTeamLead
@@ -543,7 +563,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   }));
 
   const payslips = (
-    isOwnerHr
+    user.rbacRole === 'Owner'
       ? await queryAll('SELECT * FROM payslips ORDER BY pay_date DESC')
       : await queryAll('SELECT * FROM payslips WHERE employee_id = ? ORDER BY pay_date DESC', [user.id])
   ).map((p) => ({
@@ -800,8 +820,8 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
 
 // --- EMPLOYEES CRUD + IMAGES + PASSWORD/KICKOUT ---
 app.post('/api/employees', authMiddleware, async (req, res) => {
-  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
-    return res.status(403).json({ error: 'Only Owner or HR can create employees' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Workspace Owners can create employee accounts' });
   }
   const b = req.body || {};
   if (!b.name || !b.email) {
@@ -899,35 +919,29 @@ app.post('/api/employees', authMiddleware, async (req, res) => {
 
 app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
-  const isOwnerHr = ADMIN_HR_ROLES.has(req.user.rbacRole);
-  const isSelf = req.user.id === targetId;
-  if (!isOwnerHr && !isSelf) {
-    return res.status(403).json({ error: 'Not authorized to modify this employee' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only Workspace Owners can change employee personal or salaried details' });
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
-  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only an Owner can edit an Owner record' });
-  }
 
   const cur = mapEmployee(existing);
   const b = req.body || {};
 
-  const nextName = isOwnerHr ? (b.name ?? cur.name) : cur.name;
-  const nextJobRole = isOwnerHr ? (b.role ?? cur.role) : cur.role;
-  const nextDept = isOwnerHr ? (b.department ?? cur.department) : cur.department;
-  const nextRbac = req.user.rbacRole === 'Owner' ? (b.rbacRole ?? cur.rbacRole) : cur.rbacRole;
-  const nextCtc = req.user.rbacRole === 'Owner' ? (b.ctcAnnual !== undefined ? Number(b.ctcAnnual) : cur.ctcAnnual) : cur.ctcAnnual;
-  const nextStatus = isOwnerHr ? (b.status ?? cur.status) : cur.status;
-  const nextManager = isOwnerHr ? (b.managerId !== undefined ? b.managerId : cur.managerId) : cur.managerId;
-  const nextWorkMode = isOwnerHr ? (b.workMode ?? cur.workMode) : cur.workMode;
-  const nextLocation = isOwnerHr ? (b.location ?? cur.location) : cur.location;
+  const nextName = b.name ?? cur.name;
+  const nextJobRole = b.role ?? cur.role;
+  const nextDept = b.department ?? cur.department;
+  const nextRbac = b.rbacRole ?? cur.rbacRole;
+  const nextCtc = b.ctcAnnual !== undefined ? Number(b.ctcAnnual) : cur.ctcAnnual;
+  const nextStatus = b.status ?? cur.status;
+  const nextManager = b.managerId !== undefined ? b.managerId : cur.managerId;
+  const nextWorkMode = b.workMode ?? cur.workMode;
+  const nextLocation = b.location ?? cur.location;
 
   const nextPhone = b.phone ?? cur.phone;
   const nextSkills = b.skills ?? cur.skills;
   const nextEmergency = b.emergencyContact ?? cur.emergencyContact;
-  // Employees cannot change salary, bank, or tax declarations — only Owner/HR can edit statutory via PUT
-  const nextStatutory = isOwnerHr ? (b.statutory ?? cur.statutory) : cur.statutory;
+  const nextStatutory = b.statutory ?? cur.statutory;
   const nextProfileImg = b.profileImage !== undefined ? b.profileImage : cur.profileImage;
   const nextPanImg = typeof b.panImage === 'string' && b.panImage.startsWith('data:') ? b.panImage : existing.pan_image;
   const nextAadhaarImg = typeof b.aadhaarImage === 'string' && b.aadhaarImage.startsWith('data:') ? b.aadhaarImage : existing.aadhaar_image;
@@ -967,14 +981,14 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
 
 app.get('/api/employees/:id/kyc-images', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
-  const isOwnerHr = ADMIN_HR_ROLES.has(req.user.rbacRole);
+  const isOwner = req.user.rbacRole === 'Owner';
   const isSelf = req.user.id === targetId;
-  if (!isOwnerHr && !isSelf) {
-    return res.status(403).json({ error: 'Only Owner, HR, or the profile owner can access KYC images' });
+  if (!isOwner && !isSelf) {
+    return res.status(403).json({ error: 'Only an Owner or the profile owner can access KYC images' });
   }
   const existing = await queryOne('SELECT id, rbac_role, pan_image, aadhaar_image FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
-  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner' && !isSelf) {
+  if (existing.rbac_role === 'Owner' && !isOwner && !isSelf) {
     return res.status(403).json({ error: 'Only an Owner can view another Owner KYC images' });
   }
   return res.json({
@@ -986,16 +1000,11 @@ app.get('/api/employees/:id/kyc-images', authMiddleware, async (req, res) => {
 
 app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
-  const isOwnerHr = ADMIN_HR_ROLES.has(req.user.rbacRole);
-  const isSelf = req.user.id === targetId;
-  if (!isOwnerHr && !isSelf) {
-    return res.status(403).json({ error: 'Not authorized to upload images for this profile' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can update profile or KYC images' });
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
-  if (existing.rbac_role === 'Owner' && req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only an Owner can update images on an Owner account' });
-  }
 
   const { field, dataUrl } = req.body || {};
   const colMap = {
@@ -1013,8 +1022,8 @@ app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
 });
 
 app.patch('/api/employees/:id/tax', authMiddleware, async (req, res) => {
-  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
-    return res.status(403).json({ error: 'Only Owner, HR, or Manager can set tax regime and declarations' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can set tax regime and declarations' });
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
@@ -1066,8 +1075,8 @@ app.patch('/api/employees/:id/salary', authMiddleware, async (req, res) => {
 });
 
 app.patch('/api/employees/:id/work-mode', authMiddleware, async (req, res) => {
-  if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
-    return res.status(403).json({ error: 'Only Owner, HR, or Manager can assign WFH or work mode' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can assign WFH or work mode' });
   }
   const { workMode } = req.body || {};
   if (!['Remote', 'Hybrid', 'On-Site'].includes(workMode)) {
@@ -1081,8 +1090,8 @@ app.patch('/api/employees/:id/work-mode', authMiddleware, async (req, res) => {
 });
 
 app.post('/api/employees/:id/verify-kyc', authMiddleware, async (req, res) => {
-  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
-    return res.status(403).json({ error: 'Only Owner or HR can verify KYC' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can verify KYC' });
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
@@ -1607,8 +1616,8 @@ app.patch('/api/early-logout-requests/:id', authMiddleware, async (req, res) => 
 
 // --- MONTHLY PAYROLL RUN (Owner / HR) ---
 app.post('/api/payroll/run', authMiddleware, async (req, res) => {
-  if (!ADMIN_HR_ROLES.has(req.user.rbacRole)) {
-    return res.status(403).json({ error: 'Only Owner or HR can run monthly payroll' });
+  if (req.user.rbacRole !== 'Owner') {
+    return res.status(403).json({ error: 'Only an Owner can run monthly payroll' });
   }
   await syncMissedCheckinsAsLeave(true);
   const month = req.body?.month || getIstMonthLabel();
