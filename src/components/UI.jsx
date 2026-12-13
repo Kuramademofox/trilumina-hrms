@@ -12,24 +12,19 @@ export function formatINR(amount) {
 }
 
 export function Card({ children, className = '', onClick }) {
-  const { theme, depthMode } = useHrms();
+  const { theme } = useHrms();
   const isDark = theme === 'dark';
-  const depthCls = depthMode
-    ? isDark
-      ? 'bg-gradient-to-b from-[#232a35] to-[#1b2029] shadow-[0_12px_28px_-10px_rgba(0,0,0,0.72),0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.06)]'
-      : 'bg-gradient-to-b from-[#f3f5f8] to-[#e9edf2] shadow-[0_10px_26px_-10px_rgba(15,23,42,0.22),0_2px_6px_-1px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.85)]'
-    : isDark
-    ? 'bg-[#20252e]'
-    : 'bg-[#eceff2]';
 
   return (
     <div
       onClick={onClick}
       className={`rounded-lg border transition-all duration-200 ${
-        isDark ? 'border-[#333c4a] text-[#e6ebf2]' : 'border-[#bcc4cf] text-[#1f2630]'
-      } ${depthCls} ${
+        isDark
+          ? 'bg-gradient-to-b from-[#23211e] to-[#1b1a18] border-[#33302c] text-[#edeae4] shadow-[0_12px_28px_-10px_rgba(0,0,0,0.75),0_2px_6px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.05)]'
+          : 'bg-gradient-to-b from-[#f8f6f2] to-[#efece5] border-[#c4bcb0] text-[#22201d] shadow-[0_10px_26px_-10px_rgba(38,32,24,0.22),0_2px_6px_-1px_rgba(38,32,24,0.08),inset_0_1px_0_rgba(255,255,255,0.85)]'
+      } ${
         onClick
-          ? 'cursor-pointer hover:-translate-y-0.5 hover:border-[#8c9cb0] dark:hover:border-[#536278] hover:shadow-[0_16px_32px_-10px_rgba(15,23,42,0.28)] dark:hover:shadow-[0_16px_32px_-10px_rgba(0,0,0,0.8)]'
+          ? 'cursor-pointer hover:-translate-y-0.5 hover:border-[#8a9e96] dark:hover:border-[#556b63] hover:shadow-[0_18px_34px_-10px_rgba(38,32,24,0.28)] dark:hover:shadow-[0_18px_34px_-10px_rgba(0,0,0,0.85)]'
           : ''
       } ${className}`}
     >
@@ -39,23 +34,23 @@ export function Card({ children, className = '', onClick }) {
 }
 
 const LIGHT_BADGE = {
-  terracotta: 'bg-[#dfe5ec] text-[#324961] border-[#bfc9d6]',
-  emerald: 'bg-[#dde7e1] text-[#2b523c] border-[#b9ccc1]',
-  amber: 'bg-[#ebe4d4] text-[#665024] border-[#d2c5a8]',
-  rose: 'bg-[#eadcdc] text-[#6e3333] border-[#cfb6b6]',
-  sky: 'bg-[#dde5ec] text-[#334c63] border-[#bac7d4]',
-  purple: 'bg-[#e3e0e8] text-[#4a4157] border-[#c4becd]',
-  neutral: 'bg-[#e2e5ea] text-[#454d59] border-[#c6ccd4]',
+  terracotta: 'bg-[#e1e8e5] text-[#254037] border-[#bac9c3]',
+  emerald: 'bg-[#dde8e1] text-[#244a35] border-[#b7ccc0]',
+  amber: 'bg-[#eee5d3] text-[#664f22] border-[#d3c3a3]',
+  rose: 'bg-[#eedede] text-[#6d3131] border-[#d1b4b4]',
+  sky: 'bg-[#e1e7ea] text-[#2f4954] border-[#bcc8ce]',
+  purple: 'bg-[#e7e3e8] text-[#4c4252] border-[#c9c1cc]',
+  neutral: 'bg-[#e7e2d9] text-[#4a453e] border-[#c9c2b5]',
 };
 
 const DARK_BADGE = {
-  terracotta: 'bg-[#2c3a4a] text-[#c7d6e6] border-[#415469]',
-  emerald: 'bg-[#24382d] text-[#a9cfb8] border-[#385745]',
-  amber: 'bg-[#3d3422] text-[#dbc79a] border-[#5c4e32]',
-  rose: 'bg-[#3f2626] text-[#e0b4b4] border-[#5e3838]',
-  sky: 'bg-[#243442] text-[#b3cce0] border-[#384f63]',
-  purple: 'bg-[#322d3a] text-[#ccc2d9] border-[#4b4357]',
-  neutral: 'bg-[#2c313c] text-[#c0c8d4] border-[#3d4452]',
+  terracotta: 'bg-[#253a33] text-[#bad1c8] border-[#39594e]',
+  emerald: 'bg-[#22382c] text-[#a7cfb8] border-[#355744]',
+  amber: 'bg-[#3d3320] text-[#dcc698] border-[#5c4d30]',
+  rose: 'bg-[#3f2525] text-[#e0b2b2] border-[#5e3737]',
+  sky: 'bg-[#23343c] text-[#b3cbd6] border-[#36505c]',
+  purple: 'bg-[#322d36] text-[#ccc1d4] border-[#4b4352]',
+  neutral: 'bg-[#2c2a26] text-[#c2bcb2] border-[#3f3c37]',
 };
 
 export function Badge({ children, tone = 'neutral', className = '' }) {
@@ -78,33 +73,30 @@ export function Button({
   disabled = false,
   ...props
 }) {
-  const { theme, depthMode } = useHrms();
+  const { theme } = useHrms();
   const isDark = theme === 'dark';
   const sizes = {
     sm: 'px-3 py-1.5 text-xs',
     md: 'px-3.5 py-2 text-xs sm:text-sm',
     lg: 'px-5 py-2.5 text-sm',
   };
-  const depthBtn = depthMode
-    ? 'shadow-[0_2px_5px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.2)] hover:-translate-y-[1px] hover:shadow-[0_6px_14px_-4px_rgba(15,23,42,0.28)] active:translate-y-0 active:shadow-none'
-    : 'hover:opacity-95';
   const variants = {
     primary: isDark
-      ? 'bg-[#4e6d8f] hover:bg-[#5c7ea3] text-white border border-[#5f80a3]'
-      : 'bg-[#435c77] hover:bg-[#364c63] text-[#f5f7fa] border border-[#364c63]',
+      ? 'bg-[#3a6155] hover:bg-[#467566] text-[#f6f4ef] border border-[#4d7e6e]'
+      : 'bg-[#2c4940] hover:bg-[#223932] text-[#f6f4ef] border border-[#223932]',
     secondary: isDark
-      ? 'bg-[#2b313c] hover:bg-[#343b48] text-[#e2e8f0] border border-[#3e4654]'
-      : 'bg-[#e3e6eb] hover:bg-[#d7dce3] text-[#242932] border border-[#b7c0cc]',
+      ? 'bg-[#292724] hover:bg-[#33302c] text-[#edeae4] border border-[#3d3a35]'
+      : 'bg-[#e7e2d8] hover:bg-[#ddd6c9] text-[#22201d] border border-[#b9b0a0]',
     ghost: isDark
-      ? 'hover:bg-[#2b313c] text-[#cbd5e1]'
-      : 'hover:bg-[#dfe3e8] text-[#454d59]',
-    danger: 'bg-[#7d3737] hover:bg-[#8f4141] text-white border border-[#662b2b]',
-    success: 'bg-[#335e46] hover:bg-[#3e7054] text-white border border-[#284a37]',
+      ? 'hover:bg-[#292724] text-[#cbc5bc]'
+      : 'hover:bg-[#dfd9cd] text-[#4a453e]',
+    danger: 'bg-[#7a3535] hover:bg-[#8d3e3e] text-white border border-[#612929]',
+    success: 'bg-[#2f5b43] hover:bg-[#396d51] text-white border border-[#244734]',
   };
   return (
     <button
       disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${depthBtn} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shadow-[0_2px_5px_rgba(24,20,16,0.18),inset_0_1px_0_rgba(255,255,255,0.18)] hover:-translate-y-[1px] hover:shadow-[0_6px_14px_-4px_rgba(24,20,16,0.28)] active:translate-y-0 active:shadow-none ${sizes[size]} ${variants[variant]} ${className}`}
       {...props}
     >
       {children}
@@ -148,17 +140,17 @@ export function SectionHeader({ title, subtitle, actions }) {
   const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
-    <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-4 border-b ${isDark ? 'border-[#343b48]' : 'border-[#c6cdd6]'}`}>
+    <div className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5 pb-4 border-b ${isDark ? 'border-[#33302c]' : 'border-[#c4bcb0]'}`}>
       <div>
         <h1
           className={`text-xl font-semibold tracking-tight ${
-            isDark ? 'text-[#eef2f7]' : 'text-[#242932]'
+            isDark ? 'text-[#f3efe7]' : 'text-[#22201d]'
           }`}
         >
           {title}
         </h1>
         {subtitle && (
-          <p className={`text-xs sm:text-sm mt-0.5 ${isDark ? 'text-[#aeb8c4]' : 'text-[#525c6a]'}`}>
+          <p className={`text-xs sm:text-sm mt-0.5 ${isDark ? 'text-[#a8a299]' : 'text-[#5c564e]'}`}>
             {subtitle}
           </p>
         )}
@@ -169,13 +161,13 @@ export function SectionHeader({ title, subtitle, actions }) {
 }
 
 export function SegmentedTabs({ tabs, active, onChange }) {
-  const { theme, depthMode } = useHrms();
+  const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
     <div
-      className={`inline-flex flex-wrap gap-1 p-1 rounded-md border mb-5 ${
-        isDark ? 'bg-[#171b22] border-[#333c4a]' : 'bg-[#d5dce4] border-[#b7c1ce]'
-      } ${depthMode ? 'shadow-[inset_0_1px_3px_rgba(0,0,0,0.14)]' : ''}`}
+      className={`inline-flex flex-wrap gap-1 p-1 rounded-md border mb-5 shadow-[inset_0_1px_3px_rgba(0,0,0,0.14)] ${
+        isDark ? 'bg-[#151412] border-[#33302c]' : 'bg-[#ded8cc] border-[#bcb3a3]'
+      }`}
     >
       {tabs.map((t) => {
         const Icon = t.icon;
@@ -187,11 +179,11 @@ export function SegmentedTabs({ tabs, active, onChange }) {
             className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-medium transition-all duration-150 cursor-pointer ${
               isActive
                 ? isDark
-                  ? `bg-[#4e6d8f] text-white ${depthMode ? 'shadow-sm' : ''}`
-                  : `bg-[#f1f4f7] text-[#1f2630] border border-[#b4becb] ${depthMode ? 'shadow-xs' : ''}`
+                  ? 'bg-[#3a6155] text-[#f6f4ef] shadow-sm'
+                  : 'bg-[#f6f4ef] text-[#22201d] border border-[#b9b0a0] shadow-xs'
                 : isDark
-                ? 'text-[#aeb8c4] hover:text-white hover:bg-white/5'
-                : 'text-[#485362] hover:text-[#1f2630] hover:bg-white/40'
+                ? 'text-[#a8a299] hover:text-[#edeae4] hover:bg-white/5'
+                : 'text-[#524c44] hover:text-[#22201d] hover:bg-white/40'
             }`}
           >
             {Icon && <Icon className="w-3.5 h-3.5" />}
@@ -204,27 +196,23 @@ export function SegmentedTabs({ tabs, active, onChange }) {
 }
 
 export function StatCard({ label, value, hint, icon: Icon, onClick }) {
-  const { theme, depthMode } = useHrms();
+  const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
     <Card
       onClick={onClick}
-      className={`p-4 group ${
-        depthMode
-          ? 'hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-10px_rgba(15,23,42,0.26)] dark:hover:shadow-[0_16px_30px_-10px_rgba(0,0,0,0.8)] hover:border-[#8fa0b5] dark:hover:border-[#52627a]'
-          : 'hover:border-[#8c97a6]'
-      }`}
+      className="p-4 group hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-10px_rgba(38,32,24,0.26)] dark:hover:shadow-[0_16px_30px_-10px_rgba(0,0,0,0.85)] hover:border-[#8a9e96] dark:hover:border-[#556b63]"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className={`text-xs font-medium ${isDark ? 'text-[#aeb8c4]' : 'text-[#525c6a]'}`}>
+          <p className={`text-xs font-medium ${isDark ? 'text-[#a8a299]' : 'text-[#5c564e]'}`}>
             {label}
           </p>
-          <p className={`text-2xl font-semibold mt-1 tracking-tight ${isDark ? 'text-[#f0f4f8]' : 'text-[#1f2630]'}`}>
+          <p className={`text-2xl font-semibold mt-1 tracking-tight ${isDark ? 'text-[#f3efe7]' : 'text-[#22201d]'}`}>
             {value}
           </p>
           {hint && (
-            <p className={`text-[11px] mt-1 ${isDark ? 'text-[#9aa5b3]' : 'text-[#5b6573]'}`}>
+            <p className={`text-[11px] mt-1 ${isDark ? 'text-[#969087]' : 'text-[#635c52]'}`}>
               {hint}
             </p>
           )}
@@ -232,8 +220,8 @@ export function StatCard({ label, value, hint, icon: Icon, onClick }) {
         {Icon && (
           <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 border transition-transform duration-200 group-hover:scale-105 ${
             isDark
-              ? `bg-[#2b3340] border-[#3d4757] text-[#c7d1de] ${depthMode ? 'shadow-sm' : ''}`
-              : `bg-[#e1e6ec] border-[#bcc5d1] text-[#435c77] ${depthMode ? 'shadow-xs' : ''}`
+              ? 'bg-[#2a2824] border-[#3d3a34] text-[#bad1c8] shadow-sm'
+              : 'bg-[#e5dfd4] border-[#c2b9a8] text-[#2c4940] shadow-xs'
           }`}>
             <Icon className="w-4 h-4" />
           </div>
@@ -250,21 +238,21 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs">
       <div
-        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-md border shadow-lg ${
+        className={`w-full ${maxWidth} max-h-[90vh] overflow-y-auto rounded-lg border shadow-2xl ${
           isDark
-            ? 'bg-[#222730] border-[#343b48] text-[#e6ebf2]'
-            : 'bg-[#eceff2] border-[#c6cdd6] text-[#242932]'
+            ? 'bg-[#1f1e1c] border-[#33302c] text-[#edeae4]'
+            : 'bg-[#f6f4ef] border-[#b9b0a0] text-[#22201d]'
         }`}
       >
         <div
           className={`sticky top-0 z-10 flex items-start justify-between gap-4 px-5 py-3.5 border-b ${
-            isDark ? 'bg-[#1c2028] border-[#343b48]' : 'bg-[#e2e6eb] border-[#c6cdd6]'
+            isDark ? 'bg-[#191816] border-[#33302c]' : 'bg-[#ebe6dc] border-[#c4bcb0]'
           }`}
         >
           <div>
             <h3 className="text-base font-semibold">{title}</h3>
             {subtitle && (
-              <p className={`text-xs mt-0.5 ${isDark ? 'text-[#aeb8c4]' : 'text-[#525c6a]'}`}>
+              <p className={`text-xs mt-0.5 ${isDark ? 'text-[#a8a299]' : 'text-[#5c564e]'}`}>
                 {subtitle}
               </p>
             )}
@@ -272,7 +260,7 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
           <button
             onClick={onClose}
             className={`p-1.5 rounded cursor-pointer ${
-              isDark ? 'hover:bg-[#2d333f] text-[#aeb8c4]' : 'hover:bg-[#d5dbe3] text-[#525c6a]'
+              isDark ? 'hover:bg-[#2c2a26] text-[#a8a299]' : 'hover:bg-[#ddd6c8] text-[#5c564e]'
             }`}
           >
             <X className="w-4 h-4" />
@@ -285,21 +273,21 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
 }
 
 export function InputField({ label, className = '', ...props }) {
-  const { theme, depthMode } = useHrms();
+  const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
     <label className={`block ${className}`}>
       {label && (
-        <span className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-[#cbd5e1]' : 'text-[#3c434f]'}`}>
+        <span className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-[#cbc5bc]' : 'text-[#3d3933]'}`}>
           {label}
         </span>
       )}
       <input
-        className={`w-full px-3 py-2 rounded border text-sm outline-none transition-all hover:border-[#8fa0b5] dark:hover:border-[#536278] focus:border-[#4e6d8f] ${
+        className={`w-full px-3 py-2 rounded-md border text-sm outline-none transition-all hover:border-[#788a83] focus:border-[#2c4940] ${
           isDark
-            ? 'bg-[#151921] border-[#333c4a] text-[#e6ebf2] placeholder:text-[#7c8796]'
-            : 'bg-[#f4f6f8] border-[#b7c0cc] text-[#1f2630] placeholder:text-[#747e8c] focus:bg-[#f9fafb]'
-        } ${depthMode ? 'shadow-[inset_0_1px_2px_rgba(15,23,42,0.09)] dark:shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]' : ''}`}
+            ? 'bg-[#141312] border-[#33302c] text-[#edeae4] placeholder:text-[#756f66] shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]'
+            : 'bg-[#ebe6dd] border-[#bdb4a4] text-[#22201d] placeholder:text-[#7b746a] focus:bg-[#f6f4ef] shadow-[inset_0_1px_2px_rgba(38,32,24,0.08)]'
+        }`}
         {...props}
       />
     </label>
@@ -307,21 +295,21 @@ export function InputField({ label, className = '', ...props }) {
 }
 
 export function SelectField({ label, options = [], className = '', ...props }) {
-  const { theme, depthMode } = useHrms();
+  const { theme } = useHrms();
   const isDark = theme === 'dark';
   return (
     <label className={`block ${className}`}>
       {label && (
-        <span className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-[#cbd5e1]' : 'text-[#3c434f]'}`}>
+        <span className={`block text-xs font-medium mb-1.5 ${isDark ? 'text-[#cbc5bc]' : 'text-[#3d3933]'}`}>
           {label}
         </span>
       )}
       <select
-        className={`w-full px-3 py-2 rounded border text-sm outline-none transition-all hover:border-[#8fa0b5] dark:hover:border-[#536278] focus:border-[#4e6d8f] ${
+        className={`w-full px-3 py-2 rounded-md border text-sm outline-none transition-all hover:border-[#788a83] focus:border-[#2c4940] ${
           isDark
-            ? 'bg-[#151921] border-[#333c4a] text-[#e6ebf2]'
-            : 'bg-[#f4f6f8] border-[#b7c0cc] text-[#1f2630] focus:bg-[#f9fafb]'
-        } ${depthMode ? 'shadow-[inset_0_1px_2px_rgba(15,23,42,0.09)] dark:shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]' : ''}`}
+            ? 'bg-[#141312] border-[#33302c] text-[#edeae4] shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]'
+            : 'bg-[#ebe6dd] border-[#bdb4a4] text-[#22201d] focus:bg-[#f6f4ef] shadow-[inset_0_1px_2px_rgba(38,32,24,0.08)]'
+        }`}
         {...props}
       >
         {options.map((opt) =>

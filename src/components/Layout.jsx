@@ -33,7 +33,6 @@ import {
   Coffee,
   Play,
   RefreshCw,
-  Layers,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
@@ -112,7 +111,7 @@ function SidebarRail({
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded bg-[#435c77] text-white font-semibold text-sm flex items-center justify-center shrink-0">
+          <div className="w-8 h-8 rounded bg-[#2c4940] border border-[#3e6659] text-[#f6f4ef] font-semibold text-sm flex items-center justify-center shrink-0 shadow-xs">
             T
           </div>
           <div
@@ -122,8 +121,8 @@ function SidebarRail({
                 : 'hidden group-hover/sidebar:block whitespace-nowrap overflow-hidden'
             }
           >
-            <div className="font-semibold text-sm tracking-tight text-white">Trilumina HRMS</div>
-            <p className="text-[11px] text-slate-400">Company Portal</p>
+            <div className="font-semibold text-sm tracking-tight text-[#f6f4ef]">Trilumina HRMS</div>
+            <p className="text-[11px] text-[#9b958c]">Workforce Portal</p>
           </div>
         </div>
         {isMobileDrawer && (
@@ -191,8 +190,8 @@ function SidebarRail({
                         : 'justify-center group-hover/sidebar:justify-between'
                     } ${
                       active
-                        ? 'bg-[#435c77] text-white shadow-[0_2px_8px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.18)]'
-                        : 'text-slate-300 hover:bg-white/10 hover:text-white hover:translate-x-0.5'
+                        ? 'bg-[#2c4940] text-[#f6f4ef] shadow-[0_2px_8px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.16)] border-l-2 border-[#c2a878]'
+                        : 'text-[#c4bfb6] hover:bg-white/8 hover:text-white hover:translate-x-0.5'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -282,8 +281,6 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     canViewTeamRecord,
     theme,
     setTheme,
-    depthMode,
-    setDepthMode,
     can,
     canAccessSpace,
     leaveRequests,
@@ -410,13 +407,11 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   return (
     <div className={`min-h-screen flex ${
       isDark
-        ? 'bg-gradient-to-b from-[#131820] to-[#0d1117] text-[#e6ebf2]'
-        : 'bg-gradient-to-b from-[#ccd4de] to-[#bcc6d2] text-[#1f2630]'
+        ? 'bg-[radial-gradient(circle_at_20%_10%,#1b1a17_0%,#121110_55%,#0c0c0b_100%)] text-[#edeae4]'
+        : 'bg-[radial-gradient(circle_at_18%_12%,#e0dad0_0%,#d2cbbd_52%,#c7bfb0_100%)] text-[#22201d]'
     }`}>
       {/* Hover-Expandable Left Sidebar (Desktop) */}
-      <aside className={`hidden lg:block w-[72px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-[#1a2029] border-r border-[#2d3544] transition-[width] duration-300 ease-out overflow-hidden z-40 ${
-        depthMode ? 'shadow-[6px_0_24px_-6px_rgba(0,0,0,0.38)]' : ''
-      }`}>
+      <aside className="hidden lg:block w-[72px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-[#1a1917] border-r border-[#2e2b27] shadow-[6px_0_24px_-6px_rgba(0,0,0,0.42)] transition-[width] duration-300 ease-out overflow-hidden z-40">
         <SidebarRail isMobileDrawer={false} {...sidebarProps} />
       </aside>
 
@@ -424,7 +419,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-[#1a2029] border-r border-[#2d3544] shadow-xl">
+          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-[#1a1917] border-r border-[#2e2b27] shadow-xl">
             <SidebarRail isMobileDrawer={true} {...sidebarProps} />
           </aside>
         </div>
@@ -432,10 +427,10 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <header
-          className={`no-print sticky top-0 z-30 border-b px-4 sm:px-6 h-14 flex items-center justify-between gap-3 transition-shadow ${
+          className={`no-print sticky top-0 z-30 border-b px-4 sm:px-6 h-14 flex items-center justify-between gap-3 ${
             isDark
-              ? `bg-[#1f252f] border-[#333c4a] ${depthMode ? 'shadow-[0_6px_20px_-6px_rgba(0,0,0,0.65)]' : ''}`
-              : `bg-[#eef1f5] border-[#bcc4cf] ${depthMode ? 'shadow-[0_6px_18px_-6px_rgba(15,23,42,0.18)]' : ''}`
+              ? 'bg-[#1d1c1a] border-[#33302c] shadow-[0_6px_20px_-6px_rgba(0,0,0,0.68)]'
+              : 'bg-[#f1eee8] border-[#c4bcb0] shadow-[0_6px_18px_-6px_rgba(38,32,24,0.18)]'
           }`}
         >
           <div className="flex items-center gap-2.5 flex-1 max-w-md">
@@ -443,8 +438,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               onClick={() => setMobileOpen(true)}
               className={`lg:hidden inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-medium cursor-pointer ${
                 isDark
-                  ? 'bg-[#2b313c] border-[#3e4654] text-[#e2e8f0]'
-                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#242932]'
+                  ? 'bg-[#292724] border-[#3d3a35] text-[#edeae4]'
+                  : 'bg-[#e7e2d8] border-[#b9b0a0] text-[#22201d]'
               }`}
               aria-label="Open mobile menu"
             >
@@ -452,17 +447,17 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
               <span className="sm:inline hidden">Menu</span>
             </button>
             <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#747e8c] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#7b746a] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 ref={searchInputRef}
                 type="text"
                 value={globalSearch}
                 onChange={(e) => setGlobalSearch(e.target.value)}
                 placeholder="Search employees, tickets, documents..."
-                className={`w-full pl-9 pr-3 py-1.5 rounded border text-xs sm:text-sm outline-none focus:border-[#4e6d8f] ${
+                className={`w-full pl-9 pr-3 py-1.5 rounded-md border text-xs sm:text-sm outline-none transition-all hover:border-[#788a83] focus:border-[#2c4940] ${
                   isDark
-                    ? 'bg-[#181c22] border-[#343b48] text-[#e6ebf2] placeholder:text-[#7c8796]'
-                    : 'bg-[#f4f6f8] border-[#bdc4ce] text-[#242932] placeholder:text-[#747e8c] focus:bg-[#f9fafb]'
+                    ? 'bg-[#141312] border-[#33302c] text-[#edeae4] placeholder:text-[#756f66] shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]'
+                    : 'bg-[#ebe6dd] border-[#bdb4a4] text-[#22201d] placeholder:text-[#7b746a] focus:bg-[#f6f4ef] shadow-[inset_0_1px_2px_rgba(38,32,24,0.08)]'
                 }`}
               />
             </div>
@@ -472,10 +467,10 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             <button
               onClick={() => refreshData().catch(() => {})}
               title={`Refresh data${lastSyncedAt ? ` (synced ${lastSyncedAt} IST)` : ''}`}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border cursor-pointer ${
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border cursor-pointer transition-all hover:-translate-y-[1px] ${
                 isDark
-                  ? 'bg-[#2b313c] border-[#3e4654] text-[#cbd5e1] hover:bg-[#343b48]'
-                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#3c434f] hover:bg-[#d7dce3]'
+                  ? 'bg-[#292724] border-[#3d3a35] text-[#cbc5bc] hover:bg-[#33302c]'
+                  : 'bg-[#e7e2d8] border-[#b9b0a0] text-[#3d3933] hover:bg-[#ddd6c9]'
               }`}
             >
               <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin' : ''}`} />
@@ -545,85 +540,68 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                 </button>
               </div>
             ) : (
-              <button
-                onClick={() => runClockAction('in')}
-                title={shiftCompletedToday ? `Last session: ${todayShiftLog.clockIn}–${todayShiftLog.clockOut} (${todayShiftLog.hours}) • Click to Clock In again` : 'Clock In for your shift'}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border cursor-pointer ${
-                  isDark
-                    ? 'bg-[#4e6d8f] border-[#5f80a3] text-white hover:bg-[#5c7ea3]'
-                    : 'bg-[#435c77] border-[#364c63] text-[#f5f7fa] hover:bg-[#364c63]'
-                }`}
-              >
-                <LogIn className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Clock In</span>
-              </button>
-            )}
-
             <button
-              onClick={() => setDepthMode((d) => !d)}
-              title={depthMode ? 'Depth Mode: ON (Click for Flat)' : 'Flat Mode: ON (Click for Depth)'}
-              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border cursor-pointer transition-all hover:-translate-y-[1px] ${
-                depthMode
-                  ? isDark
-                    ? 'bg-[#4e6d8f] border-[#5f80a3] text-white shadow-sm'
-                    : 'bg-[#435c77] border-[#364c63] text-white shadow-xs'
-                  : isDark
-                  ? 'bg-[#2b313c] border-[#3e4654] text-[#cbd5e1] hover:bg-[#343b48]'
-                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#3c434f] hover:bg-[#d7dce3]'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">{depthMode ? 'Depth' : 'Flat'}</span>
-            </button>
-
-            <button
-              onClick={() => setTheme(isDark ? 'light' : 'dark')}
-              title="Toggle Light / Dark Theme"
-              className={`p-1.5 rounded border cursor-pointer transition-all hover:-translate-y-[1px] ${
+              onClick={() => runClockAction('in')}
+              title={shiftCompletedToday ? `Last session: ${todayShiftLog.clockIn}–${todayShiftLog.clockOut} (${todayShiftLog.hours}) • Click to Clock In again` : 'Clock In for your shift'}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium border cursor-pointer transition-all hover:-translate-y-[1px] ${
                 isDark
-                  ? 'bg-[#2b313c] border-[#3e4654] text-[#e2e8f0] hover:bg-[#343b48]'
-                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#3c434f] hover:bg-[#d7dce3]'
+                  ? 'bg-[#3a6155] border-[#4d7e6e] text-[#f6f4ef] hover:bg-[#467566] shadow-sm'
+                  : 'bg-[#2c4940] border-[#223932] text-[#f6f4ef] hover:bg-[#223932] shadow-xs'
               }`}
             >
-              {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              <LogIn className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Clock In</span>
             </button>
-          </div>
-        </header>
+          )}
 
-        <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-6xl w-full mx-auto">
-          {children}
-        </main>
+          <button
+            onClick={() => setTheme(isDark ? 'light' : 'dark')}
+            title="Toggle Light / Dark Theme"
+            className={`p-1.5 rounded border cursor-pointer transition-all hover:-translate-y-[1px] ${
+              isDark
+                ? 'bg-[#292724] border-[#3d3a35] text-[#edeae4] hover:bg-[#33302c]'
+                : 'bg-[#e7e2d8] border-[#b9b0a0] text-[#3d3933] hover:bg-[#ddd6c9]'
+            }`}
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
+      </header>
 
-        <footer
-          className={`no-print border-t px-6 py-3 pb-20 lg:pb-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
-            isDark ? 'border-[#343b48] text-[#9aa5b3]' : 'border-[#c6cdd6] text-[#525c6a]'
-          }`}
-        >
-          <span>{COMPANY_INFO.name}</span>
-          <span>Internal HRMS</span>
-        </footer>
-      </div>
+      <main className="flex-1 p-4 sm:p-6 lg:p-8 pb-24 lg:pb-8 max-w-6xl w-full mx-auto">
+        {children}
+      </main>
 
-      {/* Mobile Bottom App Menu Bar */}
-      <nav
-        className={`no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t px-2 py-1.5 grid grid-cols-5 gap-1 ${
-          isDark
-            ? 'bg-[#222730] border-[#343b48] text-[#cbd5e1]'
-            : 'bg-[#eceff2] border-[#c6cdd6] text-[#454d59]'
+      <footer
+        className={`no-print border-t px-6 py-3 pb-20 lg:pb-3 text-xs flex flex-wrap items-center justify-between gap-2 ${
+          isDark ? 'border-[#33302c] text-[#9c968d]' : 'border-[#c4bcb0] text-[#5c564e]'
         }`}
       >
-        {mobileQuickItems.map((item) => {
-          const Icon = item.icon;
-          const active = activeSpace === item.id;
-          return (
-            <button
-              key={item.id}
-              onClick={() => setActiveSpace(item.id)}
-              className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded text-[10px] font-medium cursor-pointer ${
-                active
-                  ? 'text-[#2c4a66] bg-slate-100 dark:bg-[#252a32] dark:text-white'
-                  : 'hover:text-slate-900'
-              }`}
+        <span>{COMPANY_INFO.name}</span>
+        <span>Internal HRMS</span>
+      </footer>
+    </div>
+
+    {/* Mobile Bottom App Menu Bar */}
+    <nav
+      className={`no-print lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t px-2 py-1.5 grid grid-cols-5 gap-1 ${
+        isDark
+          ? 'bg-[#1d1c1a] border-[#33302c] text-[#cbc5bc]'
+          : 'bg-[#f1eee8] border-[#c4bcb0] text-[#4a453e]'
+      }`}
+    >
+      {mobileQuickItems.map((item) => {
+        const Icon = item.icon;
+        const active = activeSpace === item.id;
+        return (
+          <button
+            key={item.id}
+            onClick={() => setActiveSpace(item.id)}
+            className={`flex flex-col items-center justify-center gap-0.5 py-1.5 rounded text-[10px] font-medium cursor-pointer ${
+              active
+                ? 'text-[#2c4940] bg-[#e2dcd1] dark:bg-[#2c2a26] dark:text-[#f3efe7]'
+                : 'hover:text-[#22201d]'
+            }`}
             >
               <Icon className="w-4 h-4" />
               <span>{item.label}</span>

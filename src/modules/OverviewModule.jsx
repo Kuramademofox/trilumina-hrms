@@ -24,12 +24,12 @@ import { DonutChart, BarChart, AreaTrendChart } from '../components/Charts';
 import { TodoWidget } from './TodoListModule';
 
 const DEPT_COLORS = [
-  '#465b68',
-  '#4d6959',
-  '#7d6944',
-  '#6e4b4b',
-  '#5c5568',
-  '#4a5a6e',
+  '#2c4940',
+  '#4f6b5e',
+  '#8a6b3e',
+  '#734444',
+  '#5a554c',
+  '#3e5760',
 ];
 
 export default function OverviewModule() {
@@ -151,9 +151,9 @@ export default function OverviewModule() {
     });
     return [
       { label: 'Open', value: map.Open, color: '#7c4444' },
-      { label: 'In Progress', value: map['In Progress'], color: '#8a6f3d' },
-      { label: 'Pending', value: map['Pending Approval'], color: '#4d6575' },
-      { label: 'Resolved', value: map.Resolved, color: '#4d6b57' },
+      { label: 'In Progress', value: map['In Progress'], color: '#8a6b3e' },
+      { label: 'Pending', value: map['Pending Approval'], color: '#3e5760' },
+      { label: 'Resolved', value: map.Resolved, color: '#2c4940' },
     ];
   }, [visibleTickets]);
 
@@ -172,30 +172,44 @@ export default function OverviewModule() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#c6cdd6] dark:border-[#343b48]">
+      <div className="rounded-lg bg-gradient-to-r from-[#233831] to-[#1a2924] text-[#f3efe7] p-5 sm:p-6 border border-[#314a41] shadow-[0_12px_28px_-10px_rgba(24,20,16,0.35),inset_0_1px_0_rgba(255,255,255,0.08)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight">Dashboard</h1>
-          <p className="text-xs text-[#525c6a] dark:text-[#aeb8c4] mt-0.5">
-            Signed in as {currentUser.name} ({activeRole})
+          <p className="text-[11px] font-medium uppercase tracking-wider text-[#b4c4bc]">
+            {todayIst} • Shift 19:30 – 04:30 IST • {activeRole}
           </p>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-white mt-0.5">
+            {currentUser.name} — Workspace Overview
+          </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           {isAdminOrHr && can('directory', 'create') ? (
-            <Button size="sm" variant="secondary" onClick={() => navigateTo('people')}>
+            <button
+              onClick={() => navigateTo('people')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white/10 hover:bg-white/20 text-[#f3efe7] border border-white/15 transition-all hover:-translate-y-[1px] cursor-pointer"
+            >
               <UserPlus className="w-3.5 h-3.5" /> Add Employee
-            </Button>
+            </button>
           ) : (
-            <Button size="sm" variant="secondary" onClick={() => navigateTo('people')}>
+            <button
+              onClick={() => navigateTo('people')}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white/10 hover:bg-white/20 text-[#f3efe7] border border-white/15 transition-all hover:-translate-y-[1px] cursor-pointer"
+            >
               <User className="w-3.5 h-3.5" /> My Profile
-            </Button>
+            </button>
           )}
-          <Button size="sm" variant="secondary" onClick={() => navigateTo('payroll', 'payslips')}>
+          <button
+            onClick={() => navigateTo('payroll', 'payslips')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium bg-white/10 hover:bg-white/20 text-[#f3efe7] border border-white/15 transition-all hover:-translate-y-[1px] cursor-pointer"
+          >
             <ReceiptIndianRupee className="w-3.5 h-3.5" /> Payslips
-          </Button>
-          <Button size="sm" onClick={() => navigateTo('time', 'leaves')}>
+          </button>
+          <button
+            onClick={() => navigateTo('time', 'leaves')}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold bg-[#f1eee8] hover:bg-[#e7e2d8] text-[#1f302b] border border-[#d3cbbd] shadow-xs transition-all hover:-translate-y-[1px] cursor-pointer"
+          >
             <CalendarPlus className="w-3.5 h-3.5" /> Apply Leave
-          </Button>
+          </button>
         </div>
       </div>
 
@@ -355,14 +369,14 @@ export default function OverviewModule() {
             </div>
             <button
               onClick={() => navigateTo('time', 'attendance')}
-              className="text-xs font-semibold text-[#435c77] dark:text-[#89a9cc] hover:underline inline-flex items-center gap-1 cursor-pointer"
+              className="text-xs font-semibold text-[#2c4940] dark:text-[#8eb5a7] hover:underline inline-flex items-center gap-1 cursor-pointer"
             >
               Open Time &amp; Leave <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
 
           {(isEmployeeOnly ? visibleLeaves : pendingLeaves).length === 0 ? (
-            <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            <p className="py-8 text-center text-xs text-[#5c564e] dark:text-[#a8a299]">
               {isEmployeeOnly ? 'You have no leave requests logged.' : 'No pending leave requests right now.'}
             </p>
           ) : (
@@ -374,8 +388,8 @@ export default function OverviewModule() {
                     key={req.id}
                     className={`p-4 rounded-md border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-150 hover:-translate-y-0.5 ${
                       isDark
-                        ? 'bg-[#191f28] border-[#333c4a] hover:border-[#4c5b70] shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]'
-                        : 'bg-[#e3e7ec] border-[#bcc4cf] hover:border-[#8fa0b5] shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)]'
+                        ? 'bg-[#171615] border-[#33302c] hover:border-[#4c6159] shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]'
+                        : 'bg-[#e7e2d8] border-[#c4bcb0] hover:border-[#8a9e96] shadow-[inset_0_1px_2px_rgba(38,32,24,0.06)]'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -430,13 +444,13 @@ export default function OverviewModule() {
                   key={b.label}
                   className={`p-3 rounded-md border transition-all duration-150 hover:-translate-y-0.5 ${
                     isDark
-                      ? 'bg-[#191f28] border-[#333c4a] hover:border-[#4c5b70] shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]'
-                      : 'bg-[#e3e7ec] border-[#bcc4cf] hover:border-[#8fa0b5] shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)]'
+                      ? 'bg-[#171615] border-[#33302c] hover:border-[#4c6159] shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]'
+                      : 'bg-[#e7e2d8] border-[#c4bcb0] hover:border-[#8a9e96] shadow-[inset_0_1px_2px_rgba(38,32,24,0.06)]'
                   }`}
                 >
-                  <p className={`text-[11px] ${isDark ? 'text-[#aeb8c4]' : 'text-[#525c6a]'}`}>{b.label}</p>
+                  <p className={`text-[11px] ${isDark ? 'text-[#a8a299]' : 'text-[#5c564e]'}`}>{b.label}</p>
                   <p className="text-xl font-semibold mt-0.5">
-                    {b.val} <span className={`text-xs font-normal ${isDark ? 'text-[#9aa5b3]' : 'text-[#5b6573]'}`}>days</span>
+                    {b.val} <span className={`text-xs font-normal ${isDark ? 'text-[#969087]' : 'text-[#635c52]'}`}>days</span>
                   </p>
                 </div>
               ))}
@@ -446,12 +460,12 @@ export default function OverviewModule() {
           <Card className="p-6 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Clock className="w-4 h-4 text-[#435c77] dark:text-[#89a9cc]" />
+                <Clock className="w-4 h-4 text-[#2c4940] dark:text-[#8eb5a7]" />
                 <h2 className="text-base font-semibold">Upcoming Studio Holidays</h2>
               </div>
               <button
                 onClick={() => navigateTo('holidays')}
-                className="text-xs font-semibold text-[#435c77] dark:text-[#89a9cc] hover:underline cursor-pointer"
+                className="text-xs font-semibold text-[#2c4940] dark:text-[#8eb5a7] hover:underline cursor-pointer"
               >
                 Calendar
               </button>

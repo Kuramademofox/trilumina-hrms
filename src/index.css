@@ -13,29 +13,29 @@
   }
 
   body {
-    background-color: #c5ced8;
-    background-image: linear-gradient(180deg, #ccd4de 0%, #bcc6d2 100%);
+    background-color: #d6d0c4;
+    background-image: radial-gradient(circle at 18% 12%, #e0dad0 0%, #d2cbbd 52%, #c7bfb0 100%);
     background-attachment: fixed;
-    color: #1f2630;
+    color: #22201d;
   }
 
   html.dark-mode body,
   body.dark-mode {
-    background-color: #10141a;
-    background-image: linear-gradient(180deg, #131820 0%, #0d1117 100%);
+    background-color: #121110;
+    background-image: radial-gradient(circle at 20% 10%, #1b1a17 0%, #121110 55%, #0c0c0b 100%);
     background-attachment: fixed;
-    color: #e6ebf2;
+    color: #edeae4;
   }
 
   html.dark-mode select,
   html.dark-mode input,
   html.dark-mode textarea {
-    color: #e6ebf2;
+    color: #edeae4;
   }
 
   html.dark-mode option {
-    background-color: #222730;
-    color: #e6ebf2;
+    background-color: #1f1e1c;
+    color: #edeae4;
   }
 }
 
@@ -47,11 +47,11 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(71, 85, 97, 0.35);
+  background: rgba(68, 62, 54, 0.35);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(47, 69, 80, 0.6);
+  background: rgba(44, 73, 64, 0.65);
 }
 
 @media print {

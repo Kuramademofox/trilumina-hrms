@@ -65,7 +65,6 @@ export function HrmsProvider({ children }) {
     security: 'rbac',
   });
   const [theme, setTheme] = useState(() => localStorage.getItem('trilumina_theme') || 'light');
-  const [depthMode, setDepthMode] = useState(() => localStorage.getItem('trilumina_depth') !== 'false');
 
   const [rolesConfig, setRolesConfig] = useState({});
   const [securitySettings, setSecuritySettings] = useState({});
@@ -116,11 +115,6 @@ export function HrmsProvider({ children }) {
     document.documentElement.style.colorScheme = isDarkTheme ? 'dark' : 'light';
     localStorage.setItem('trilumina_theme', theme);
   }, [theme]);
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('depth-mode', depthMode);
-    localStorage.setItem('trilumina_depth', String(depthMode));
-  }, [depthMode]);
 
   const applyBootstrap = useCallback((data) => {
     setCurrentUser(data.user);
@@ -577,8 +571,6 @@ export function HrmsProvider({ children }) {
         canViewTeamRecord,
         theme,
         setTheme,
-        depthMode,
-        setDepthMode,
         rolesConfig,
         setRolesConfig,
         securitySettings,
