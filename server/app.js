@@ -49,6 +49,81 @@ function recordLoginFailure(key) {
   }
 }
 
+export const DEFAULT_MANAGER_POLICY = {
+  rosterScope: 'employees_only', // 'employees_only' | 'department_only' | 'all_non_owners'
+  allowedSpaces: {
+    overview: true,
+    people: true,
+    todos: true,
+    attdashboard: true,
+    tasksheet: true,
+    leads: true,
+    itadmin: true,
+    holidays: true,
+    attendance: true,
+    tracking: true,
+    screentime: true,
+    payroll: true,
+    vault: true,
+    performance: true,
+    tickets: true,
+  },
+  canViewPersonalDetails: false,
+  canEditPersonalDetails: false,
+  canViewSalaries: false,
+  canEditSalariesAndPayroll: false,
+  canChangeWorkMode: false,
+  canMarkAttendance: true,
+  canApproveEarlyLogout: true,
+  canApproveLeaves: false,
+  canManagePerformance: true,
+};
+
+function normalizeManagerPolicy(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const allowedSpaces = {
+    ...DEFAULT_MANAGER_POLICY.allowedSpaces,
+    ...(src.allowedSpaces && typeof src.allowedSpaces === 'object' ? src.allowedSpaces : {}),
+  };
+  for (const k of Object.keys(allowedSpaces)) {
+    allowedSpaces[k] = allowedSpaces[k] !== false;
+  }
+  const rosterScope = ['employees_only', 'department_only', 'all_non_owners'].includes(src.rosterScope)
+    ? src.rosterScope
+    : DEFAULT_MANAGER_POLICY.rosterScope;
+  return {
+    rosterScope,
+    allowedSpaces,
+    canViewPersonalDetails: Boolean(src.canViewPersonalDetails),
+    canEditPersonalDetails: Boolean(src.canEditPersonalDetails),
+    canViewSalaries: Boolean(src.canViewSalaries),
+    canEditSalariesAndPayroll: Boolean(src.canEditSalariesAndPayroll),
+    canChangeWorkMode: Boolean(src.canChangeWorkMode),
+    canMarkAttendance: src.canMarkAttendance !== undefined ? Boolean(src.canMarkAttendance) : true,
+    canApproveEarlyLogout: src.canApproveEarlyLogout !== undefined ? Boolean(src.canApproveEarlyLogout) : true,
+    canApproveLeaves: Boolean(src.canApproveLeaves),
+    canManagePerformance: src.canManagePerformance !== undefined ? Boolean(src.canManagePerformance) : true,
+  };
+}
+
+async function getManagerPolicy() {
+  const secRow = await queryOne('SELECT settings_json FROM security_settings WHERE id = 1');
+  const parsed = JSON.parse(secRow?.settings_json || '{}');
+  return normalizeManagerPolicy(parsed.managerPolicy);
+}
+
+function managerCanSeeEmployee(managerUser, emp, policy) {
+  if (!emp || emp.rbacRole === 'Owner') return false;
+  if (emp.id === managerUser.id) return true;
+  if (policy.rosterScope === 'department_only') {
+    return emp.rbacRole === 'Employee' && emp.department === managerUser.department;
+  }
+  if (policy.rosterScope === 'all_non_owners') {
+    return emp.rbacRole !== 'Owner';
+  }
+  return emp.rbacRole === 'Employee';
+}
+
 let readyPromise = null;
 export function ensureReady() {
   if (!readyPromise) {
@@ -57,24 +132,22 @@ export function ensureReady() {
       await seedDatabase(false);
       await backfillMissingAttendance();
 
-      // Sync HR & Manager RBAC rows so personal/salary/work-mode governance stays Owner-only
-      const mgrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'Manager'");
-      if (mgrRoleRow) {
-        const perms = JSON.parse(mgrRoleRow.permissions_json);
-        const needsSync = Object.values(perms).some((p) => Boolean(p?.viewPII));
-        if (needsSync) {
+      // One-time default lockdown migration so Owners retain full control over later RBAC changes in Turso
+      const migrated = await queryOne("SELECT value FROM app_config WHERE key = 'rbac_strict_defaults_v1'");
+      if (!migrated) {
+        const mgrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'Manager'");
+        if (mgrRoleRow) {
+          const perms = JSON.parse(mgrRoleRow.permissions_json);
           for (const k of Object.keys(perms)) perms[k].viewPII = false;
           await execSql('UPDATE rbac_roles SET permissions_json = ?, description = ? WHERE role_name = ?', [
             JSON.stringify(perms),
-            'Views employees list (redacted) and approves team workflows. Personal, salary, and work-mode changes are restricted to Owners.',
+            'Views employees list (redacted) and approves team workflows. Personal, salary, and work-mode changes are restricted by Owners.',
             'Manager',
           ]);
         }
-      }
-      const hrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'HR'");
-      if (hrRoleRow) {
-        const perms = JSON.parse(hrRoleRow.permissions_json);
-        if (Object.values(perms).some((p) => Boolean(p?.viewPII)) || perms.directory?.edit || perms.payroll?.create) {
+        const hrRoleRow = await queryOne("SELECT permissions_json FROM rbac_roles WHERE role_name = 'HR'");
+        if (hrRoleRow) {
+          const perms = JSON.parse(hrRoleRow.permissions_json);
           for (const k of Object.keys(perms)) perms[k].viewPII = false;
           if (perms.directory) { perms.directory.create = false; perms.directory.edit = false; }
           if (perms.payroll) { perms.payroll.create = false; perms.payroll.edit = false; perms.payroll.approve = false; }
@@ -85,6 +158,7 @@ export function ensureReady() {
             'HR',
           ]);
         }
+        await execSql("INSERT OR REPLACE INTO app_config (key, value) VALUES ('rbac_strict_defaults_v1', '1')");
       }
     })().catch((err) => {
       readyPromise = null;
@@ -150,18 +224,38 @@ function mapEmployee(row) {
   };
 }
 
-function redactPrivateInfo(emp) {
+function redactPrivateInfo(emp, { showPersonal = false, showSalary = false } = {}) {
+  if (showPersonal && showSalary) return emp;
   return {
     ...emp,
-    phone: 'Restricted (Owner only)',
-    emergencyContact: { name: 'Restricted (Owner only)', relation: '—', phone: 'Restricted' },
-    ctcAnnual: null,
-    statutory: {
-      taxRegime: emp.statutory?.taxRegime || 'New',
-      taxDeclaration: emp.statutory?.taxDeclaration || { sec80c: 150000, sec80d: 25000, hraExempt: 180000 },
-    },
-    hasPanImage: false,
-    hasAadhaarImage: false,
+    ...(showPersonal
+      ? {}
+      : {
+          phone: 'Restricted (Owner only)',
+          emergencyContact: { name: 'Restricted (Owner only)', relation: '—', phone: 'Restricted' },
+          hasPanImage: false,
+          hasAadhaarImage: false,
+          statutory: {
+            pan: '•••••',
+            aadhaarMasked: 'XXXX-XXXX-••••',
+            uan: 'Restricted',
+            pfNumber: 'Restricted',
+            esicNumber: 'Restricted',
+            ptState: emp.statutory?.ptState || 'Telangana',
+            kycVerified: emp.statutory?.kycVerified || false,
+            taxRegime: emp.statutory?.taxRegime || 'New',
+            taxDeclaration: emp.statutory?.taxDeclaration || { sec80c: 150000, sec80d: 25000, hraExempt: 180000 },
+            bank: {
+              bankName: 'Restricted',
+              accountFull: 'Restricted',
+              accountMasked: '••••••••',
+              ifsc: '—',
+              branch: '—',
+              verified: emp.statutory?.bank?.verified || false,
+            },
+          },
+        }),
+    ctcAnnual: showSalary ? emp.ctcAnnual : null,
   };
 }
 
@@ -487,6 +581,11 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   const isOwnerHr = ADMIN_HR_ROLES.has(user.rbacRole);
   const isTeamLead = PRIVILEGED_ROLES.has(user.rbacRole);
 
+  const secRow = await queryOne('SELECT settings_json FROM security_settings WHERE id = 1');
+  const rawSettings = JSON.parse(secRow?.settings_json || '{}');
+  const mgrPolicy = normalizeManagerPolicy(rawSettings.managerPolicy);
+  const securitySettings = { ...rawSettings, managerPolicy: mgrPolicy };
+
   const empCols = `id, name, email, rbac_role, job_role, department, practice, phone, location, work_mode, employment_type, status, join_date, manager_id, avatar_color, profile_image,
     CASE WHEN pan_image IS NOT NULL AND length(pan_image) > 0 THEN 1 ELSE 0 END AS has_pan_image,
     CASE WHEN aadhaar_image IS NOT NULL AND length(aadhaar_image) > 0 THEN 1 ELSE 0 END AS has_aadhaar_image,
@@ -499,49 +598,66 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
       ? allEmployees.filter((e) => e.rbacRole !== 'Owner').map((e) => (e.id === user.id ? e : redactPrivateInfo(e)))
       : user.rbacRole === 'Manager'
       ? allEmployees
-          .filter((e) => e.rbacRole === 'Employee' || e.id === user.id)
-          .map((e) => (e.id === user.id ? e : redactPrivateInfo(e)))
+          .filter((e) => managerCanSeeEmployee(user, e, mgrPolicy))
+          .map((e) =>
+            e.id === user.id
+              ? e
+              : redactPrivateInfo(e, {
+                  showPersonal: mgrPolicy.canViewPersonalDetails,
+                  showSalary: mgrPolicy.canViewSalaries,
+                })
+          )
       : allEmployees.filter((e) => e.id === user.id);
 
-  const attendanceLogs = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, id DESC')
-      : await queryAll('SELECT * FROM attendance_logs WHERE employee_id = ? ORDER BY date DESC, id DESC', [user.id])
-  ).map((a) => ({
-    id: a.id,
-    employeeId: a.employee_id,
-    date: a.date,
-    clockIn: a.clock_in,
-    clockOut: a.clock_out,
-    hours: a.hours,
-    mode: a.mode,
-    status: a.status,
-    note: a.note,
-    breakStartedAt: a.break_started_at || '',
-    breakMinutes: Number(a.break_minutes || 0),
-  }));
+  const visibleEmpIds = new Set(employees.map((e) => e.id));
+  const filterTeamRows = (rows, idField = 'employeeId') =>
+    user.rbacRole === 'Manager' ? rows.filter((r) => visibleEmpIds.has(r[idField])) : rows;
 
-  const leaveRequests = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM leave_requests ORDER BY applied_on DESC, id DESC')
-      : await queryAll('SELECT * FROM leave_requests WHERE employee_id = ? ORDER BY applied_on DESC, id DESC', [user.id])
-  ).map((l) => ({
-    id: l.id,
-    employeeId: l.employee_id,
-    type: l.type,
-    from: l.from_date,
-    to: l.to_date,
-    days: Number(l.days),
-    reason: l.reason,
-    status: l.status,
-    appliedOn: l.applied_on,
-    approverId: l.approver_id,
-  }));
+  const attendanceLogs = filterTeamRows(
+    (
+      isTeamLead
+        ? await queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, id DESC')
+        : await queryAll('SELECT * FROM attendance_logs WHERE employee_id = ? ORDER BY date DESC, id DESC', [user.id])
+    ).map((a) => ({
+      id: a.id,
+      employeeId: a.employee_id,
+      date: a.date,
+      clockIn: a.clock_in,
+      clockOut: a.clock_out,
+      hours: a.hours,
+      mode: a.mode,
+      status: a.status,
+      note: a.note,
+      breakStartedAt: a.break_started_at || '',
+      breakMinutes: Number(a.break_minutes || 0),
+    }))
+  );
+
+  const leaveRequests = filterTeamRows(
+    (
+      isTeamLead
+        ? await queryAll('SELECT * FROM leave_requests ORDER BY applied_on DESC, id DESC')
+        : await queryAll('SELECT * FROM leave_requests WHERE employee_id = ? ORDER BY applied_on DESC, id DESC', [user.id])
+    ).map((l) => ({
+      id: l.id,
+      employeeId: l.employee_id,
+      type: l.type,
+      from: l.from_date,
+      to: l.to_date,
+      days: Number(l.days),
+      reason: l.reason,
+      status: l.status,
+      appliedOn: l.applied_on,
+      approverId: l.approver_id,
+    }))
+  );
 
   const docCols = `id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary, file_name, mime_type,
     CASE WHEN file_data IS NOT NULL AND length(file_data) > 0 THEN 1 ELSE 0 END AS has_file`;
-  const documents = (
-    isOwnerHr
+  const rawDocs = (
+    user.rbacRole === 'Owner' || (user.rbacRole === 'Manager' && mgrPolicy.canViewPersonalDetails)
+      ? await queryAll(`SELECT ${docCols} FROM documents ORDER BY uploaded_at DESC`)
+      : isOwnerHr
       ? await queryAll(`SELECT ${docCols} FROM documents ORDER BY uploaded_at DESC`)
       : await queryAll(`SELECT ${docCols} FROM documents WHERE owner_id = ? OR owner_id = 'All Employees' ORDER BY uploaded_at DESC`, [user.id])
   ).map((d) => ({
@@ -561,22 +677,28 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     mimeType: d.mime_type || '',
     hasAttachment: Boolean(d.has_file),
   }));
+  const documents =
+    user.rbacRole === 'Manager' && mgrPolicy.canViewPersonalDetails
+      ? rawDocs.filter((d) => d.ownerId === 'All Employees' || visibleEmpIds.has(d.ownerId))
+      : rawDocs;
 
-  const payslips = (
-    user.rbacRole === 'Owner'
-      ? await queryAll('SELECT * FROM payslips ORDER BY pay_date DESC')
-      : await queryAll('SELECT * FROM payslips WHERE employee_id = ? ORDER BY pay_date DESC', [user.id])
-  ).map((p) => ({
-    id: p.id,
-    employeeId: p.employee_id,
-    month: p.month,
-    payDate: p.pay_date,
-    paidDays: Number(p.paid_days),
-    lopDays: Number(p.lop_days),
-    bankRef: p.bank_ref,
-    earnings: JSON.parse(p.earnings_json),
-    deductions: JSON.parse(p.deductions_json),
-  }));
+  const payslips = filterTeamRows(
+    (
+      user.rbacRole === 'Owner' || (user.rbacRole === 'Manager' && mgrPolicy.canViewSalaries)
+        ? await queryAll('SELECT * FROM payslips ORDER BY pay_date DESC')
+        : await queryAll('SELECT * FROM payslips WHERE employee_id = ? ORDER BY pay_date DESC', [user.id])
+    ).map((p) => ({
+      id: p.id,
+      employeeId: p.employee_id,
+      month: p.month,
+      payDate: p.pay_date,
+      paidDays: Number(p.paid_days),
+      lopDays: Number(p.lop_days),
+      bankRef: p.bank_ref,
+      earnings: JSON.parse(p.earnings_json),
+      deductions: JSON.parse(p.deductions_json),
+    }))
+  );
 
   const tickets = (
     isOwnerHr
@@ -642,32 +764,37 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     status: ts.status,
   }));
 
-  const onboarding = (
-    isOwnerHr
-      ? await queryAll('SELECT * FROM onboarding')
-      : await queryAll('SELECT * FROM onboarding WHERE employee_id = ?', [user.id])
-  ).map((ob) => ({
-    id: ob.id,
-    employeeId: ob.employee_id,
-    trackName: ob.track_name,
-    targetDate: ob.target_date,
-    steps: JSON.parse(ob.steps_json || '[]'),
-  }));
+  const onboarding = filterTeamRows(
+    (
+      isOwnerHr || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.itadmin)
+        ? await queryAll('SELECT * FROM onboarding')
+        : await queryAll('SELECT * FROM onboarding WHERE employee_id = ?', [user.id])
+    ).map((ob) => ({
+      id: ob.id,
+      employeeId: ob.employee_id,
+      trackName: ob.track_name,
+      targetDate: ob.target_date,
+      steps: JSON.parse(ob.steps_json || '[]'),
+    }))
+  );
 
-  const assets = (
-    isOwnerHr
-      ? await queryAll('SELECT * FROM assets')
-      : await queryAll('SELECT * FROM assets WHERE assigned_to = ?', [user.id])
-  ).map((a) => ({
-    id: a.id,
-    name: a.name,
-    category: a.category,
-    serial: a.serial,
-    assignedTo: a.assigned_to,
-    assignedDate: a.assigned_date,
-    condition: a.condition,
-    warrantyEnd: a.warranty_end,
-  }));
+  const assets = filterTeamRows(
+    (
+      isOwnerHr || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.itadmin)
+        ? await queryAll('SELECT * FROM assets')
+        : await queryAll('SELECT * FROM assets WHERE assigned_to = ?', [user.id])
+    ).map((a) => ({
+      id: a.id,
+      name: a.name,
+      category: a.category,
+      serial: a.serial,
+      assignedTo: a.assigned_to,
+      assignedDate: a.assigned_date,
+      condition: a.condition,
+      warrantyEnd: a.warranty_end,
+    })),
+    'assignedTo'
+  );
 
   const rolesRows = await queryAll('SELECT * FROM rbac_roles');
   const rolesConfig = {};
@@ -679,9 +806,6 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
       permissions: JSON.parse(r.permissions_json),
     };
   }
-
-  const secRow = await queryOne('SELECT settings_json FROM security_settings WHERE id = 1');
-  const securitySettings = JSON.parse(secRow?.settings_json || '{}');
 
   const auditLogs = user.rbacRole === 'Owner'
     ? await queryAll('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 50')
@@ -696,22 +820,24 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     isDeclared: Boolean(h.is_declared),
   }));
 
-  const wfhActivity = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM wfh_activity ORDER BY date DESC, active_seconds DESC')
-      : await queryAll('SELECT * FROM wfh_activity WHERE employee_id = ? ORDER BY date DESC', [user.id])
-  ).map((w) => ({
-    id: w.id,
-    employeeId: w.employee_id,
-    date: w.date,
-    workMode: w.work_mode,
-    activeSeconds: Number(w.active_seconds || 0),
-    idleSeconds: Number(w.idle_seconds || 0),
-    mouseEvents: Number(w.mouse_events || 0),
-    keyEvents: Number(w.key_events || 0),
-    lastActiveAt: w.last_active_at || '—',
-    status: w.status || 'Active',
-  }));
+  const wfhActivity = filterTeamRows(
+    (
+      user.rbacRole === 'Owner' || user.rbacRole === 'HR' || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.screentime)
+        ? await queryAll('SELECT * FROM wfh_activity ORDER BY date DESC, active_seconds DESC')
+        : await queryAll('SELECT * FROM wfh_activity WHERE employee_id = ? ORDER BY date DESC', [user.id])
+    ).map((w) => ({
+      id: w.id,
+      employeeId: w.employee_id,
+      date: w.date,
+      workMode: w.work_mode,
+      activeSeconds: Number(w.active_seconds || 0),
+      idleSeconds: Number(w.idle_seconds || 0),
+      mouseEvents: Number(w.mouse_events || 0),
+      keyEvents: Number(w.key_events || 0),
+      lastActiveAt: w.last_active_at || '—',
+      status: w.status || 'Active',
+    }))
+  );
 
   const todos =
     user.rbacRole === 'Owner'
@@ -731,66 +857,74 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
           createdAt: td.created_at,
         }));
 
-  const leads = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM leads ORDER BY created_at DESC, id DESC')
-      : await queryAll('SELECT * FROM leads WHERE owner_id = ? ORDER BY created_at DESC', [user.id])
-  ).map((ld) => ({
-    id: ld.id,
-    name: ld.name,
-    company: ld.company,
-    email: ld.email || '',
-    phone: ld.phone || '',
-    source: ld.source,
-    stage: ld.stage,
-    valueInr: Number(ld.value_inr || 0),
-    ownerId: ld.owner_id,
-    followUp: ld.follow_up || '',
-    notes: ld.notes || '',
-    createdAt: ld.created_at,
-  }));
+  const leads =
+    user.rbacRole === 'Manager' && !mgrPolicy.allowedSpaces.leads
+      ? []
+      : (
+          isTeamLead
+            ? await queryAll('SELECT * FROM leads ORDER BY created_at DESC, id DESC')
+            : await queryAll('SELECT * FROM leads WHERE owner_id = ? ORDER BY created_at DESC', [user.id])
+        ).map((ld) => ({
+          id: ld.id,
+          name: ld.name,
+          company: ld.company,
+          email: ld.email || '',
+          phone: ld.phone || '',
+          source: ld.source,
+          stage: ld.stage,
+          valueInr: Number(ld.value_inr || 0),
+          ownerId: ld.owner_id,
+          followUp: ld.follow_up || '',
+          notes: ld.notes || '',
+          createdAt: ld.created_at,
+        }));
 
-  const taskSheet = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM task_sheet ORDER BY due_date ASC, created_at DESC, id DESC')
-      : await queryAll(
-          `SELECT * FROM task_sheet
-           WHERE assignee_id = ? OR created_by = ? OR lead_id IN (SELECT id FROM leads WHERE owner_id = ?)
-           ORDER BY due_date ASC, created_at DESC, id DESC`,
-          [user.id, user.id, user.id]
-        )
-  ).map((ts) => ({
-    id: ts.id,
-    title: ts.title,
-    leadId: ts.lead_id || '',
-    assigneeId: ts.assignee_id || '',
-    category: ts.category || 'CRM Follow-Up',
-    priority: ts.priority || 'Medium',
-    status: ts.status || 'Pending',
-    dueDate: ts.due_date || '',
-    hoursSpent: Number(ts.hours_spent || 0),
-    notes: ts.notes || '',
-    createdBy: ts.created_by || '',
-    createdAt: ts.created_at,
-  }));
+  const taskSheet =
+    user.rbacRole === 'Manager' && !mgrPolicy.allowedSpaces.tasksheet
+      ? []
+      : (
+          isTeamLead
+            ? await queryAll('SELECT * FROM task_sheet ORDER BY due_date ASC, created_at DESC, id DESC')
+            : await queryAll(
+                `SELECT * FROM task_sheet
+                 WHERE assignee_id = ? OR created_by = ? OR lead_id IN (SELECT id FROM leads WHERE owner_id = ?)
+                 ORDER BY due_date ASC, created_at DESC, id DESC`,
+                [user.id, user.id, user.id]
+              )
+        ).map((ts) => ({
+          id: ts.id,
+          title: ts.title,
+          leadId: ts.lead_id || '',
+          assigneeId: ts.assignee_id || '',
+          category: ts.category || 'CRM Follow-Up',
+          priority: ts.priority || 'Medium',
+          status: ts.status || 'Pending',
+          dueDate: ts.due_date || '',
+          hoursSpent: Number(ts.hours_spent || 0),
+          notes: ts.notes || '',
+          createdBy: ts.created_by || '',
+          createdAt: ts.created_at,
+        }));
 
-  const earlyLogoutRequests = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM early_logout_requests ORDER BY created_at DESC, id DESC')
-      : await queryAll('SELECT * FROM early_logout_requests WHERE employee_id = ? ORDER BY created_at DESC, id DESC', [user.id])
-  ).map((er) => ({
-    id: er.id,
-    employeeId: er.employee_id,
-    attendanceId: er.attendance_id || '',
-    shiftDate: er.shift_date,
-    requestedTime: er.requested_time,
-    reason: er.reason,
-    status: er.status,
-    deductionPct: Number(er.deduction_pct ?? 4.55),
-    reviewedBy: er.reviewed_by || '',
-    reviewedAt: er.reviewed_at || '',
-    createdAt: er.created_at,
-  }));
+  const earlyLogoutRequests = filterTeamRows(
+    (
+      isTeamLead
+        ? await queryAll('SELECT * FROM early_logout_requests ORDER BY created_at DESC, id DESC')
+        : await queryAll('SELECT * FROM early_logout_requests WHERE employee_id = ? ORDER BY created_at DESC, id DESC', [user.id])
+    ).map((er) => ({
+      id: er.id,
+      employeeId: er.employee_id,
+      attendanceId: er.attendance_id || '',
+      shiftDate: er.shift_date,
+      requestedTime: er.requested_time,
+      reason: er.reason,
+      status: er.status,
+      deductionPct: Number(er.deduction_pct ?? 4.55),
+      reviewedBy: er.reviewed_by || '',
+      reviewedAt: er.reviewed_at || '',
+      createdAt: er.created_at,
+    }))
+  );
 
   return res.json({
     dbTarget: DB_TARGET,
@@ -919,23 +1053,34 @@ app.post('/api/employees', authMiddleware, async (req, res) => {
 
 app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only Workspace Owners can change employee personal or salaried details' });
+  const isOwner = req.user.rbacRole === 'Owner';
+  const mgrPolicy = req.user.rbacRole === 'Manager' ? await getManagerPolicy() : null;
+  if (!isOwner && !(req.user.rbacRole === 'Manager' && mgrPolicy?.canEditPersonalDetails)) {
+    return res.status(403).json({ error: 'Only Workspace Owners (or permitted Managers) can change employee personal or salaried details' });
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
 
   const cur = mapEmployee(existing);
+  if (!isOwner && !managerCanSeeEmployee(req.user, cur, mgrPolicy)) {
+    return res.status(403).json({ error: 'Not authorized to modify this account under current Manager roster scope' });
+  }
   const b = req.body || {};
 
   const nextName = b.name ?? cur.name;
   const nextJobRole = b.role ?? cur.role;
   const nextDept = b.department ?? cur.department;
-  const nextRbac = b.rbacRole ?? cur.rbacRole;
-  const nextCtc = b.ctcAnnual !== undefined ? Number(b.ctcAnnual) : cur.ctcAnnual;
+  const nextRbac = isOwner ? (b.rbacRole ?? cur.rbacRole) : cur.rbacRole;
+  const nextCtc =
+    isOwner || mgrPolicy?.canEditSalariesAndPayroll
+      ? b.ctcAnnual !== undefined
+        ? Number(b.ctcAnnual)
+        : cur.ctcAnnual
+      : cur.ctcAnnual;
   const nextStatus = b.status ?? cur.status;
   const nextManager = b.managerId !== undefined ? b.managerId : cur.managerId;
-  const nextWorkMode = b.workMode ?? cur.workMode;
+  const nextWorkMode =
+    isOwner || mgrPolicy?.canChangeWorkMode ? (b.workMode ?? cur.workMode) : cur.workMode;
   const nextLocation = b.location ?? cur.location;
 
   const nextPhone = b.phone ?? cur.phone;
@@ -983,13 +1128,15 @@ app.get('/api/employees/:id/kyc-images', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
   const isOwner = req.user.rbacRole === 'Owner';
   const isSelf = req.user.id === targetId;
-  if (!isOwner && !isSelf) {
-    return res.status(403).json({ error: 'Only an Owner or the profile owner can access KYC images' });
-  }
-  const existing = await queryOne('SELECT id, rbac_role, pan_image, aadhaar_image FROM employees WHERE id = ?', [targetId]);
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
-  if (existing.rbac_role === 'Owner' && !isOwner && !isSelf) {
-    return res.status(403).json({ error: 'Only an Owner can view another Owner KYC images' });
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager' && !isSelf) {
+    const mgrPolicy = await getManagerPolicy();
+    mgrAllowed = mgrPolicy.canViewPersonalDetails && managerCanSeeEmployee(req.user, mapEmployee(existing), mgrPolicy);
+  }
+  if (!isOwner && !isSelf && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only an Owner (or permitted Manager / profile owner) can access KYC images' });
   }
   return res.json({
     id: existing.id,
@@ -1000,11 +1147,17 @@ app.get('/api/employees/:id/kyc-images', authMiddleware, async (req, res) => {
 
 app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only an Owner can update profile or KYC images' });
-  }
+  const isOwner = req.user.rbacRole === 'Owner';
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    mgrAllowed = mgrPolicy.canEditPersonalDetails && managerCanSeeEmployee(req.user, mapEmployee(existing), mgrPolicy);
+  }
+  if (!isOwner && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only an Owner (or permitted Manager) can update profile or KYC images' });
+  }
 
   const { field, dataUrl } = req.body || {};
   const colMap = {
@@ -1022,11 +1175,17 @@ app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
 });
 
 app.patch('/api/employees/:id/tax', authMiddleware, async (req, res) => {
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only an Owner can set tax regime and declarations' });
-  }
+  const isOwner = req.user.rbacRole === 'Owner';
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    mgrAllowed = mgrPolicy.canEditSalariesAndPayroll && managerCanSeeEmployee(req.user, mapEmployee(existing), mgrPolicy);
+  }
+  if (!isOwner && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only an Owner (or permitted Manager) can set tax regime and declarations' });
+  }
   const stat = JSON.parse(existing.statutory_json || '{}');
   const { taxRegime, taxDeclaration } = req.body || {};
   if (taxRegime === 'New' || taxRegime === 'Old') {
@@ -1045,11 +1204,17 @@ app.patch('/api/employees/:id/tax', authMiddleware, async (req, res) => {
 });
 
 app.patch('/api/employees/:id/salary', authMiddleware, async (req, res) => {
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only Workspace Owners can change employee salaries' });
-  }
+  const isOwner = req.user.rbacRole === 'Owner';
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    mgrAllowed = mgrPolicy.canEditSalariesAndPayroll && managerCanSeeEmployee(req.user, mapEmployee(existing), mgrPolicy);
+  }
+  if (!isOwner && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only Workspace Owners (or permitted Managers) can change employee salaries' });
+  }
 
   const { ctcAnnual, monthlySalary } = req.body || {};
   let nextCtc = 0;
@@ -1075,26 +1240,38 @@ app.patch('/api/employees/:id/salary', authMiddleware, async (req, res) => {
 });
 
 app.patch('/api/employees/:id/work-mode', authMiddleware, async (req, res) => {
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only an Owner can assign WFH or work mode' });
+  const isOwner = req.user.rbacRole === 'Owner';
+  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
+  if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    mgrAllowed = mgrPolicy.canChangeWorkMode && managerCanSeeEmployee(req.user, mapEmployee(existing), mgrPolicy);
+  }
+  if (!isOwner && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only an Owner (or permitted Manager) can assign WFH or work mode' });
   }
   const { workMode } = req.body || {};
   if (!['Remote', 'Hybrid', 'On-Site'].includes(workMode)) {
     return res.status(400).json({ error: 'workMode must be Remote, Hybrid, or On-Site' });
   }
-  const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
-  if (!existing) return res.status(404).json({ error: 'Employee not found' });
   await execSql('UPDATE employees SET work_mode = ? WHERE id = ?', [workMode, req.params.id]);
   await addAudit(`${req.user.name} (${req.user.id})`, `Assigned Work Mode: ${workMode} for ${req.params.id}`, req.params.id, 'Info', req.ip);
   return res.json({ ok: true, workMode });
 });
 
 app.post('/api/employees/:id/verify-kyc', authMiddleware, async (req, res) => {
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only an Owner can verify KYC' });
-  }
+  const isOwner = req.user.rbacRole === 'Owner';
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    mgrAllowed = mgrPolicy.canEditPersonalDetails && managerCanSeeEmployee(req.user, mapEmployee(existing), mgrPolicy);
+  }
+  if (!isOwner && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only an Owner (or permitted Manager) can verify KYC' });
+  }
   const stat = JSON.parse(existing.statutory_json || '{}');
   stat.kycVerified = true;
   if (stat.bank) stat.bank.verified = true;
@@ -1352,6 +1529,13 @@ app.post('/api/attendance/mark', authMiddleware, async (req, res) => {
   if (!employeeId || !date || !status) {
     return res.status(400).json({ error: 'Employee, date, and status are required' });
   }
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    const targetRow = await queryOne('SELECT * FROM employees WHERE id = ?', [employeeId]);
+    if (!mgrPolicy.canMarkAttendance || !targetRow || !managerCanSeeEmployee(req.user, mapEmployee(targetRow), mgrPolicy)) {
+      return res.status(403).json({ error: 'Not authorized to mark attendance under current Manager restrictions' });
+    }
+  }
   try {
     const result = await upsertAttendanceEntry({
       employeeId,
@@ -1463,11 +1647,18 @@ app.post('/api/leaves', authMiddleware, async (req, res) => {
 });
 
 app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only Workspace Owners decide whether a leave is Paid Leave (PL) or Normal Leave (L)' });
-  }
+  const isOwner = req.user.rbacRole === 'Owner';
   const existing = await queryOne('SELECT * FROM leave_requests WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Leave request not found' });
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    const targetRow = await queryOne('SELECT * FROM employees WHERE id = ?', [existing.employee_id]);
+    mgrAllowed = Boolean(mgrPolicy.canApproveLeaves && targetRow && managerCanSeeEmployee(req.user, mapEmployee(targetRow), mgrPolicy));
+  }
+  if (!isOwner && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only Workspace Owners (or permitted Managers) decide leave approvals' });
+  }
 
   const nextAction = req.body.status; // 'Approved' | 'Rejected'
   const leaveCategory = req.body.leaveCategory === 'Paid Leave' ? 'Paid Leave' : 'Leave';
@@ -1593,6 +1784,13 @@ app.patch('/api/early-logout-requests/:id', authMiddleware, async (req, res) => 
   }
   const existing = await queryOne('SELECT * FROM early_logout_requests WHERE id = ?', [req.params.id]);
   if (!existing) return res.status(404).json({ error: 'Early logout request not found' });
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    const targetRow = await queryOne('SELECT * FROM employees WHERE id = ?', [existing.employee_id]);
+    if (!mgrPolicy.canApproveEarlyLogout || !targetRow || !managerCanSeeEmployee(req.user, mapEmployee(targetRow), mgrPolicy)) {
+      return res.status(403).json({ error: 'Manager is restricted from approving early logout requests' });
+    }
+  }
 
   const nextStatus = req.body?.status === 'Rejected' ? 'Rejected' : 'Approved';
   const rawPct = req.body?.deductionPct !== undefined ? Number(req.body.deductionPct) : 4.55;
@@ -1616,8 +1814,14 @@ app.patch('/api/early-logout-requests/:id', authMiddleware, async (req, res) => 
 
 // --- MONTHLY PAYROLL RUN (Owner / HR) ---
 app.post('/api/payroll/run', authMiddleware, async (req, res) => {
-  if (req.user.rbacRole !== 'Owner') {
-    return res.status(403).json({ error: 'Only an Owner can run monthly payroll' });
+  const isOwner = req.user.rbacRole === 'Owner';
+  let mgrAllowed = false;
+  if (req.user.rbacRole === 'Manager') {
+    const mgrPolicy = await getManagerPolicy();
+    mgrAllowed = Boolean(mgrPolicy.canEditSalariesAndPayroll);
+  }
+  if (!isOwner && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only an Owner (or permitted Manager) can run monthly payroll' });
   }
   await syncMissedCheckinsAsLeave(true);
   const month = req.body?.month || getIstMonthLabel();
@@ -2022,6 +2226,7 @@ app.patch('/api/onboarding/:trackId/steps/:stepId', authMiddleware, async (req, 
 });
 
 app.post('/api/assets', authMiddleware, async (req, res) => {
+  if (!(await assertManagerSpace(req, res, 'itadmin'))) return;
   if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner, HR, or IT Manager can assign assets' });
   }
@@ -2088,7 +2293,18 @@ app.delete('/api/todos/:id', authMiddleware, async (req, res) => {
 });
 
 // --- LEADS DB (CRM) ---
+async function assertManagerSpace(req, res, spaceKey) {
+  if (req.user.rbacRole !== 'Manager') return true;
+  const mgrPolicy = await getManagerPolicy();
+  if (!mgrPolicy.allowedSpaces?.[spaceKey]) {
+    res.status(403).json({ error: `Manager access to ${spaceKey} is restricted by Owner` });
+    return false;
+  }
+  return true;
+}
+
 app.post('/api/leads', authMiddleware, async (req, res) => {
+  if (!(await assertManagerSpace(req, res, 'leads'))) return;
   const b = req.body || {};
   if (!b.name || !b.company) {
     return res.status(400).json({ error: 'Lead name and company are required' });
@@ -2117,6 +2333,7 @@ app.post('/api/leads', authMiddleware, async (req, res) => {
 });
 
 app.put('/api/leads/:id', authMiddleware, async (req, res) => {
+  if (!(await assertManagerSpace(req, res, 'leads'))) return;
   const row = await queryOne('SELECT * FROM leads WHERE id = ?', [req.params.id]);
   if (!row) return res.status(404).json({ error: 'Lead not found' });
   if (!PRIVILEGED_ROLES.has(req.user.rbacRole) && row.owner_id !== req.user.id) {
@@ -2143,6 +2360,7 @@ app.put('/api/leads/:id', authMiddleware, async (req, res) => {
 });
 
 app.delete('/api/leads/:id', authMiddleware, async (req, res) => {
+  if (!(await assertManagerSpace(req, res, 'leads'))) return;
   if (!PRIVILEGED_ROLES.has(req.user.rbacRole)) {
     return res.status(403).json({ error: 'Only Owner, HR, or Manager can delete leads' });
   }
@@ -2153,6 +2371,7 @@ app.delete('/api/leads/:id', authMiddleware, async (req, res) => {
 
 // --- TASK SHEET (Standalone + Linked to Leads DB) ---
 app.post('/api/task-sheet', authMiddleware, async (req, res) => {
+  if (!(await assertManagerSpace(req, res, 'tasksheet'))) return;
   const b = req.body || {};
   if (!b.title || !String(b.title).trim()) {
     return res.status(400).json({ error: 'Task title is required' });
@@ -2183,6 +2402,7 @@ app.post('/api/task-sheet', authMiddleware, async (req, res) => {
 });
 
 app.put('/api/task-sheet/:id', authMiddleware, async (req, res) => {
+  if (!(await assertManagerSpace(req, res, 'tasksheet'))) return;
   const row = await queryOne('SELECT * FROM task_sheet WHERE id = ?', [req.params.id]);
   if (!row) return res.status(404).json({ error: 'Task row not found' });
   if (
@@ -2214,6 +2434,7 @@ app.put('/api/task-sheet/:id', authMiddleware, async (req, res) => {
 });
 
 app.delete('/api/task-sheet/:id', authMiddleware, async (req, res) => {
+  if (!(await assertManagerSpace(req, res, 'tasksheet'))) return;
   const row = await queryOne('SELECT * FROM task_sheet WHERE id = ?', [req.params.id]);
   if (!row) return res.status(404).json({ error: 'Task row not found' });
   if (
@@ -2244,9 +2465,22 @@ app.patch('/api/security-settings', authMiddleware, async (req, res) => {
   if (req.user.rbacRole !== 'Owner') {
     return res.status(403).json({ error: 'Only Owner can modify security settings' });
   }
-  await execSql('UPDATE security_settings SET settings_json = ? WHERE id = 1', [JSON.stringify(req.body)]);
-  await addAudit(`${req.user.name} (${req.user.id})`, 'Updated Security & Privacy Controls', 'Governance', 'Security', req.ip);
-  return res.json({ ok: true });
+  const secRow = await queryOne('SELECT settings_json FROM security_settings WHERE id = 1');
+  const existing = JSON.parse(secRow?.settings_json || '{}');
+  const merged = {
+    ...existing,
+    ...(req.body || {}),
+    managerPolicy: normalizeManagerPolicy(req.body?.managerPolicy ?? existing.managerPolicy),
+  };
+  await execSql('UPDATE security_settings SET settings_json = ? WHERE id = 1', [JSON.stringify(merged)]);
+  await addAudit(
+    `${req.user.name} (${req.user.id})`,
+    req.body?.managerPolicy ? 'Updated Manager Visibility & Restrictions Policy' : 'Updated Security & Privacy Controls',
+    'Governance',
+    'Security',
+    req.ip
+  );
+  return res.json({ ok: true, securitySettings: merged });
 });
 
 app.post('/api/audit', authMiddleware, async (req, res) => {

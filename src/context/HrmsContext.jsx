@@ -4,6 +4,56 @@ import { getTodayIst } from '../utils/istDate';
 
 const HrmsContext = createContext(null);
 
+export const DEFAULT_MANAGER_POLICY = {
+  rosterScope: 'employees_only',
+  allowedSpaces: {
+    overview: true,
+    people: true,
+    todos: true,
+    attdashboard: true,
+    tasksheet: true,
+    leads: true,
+    itadmin: true,
+    holidays: true,
+    attendance: true,
+    tracking: true,
+    screentime: true,
+    payroll: true,
+    vault: true,
+    performance: true,
+    tickets: true,
+  },
+  canViewPersonalDetails: false,
+  canEditPersonalDetails: false,
+  canViewSalaries: false,
+  canEditSalariesAndPayroll: false,
+  canChangeWorkMode: false,
+  canMarkAttendance: true,
+  canApproveEarlyLogout: true,
+  canApproveLeaves: false,
+  canManagePerformance: true,
+};
+
+export const SPACE_PERM_MAP = {
+  overview: 'dashboard',
+  people: 'directory',
+  todos: 'dashboard',
+  leads: 'dashboard',
+  tasksheet: 'dashboard',
+  attdashboard: 'attendance',
+  ownersheet: 'attendance',
+  itadmin: 'tracking',
+  holidays: 'attendance',
+  attendance: 'attendance',
+  tracking: 'tracking',
+  screentime: 'tracking',
+  payroll: 'payroll',
+  vault: 'vault',
+  performance: 'performance',
+  tickets: 'tickets',
+  security: 'rbac',
+};
+
 export function HrmsProvider({ children }) {
   const [authLoading, setAuthLoading] = useState(true);
   const [currentUser, setCurrentUser] = useState(null);
@@ -162,20 +212,46 @@ export function HrmsProvider({ children }) {
   const activeRole = currentUser?.rbacRole || 'Employee';
   const currentRoleDef = rolesConfig[activeRole] || { badge: activeRole, permissions: {} };
 
-  // Only Owner accesses other employees' private info; HR/Manager/Employee access ONLY self private info.
-  // Managers see ONLY pure Employees in directory/team views (no Owners, HR, or other Managers).
+  // Owner controls what Manager sees & accesses via managerPolicy (default = strictly locked to Owner-only).
   const isOwner = activeRole === 'Owner';
   const isHr = activeRole === 'HR';
   const isManager = activeRole === 'Manager';
   const isAdminOrHr = isOwner || isHr;
   const isPrivileged = isOwner || isHr || isManager;
+
+  const managerPolicy = {
+    ...DEFAULT_MANAGER_POLICY,
+    ...(securitySettings?.managerPolicy || {}),
+    allowedSpaces: {
+      ...DEFAULT_MANAGER_POLICY.allowedSpaces,
+      ...(securitySettings?.managerPolicy?.allowedSpaces || {}),
+    },
+  };
+
+  const canViewPersonal = isOwner || (isManager && Boolean(managerPolicy.canViewPersonalDetails));
+  const canEditPersonal = isOwner || (isManager && Boolean(managerPolicy.canEditPersonalDetails));
+  const canViewSalaries = isOwner || (isManager && Boolean(managerPolicy.canViewSalaries));
+  const canEditPayroll = isOwner || (isManager && Boolean(managerPolicy.canEditSalariesAndPayroll));
+  const canEditWorkMode = isOwner || (isManager && Boolean(managerPolicy.canChangeWorkMode));
+  const canMarkAttendance = isOwner || isHr || (isManager && Boolean(managerPolicy.canMarkAttendance));
+  const canApproveEarlyLogout = isOwner || (isManager && Boolean(managerPolicy.canApproveEarlyLogout));
+  const canApproveLeaves = isOwner || (isManager && Boolean(managerPolicy.canApproveLeaves));
+  const canManagePerformance = isOwner || isHr || (isManager && Boolean(managerPolicy.canManagePerformance));
+
   const staffEmployees = isManager
-    ? employees.filter((e) => e.rbacRole === 'Employee')
+    ? employees.filter((e) => {
+        if (e.rbacRole === 'Owner') return false;
+        if (managerPolicy.rosterScope === 'all_non_owners') return true;
+        if (managerPolicy.rosterScope === 'department_only') {
+          return e.rbacRole === 'Employee' && e.department === currentUser?.department;
+        }
+        return e.rbacRole === 'Employee';
+      })
     : employees.filter((e) => e.rbacRole !== 'Owner');
 
   const canAccessPrivate = useCallback(
-    (targetEmpId) => isOwner || targetEmpId === currentUser?.id,
-    [isOwner, currentUser?.id]
+    (targetEmpId) => canViewPersonal || targetEmpId === currentUser?.id,
+    [canViewPersonal, currentUser?.id]
   );
 
   const canViewTeamRecord = useCallback(
@@ -188,6 +264,19 @@ export function HrmsProvider({ children }) {
       return Boolean(currentRoleDef?.permissions?.[moduleId]?.[action]);
     },
     [currentRoleDef]
+  );
+
+  const canAccessSpace = useCallback(
+    (spaceId) => {
+      if (spaceId === 'ownersheet' && !isOwner) return false;
+      const permMod = SPACE_PERM_MAP[spaceId] || 'dashboard';
+      if (!can(permMod, 'view')) return false;
+      if (isManager && Object.prototype.hasOwnProperty.call(managerPolicy.allowedSpaces, spaceId)) {
+        return managerPolicy.allowedSpaces[spaceId] !== false;
+      }
+      return true;
+    },
+    [can, isManager, isOwner, managerPolicy.allowedSpaces]
   );
 
   const navigateTo = useCallback((space, subTab) => {
@@ -462,6 +551,17 @@ export function HrmsProvider({ children }) {
         isManager,
         isAdminOrHr,
         isPrivileged,
+        managerPolicy,
+        canViewPersonal,
+        canEditPersonal,
+        canViewSalaries,
+        canEditPayroll,
+        canEditWorkMode,
+        canMarkAttendance,
+        canApproveEarlyLogout,
+        canApproveLeaves,
+        canManagePerformance,
+        canAccessSpace,
         canAccessPrivate,
         canViewTeamRecord,
         theme,

@@ -37,6 +37,8 @@ export default function AttendanceLeaveModule() {
     isManager,
     isAdminOrHr,
     isPrivileged,
+    canApproveLeaves,
+    canApproveEarlyLogout,
     canViewTeamRecord,
     employees,
     staffEmployees,
@@ -756,7 +758,7 @@ export default function AttendanceLeaveModule() {
                 </div>
 
                 {req.status === 'Pending' && req.employeeId !== currentUser.id && (
-                  isOwner ? (
+                  canApproveLeaves ? (
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <Button
                         size="sm"
@@ -848,7 +850,7 @@ export default function AttendanceLeaveModule() {
                   </div>
 
                   {req.status === 'Pending' && req.employeeId !== currentUser.id && (
-                    isOwner || isManager ? (
+                    canApproveEarlyLogout ? (
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <select
                           value={String(pctVal)}

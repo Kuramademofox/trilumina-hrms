@@ -91,6 +91,7 @@ function SidebarRail({
   setActiveSpace,
   setMobileOpen,
   can,
+  canAccessSpace,
   isPrivileged,
   isOwner,
   pendingLeavesCount,
@@ -148,7 +149,7 @@ function SidebarRail({
             if (item.ownerOnly && !isOwner) return false;
             if (item.privilegedOnly && !isPrivileged) return false;
             if (item.nonOwnerOnly && isOwner) return false;
-            if (item.hideIfDenied && !can(item.permMod, 'view')) return false;
+            if (!canAccessSpace(item.id)) return false;
             return true;
           });
           if (visibleItems.length === 0) return null;
@@ -293,6 +294,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     theme,
     setTheme,
     can,
+    canAccessSpace,
     leaveRequests,
     tickets,
     todos,
@@ -395,6 +397,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     setActiveSpace,
     setMobileOpen,
     can,
+    canAccessSpace,
     isPrivileged,
     isOwner,
     pendingLeavesCount,
@@ -411,7 +414,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     { id: 'people', label: isPrivileged ? 'Team' : 'Profile', icon: Users },
     { id: 'attdashboard', label: 'Attendance', icon: BarChart2 },
     { id: isOwner ? 'leads' : 'todos', label: isOwner ? 'Leads' : 'To-Do', icon: isOwner ? Briefcase : ListTodo },
-  ];
+  ].filter((item) => canAccessSpace(item.id));
 
   return (
     <div className={`min-h-screen flex ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>

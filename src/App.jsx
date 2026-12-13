@@ -23,28 +23,8 @@ import {
 import { Card, Button } from './components/UI';
 import { Lock } from 'lucide-react';
 
-const SPACE_PERM_MAP = {
-  overview: 'dashboard',
-  people: 'directory',
-  todos: 'dashboard',
-  leads: 'dashboard',
-  tasksheet: 'dashboard',
-  attdashboard: 'attendance',
-  ownersheet: 'attendance',
-  itadmin: 'tracking',
-  holidays: 'attendance',
-  attendance: 'attendance',
-  tracking: 'tracking',
-  screentime: 'tracking',
-  payroll: 'payroll',
-  vault: 'vault',
-  performance: 'performance',
-  tickets: 'tickets',
-  security: 'rbac',
-};
-
 function PortalRouter() {
-  const { authLoading, authenticated, activeSpace, setActiveSpace, can, activeRole, isOwner } = useHrms();
+  const { authLoading, authenticated, activeSpace, setActiveSpace, canAccessSpace, activeRole } = useHrms();
   const [globalSearch, setGlobalSearch] = useState('');
 
   if (authLoading) {
@@ -59,8 +39,7 @@ function PortalRouter() {
     return <LoginPage />;
   }
 
-  const permMod = SPACE_PERM_MAP[activeSpace] || 'dashboard';
-  if (!can(permMod, 'view') || (activeSpace === 'ownersheet' && !isOwner)) {
+  if (!canAccessSpace(activeSpace)) {
     return (
       <Layout globalSearch={globalSearch} setGlobalSearch={setGlobalSearch}>
         <Card className="p-12 text-center max-w-lg mx-auto mt-10 space-y-4">

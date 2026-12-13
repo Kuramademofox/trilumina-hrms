@@ -49,6 +49,10 @@ export default function PeopleHubModule({ globalSearch = '' }) {
     isOwner,
     isAdminOrHr,
     isPrivileged,
+    canViewPersonal,
+    canEditPersonal,
+    canEditPayroll,
+    canEditWorkMode,
     canAccessPrivate,
     canViewTeamRecord,
     documents,
@@ -158,9 +162,9 @@ export default function PeopleHubModule({ globalSearch = '' }) {
 
   const hasPrivateAccess = selectedEmp ? canAccessPrivate(selectedEmp.id) : false;
   const isOwnProfile = selectedEmp?.id === currentUser?.id;
-  // Only Owner sees other employees' private info & edits profiles/KYC/work-mode; employees see only their own private info
-  const canViewPii = isOwnProfile || isOwner;
-  const canEditSelected = isOwner;
+  // Owner (or Manager explicitly granted by Owner) sees/edits personal details; employees see their own private info
+  const canViewPii = isOwnProfile || canViewPersonal;
+  const canEditSelected = canEditPersonal && (selectedEmp?.rbacRole !== 'Owner' || isOwner);
 
   useEffect(() => {
     let cancelled = false;
@@ -325,7 +329,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           <div className="flex items-center gap-4">
             <div className="relative group">
               <Avatar name={selectedEmp.name} color={selectedEmp.avatarColor} src={selectedEmp.profileImage} size="lg" />
-              {isOwner && (
+              {canEditSelected && (
                 <label
                   title="Upload Profile Photo"
                   className="absolute -bottom-1.5 -right-1.5 w-6 h-6 rounded-full bg-indigo-600 text-white flex items-center justify-center shadow-sm cursor-pointer hover:bg-indigo-500"
@@ -360,7 +364,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               <p className="text-sm text-zinc-500 mt-0.5">
                 {selectedEmp.role} • {selectedEmp.department} • {selectedEmp.location}
               </p>
-              {isOwner && (
+              {canEditWorkMode && (
                 <div className="flex flex-wrap items-center gap-2 mt-2.5">
                   <span className="text-[11px] font-semibold text-slate-500">Work Mode:</span>
                   <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden">
@@ -403,7 +407,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                 <Edit3 className="w-3.5 h-3.5" /> Edit Profile
               </Button>
             )}
-            {isOwner && canEditSelected && can('statutory', 'edit') && (
+            {canEditSelected && (
               <Button size="sm" onClick={openEditBank}>
                 <Landmark className="w-3.5 h-3.5" /> Edit Bank & Statutory
               </Button>
@@ -572,7 +576,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                   {revealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                   {revealed ? 'Mask' : 'Reveal'}
                 </Button>
-                {!selectedEmp.statutory.kycVerified && isOwner && can('statutory', 'approve') && (
+                {!selectedEmp.statutory.kycVerified && canEditSelected && (
                   <Button
                     size="sm"
                     variant="success"
@@ -723,11 +727,11 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           </div>
         )}
 
-        {/* Edit Profile Modal (Owner-only edit) */}
+        {/* Edit Profile Modal (Owner or Manager when granted canEditPersonalDetails) */}
         <Modal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} title={`Edit Profile — ${selectedEmp.name}`}>
           <form onSubmit={saveEditProfile} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {isOwner && (
+              {canEditPersonal && (
                 <>
                   <InputField label="Full Name" required value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
                   <InputField label="Job Title / Role" required value={editForm.role || ''} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })} />
@@ -746,21 +750,23 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                       ...employees.filter((m) => m.id !== selectedEmp.id).map((m) => ({ value: m.id, label: `${m.name} (${m.id})` })),
                     ]}
                   />
-                  <SelectField
-                    label="Work Mode"
-                    value={editForm.workMode || 'Hybrid'}
-                    onChange={(e) => setEditForm({ ...editForm, workMode: e.target.value })}
-                    options={[
-                      { value: 'Remote', label: 'WFH (Remote)' },
-                      { value: 'Hybrid', label: 'Hybrid (WFH + Office)' },
-                      { value: 'On-Site', label: 'On-Site (Studio)' },
-                    ]}
-                  />
+                  {canEditWorkMode && (
+                    <SelectField
+                      label="Work Mode"
+                      value={editForm.workMode || 'Hybrid'}
+                      onChange={(e) => setEditForm({ ...editForm, workMode: e.target.value })}
+                      options={[
+                        { value: 'Remote', label: 'WFH (Remote)' },
+                        { value: 'Hybrid', label: 'Hybrid (WFH + Office)' },
+                        { value: 'On-Site', label: 'On-Site (Studio)' },
+                      ]}
+                    />
+                  )}
                   <SelectField label="Status" value={editForm.status || 'Active'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })} options={['Active', 'Probation', 'On Leave']} />
                 </>
               )}
               <InputField label="Mobile Phone" value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
-              {isOwner && (
+              {canEditPayroll && (
                 <InputField label="Annual CTC (INR)" type="number" value={editForm.ctcAnnual || 0} onChange={(e) => setEditForm({ ...editForm, ctcAnnual: e.target.value })} />
               )}
               {isOwner && (
@@ -931,7 +937,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               <span className="font-mono text-[11px]">{emp.id}</span>
             </div>
 
-            {isOwner && (
+            {canEditWorkMode && (
               <div
                 onClick={(e) => e.stopPropagation()}
                 className="mt-3 pt-2.5 border-t border-slate-200/50 dark:border-slate-800/60 flex items-center justify-between gap-2"

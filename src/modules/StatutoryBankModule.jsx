@@ -28,7 +28,9 @@ export default function StatutoryBankModule() {
     updateEmployee,
     refreshData,
     currentUser,
-    isAdminOrHr,
+    isOwner,
+    canViewPersonal,
+    canEditPersonal,
     can,
     notify,
     logAudit,
@@ -37,8 +39,8 @@ export default function StatutoryBankModule() {
   } = useHrms();
 
   const isLight = theme === 'light';
-  const isOwnerUser = currentUser.rbacRole === 'Owner';
-  const canManageAll = isOwnerUser;
+  const isOwnerUser = isOwner;
+  const canManageAll = isOwnerUser || canViewPersonal;
   const [selectedId, setSelectedId] = useState(currentUser.id);
   const [revealed, setRevealed] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -47,11 +49,11 @@ export default function StatutoryBankModule() {
 
   const emp = employees.find((e) => e.id === (canManageAll ? selectedId : currentUser.id)) || currentUser;
   const isOwnProfile = emp.id === currentUser.id;
-  const canEditImages = isOwnerUser;
+  const canEditImages = canEditPersonal && (emp.rbacRole !== 'Owner' || isOwnerUser);
 
   useEffect(() => {
     let cancelled = false;
-    if (!emp?.id || (!isOwnerUser && !isOwnProfile)) {
+    if (!emp?.id || (!canViewPersonal && !isOwnProfile)) {
       setKycImages({ panImage: null, aadhaarImage: null });
       return;
     }
@@ -187,7 +189,7 @@ export default function StatutoryBankModule() {
               {revealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               {revealed ? 'Mask Sensitive Fields' : 'Reveal Sensitive Fields'}
             </Button>
-            {isOwnerUser && can('statutory', 'edit') && (
+            {(isOwnerUser || (canEditPersonal && emp.rbacRole !== 'Owner')) && (
               <Button onClick={openEditModal}>
                 <Edit3 className="w-4 h-4" /> Edit Fields
               </Button>

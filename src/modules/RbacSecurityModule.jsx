@@ -10,9 +10,70 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { api } from '../api/client';
-import { useHrms } from '../context/HrmsContext';
+import { DEFAULT_MANAGER_POLICY, useHrms } from '../context/HrmsContext';
 import { MODULES } from '../data/mockData';
 import { Card, SectionHeader, Badge, Button, Avatar, Modal, InputField } from '../components/UI';
+
+const MANAGER_SPACE_ITEMS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'people', label: 'Employee Directory' },
+  { id: 'todos', label: 'My To-Do List' },
+  { id: 'attdashboard', label: 'Attendance Dashboard' },
+  { id: 'tasksheet', label: 'Task Sheet' },
+  { id: 'leads', label: 'Leads DB' },
+  { id: 'itadmin', label: 'IT Admin' },
+  { id: 'holidays', label: 'Holidays' },
+  { id: 'attendance', label: 'Attendance & Leave' },
+  { id: 'tracking', label: 'Working Hours' },
+  { id: 'screentime', label: 'Screen Time (WFH)' },
+  { id: 'payroll', label: 'Payroll & Tax' },
+  { id: 'vault', label: 'Statutory & Vault' },
+  { id: 'performance', label: 'Goals & Performance' },
+  { id: 'tickets', label: 'HR Helpdesk' },
+];
+
+const MANAGER_CAPABILITY_FLAGS = [
+  {
+    key: 'canViewPersonalDetails',
+    label: 'View Personal Details & KYC',
+    desc: 'Allows viewing employees mobile numbers, emergency contacts, bank numbers & PAN/Aadhaar images.',
+  },
+  {
+    key: 'canEditPersonalDetails',
+    label: 'Edit Personal Profiles & KYC',
+    desc: 'Allows updating employee profiles, uploading photos & verifying KYC (Owners remain protected).',
+  },
+  {
+    key: 'canViewSalaries',
+    label: 'View Salaries & Payslips',
+    desc: 'Allows opening employee CTC figures and monthly payslips across team members.',
+  },
+  {
+    key: 'canEditSalariesAndPayroll',
+    label: 'Change Salaries, Tax & Run Payroll',
+    desc: 'Allows modifying employee CTC/tax regime and generating monthly payroll batches.',
+  },
+  {
+    key: 'canChangeWorkMode',
+    label: 'Switch Work Mode (WFH / Hybrid / On-Site)',
+    desc: 'Allows toggling employee WFH / Hybrid / On-Site assignments in Directory & Screen Time.',
+  },
+  {
+    key: 'canApproveLeaves',
+    label: 'Approve / Reject Leave Requests',
+    desc: 'Allows Managers to approve (PL / L) or reject team leave requests alongside Owners.',
+  },
+  {
+    key: 'canApproveEarlyLogout',
+    label: 'Approve / Reject Early Logout',
+    desc: 'Allows Managers to review and deduct/reject employee early logout requests.',
+  },
+  {
+    key: 'canMarkAttendance',
+    label: 'Mark Team Attendance / Absent',
+    desc: 'Allows Managers to mark Present / Absent / Leave directly on team attendance.',
+  },
+];
 
 const PERM_KEYS = [
   { key: 'view', label: 'View' },
@@ -28,6 +89,7 @@ export default function RbacSecurityModule() {
     activeRole,
     rolesConfig,
     securitySettings,
+    managerPolicy,
     employees,
     isOwner,
     auditLogs,
@@ -38,8 +100,9 @@ export default function RbacSecurityModule() {
   } = useHrms();
 
   const isLight = theme === 'light';
-  const [selectedRoleTab, setSelectedRoleTab] = useState('HR');
+  const [selectedRoleTab, setSelectedRoleTab] = useState('Manager');
   const [coOwnerOpen, setCoOwnerOpen] = useState(false);
+  const [savingPolicy, setSavingPolicy] = useState(false);
   const [coOwnerForm, setCoOwnerForm] = useState({
     name: '',
     email: '',
@@ -121,6 +184,29 @@ export default function RbacSecurityModule() {
       notify(`${label}: ${nextSettings[key] ? 'Enabled' : 'Disabled'}`);
     } catch (err) {
       notify(err.message, 'error');
+    }
+  };
+
+  const updateManagerPolicy = async (nextPolicy, toastMessage) => {
+    if (!isOwner) {
+      notify('Only Workspace Owners can change Manager visibility and restrictions', 'error');
+      return;
+    }
+    setSavingPolicy(true);
+    try {
+      await api('/api/security-settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          ...securitySettings,
+          managerPolicy: nextPolicy,
+        }),
+      });
+      await refreshData();
+      notify(toastMessage || 'Updated Manager access & visibility rules');
+    } catch (err) {
+      notify(err.message, 'error');
+    } finally {
+      setSavingPolicy(false);
     }
   };
 
@@ -259,6 +345,174 @@ export default function RbacSecurityModule() {
           );
         })}
       </div>
+
+      {/* Manager Visibility, Access & Restrictions (Owner-Only Control) */}
+      {isOwner && (
+        <Card className="p-6 space-y-5 border-l-4 border-l-emerald-500">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                Manager Access, Visibility &amp; Restrictions
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Control exactly who Managers see, what pages appear in their sidebar, and which actions are Allowed or Restricted.
+              </p>
+            </div>
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={savingPolicy}
+              onClick={() => updateManagerPolicy(DEFAULT_MANAGER_POLICY, 'Reset Manager access to strict defaults')}
+            >
+              Reset to Strict Defaults
+            </Button>
+          </div>
+
+          {/* 1. Roster Visibility Scope */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              1. Who Managers Can See in Directory &amp; Team Views (Owners Always Hidden)
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {[
+                {
+                  val: 'employees_only',
+                  title: 'Employees List Only',
+                  desc: 'Sees only Employee accounts (hides HR, Owners & other Managers).',
+                },
+                {
+                  val: 'department_only',
+                  title: 'Own Department Employees',
+                  desc: 'Sees only Employees in the Manager’s own department.',
+                },
+                {
+                  val: 'all_non_owners',
+                  title: 'All Non-Owners',
+                  desc: 'Sees Employees, HR & other Managers (never Owners).',
+                },
+              ].map((opt) => {
+                const active = managerPolicy.rosterScope === opt.val;
+                return (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    disabled={savingPolicy}
+                    onClick={() =>
+                      updateManagerPolicy(
+                        { ...managerPolicy, rosterScope: opt.val },
+                        `Manager roster visibility set to: ${opt.title}`
+                      )
+                    }
+                    className={`p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      active
+                        ? 'border-emerald-500 bg-emerald-500/10 ring-1 ring-emerald-500/40'
+                        : isLight
+                        ? 'border-slate-200 bg-slate-50/70 hover:border-indigo-300'
+                        : 'border-[#25272e] bg-[#101115] hover:border-indigo-500/40'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold">{opt.title}</span>
+                      {active && <Badge tone="emerald">Active</Badge>}
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-1">{opt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 2. Manager Data & Action Allowances / Restrictions */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              2. Allowed Actions &amp; Restrictions for Managers
+            </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {MANAGER_CAPABILITY_FLAGS.map((flag) => {
+                const allowed = Boolean(managerPolicy[flag.key]);
+                return (
+                  <div
+                    key={flag.key}
+                    className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                      isLight ? 'bg-slate-50/70 border-slate-200' : 'bg-[#101115] border-[#25272e]'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-xs font-semibold">{flag.label}</p>
+                        <Badge tone={allowed ? 'emerald' : 'rose'}>
+                          {allowed ? 'Allowed' : 'Restricted'}
+                        </Badge>
+                      </div>
+                      <p className="text-[11px] text-slate-500 mt-0.5">{flag.desc}</p>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={savingPolicy}
+                      onClick={() =>
+                        updateManagerPolicy(
+                          { ...managerPolicy, [flag.key]: !allowed },
+                          `${flag.label}: ${!allowed ? 'Allowed for Managers' : 'Restricted from Managers'}`
+                        )
+                      }
+                      aria-label={flag.label}
+                      className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                        allowed ? 'bg-emerald-600' : 'bg-zinc-600'
+                      }`}
+                    >
+                      <div
+                        className={`w-5 h-5 rounded-full bg-white transition-transform ${
+                          allowed ? 'translate-x-5' : 'translate-x-0'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* 3. Manager Workspace / Page Access */}
+          <div className="space-y-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              3. Pages &amp; Sidebar Tabs Managers Can Access
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {MANAGER_SPACE_ITEMS.map((sp) => {
+                const enabled = managerPolicy.allowedSpaces?.[sp.id] !== false;
+                return (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    disabled={savingPolicy}
+                    onClick={() =>
+                      updateManagerPolicy(
+                        {
+                          ...managerPolicy,
+                          allowedSpaces: {
+                            ...managerPolicy.allowedSpaces,
+                            [sp.id]: !enabled,
+                          },
+                        },
+                        `${sp.label} page ${!enabled ? 'enabled' : 'hidden'} for Managers`
+                      )
+                    }
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-all ${
+                      enabled
+                        ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-300'
+                        : 'bg-rose-500/10 border-rose-500/30 text-rose-500 line-through opacity-80'
+                    }`}
+                  >
+                    {enabled ? <Check className="w-3.5 h-3.5" /> : <Lock className="w-3 h-3" />}
+                    {sp.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </Card>
+      )}
 
       {/* RBAC Matrix */}
       <Card className="p-6 space-y-5">

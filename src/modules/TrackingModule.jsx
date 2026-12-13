@@ -48,6 +48,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     staffEmployees,
     currentUser,
     isOwner,
+    canEditWorkMode,
     isPrivileged,
     canViewTeamRecord,
     canAccessPrivate,
@@ -639,7 +640,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                       </div>
                     </td>
                     <td className="px-4 py-3">
-                      {isOwner ? (
+                      {canEditWorkMode ? (
                         <div className="inline-flex rounded-lg border border-slate-200/80 dark:border-slate-700 overflow-hidden">
                           {[
                             { val: 'Remote', label: 'WFH' },

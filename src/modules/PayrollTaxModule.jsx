@@ -58,6 +58,8 @@ export default function PayrollTaxModule() {
     attendanceLogs,
     earlyLogoutRequests,
     isOwner,
+    canViewSalaries,
+    canEditPayroll,
     isAdminOrHr,
     isPrivileged,
     payslips,
@@ -137,7 +139,7 @@ export default function PayrollTaxModule() {
 
   const handleSaveSalary = async (e) => {
     e.preventDefault();
-    if (!isOwner) return;
+    if (!canEditPayroll) return;
     setSavingSalary(true);
     try {
       await api(`/api/employees/${salaryForm.employeeId}/salary`, {
@@ -155,12 +157,12 @@ export default function PayrollTaxModule() {
   };
 
   const targetEmp =
-    (isOwner
+    (canViewSalaries || canEditPayroll
       ? staffEmployees.find((e) => e.id === selectedEmpId) || staffEmployees[0]
       : employees.find((e) => e.id === currentUser.id)) || currentUser;
 
-  const canSeeSalaryAndPayslips = isOwner || targetEmp.id === currentUser.id;
-  const canEditTax = isOwner; // Only Owners can set or edit tax/salary!
+  const canSeeSalaryAndPayslips = isOwner || canViewSalaries || targetEmp.id === currentUser.id;
+  const canEditTax = isOwner || canEditPayroll; // Owner (or Manager explicitly granted payroll edits) fixes tax; employees CANNOT change tax or salary!
   const effectiveCtc = Number(targetEmp.ctcAnnual || 0);
 
   const empSlips = canSeeSalaryAndPayslips ? payslips.filter((p) => p.employeeId === targetEmp.id) : [];
@@ -271,9 +273,10 @@ export default function PayrollTaxModule() {
   const latestSlip = displaySlips[0];
   const latestNet = latestSlip ? Math.max(0, sumObj(latestSlip.earnings) - sumObj(latestSlip.deductions)) : 0;
   const totalLopDays = staffEmployees.reduce((sum, emp) => sum + countEmpLopDays(emp.id), 0);
-  const allStaffSlips = isOwner
-    ? payslips.filter((p) => staffEmployees.some((e) => e.id === p.employeeId))
-    : [];
+  const allStaffSlips =
+    isOwner || canViewSalaries
+      ? payslips.filter((p) => staffEmployees.some((e) => e.id === p.employeeId))
+      : [];
 
   return (
     <div className="space-y-6">
@@ -287,12 +290,12 @@ export default function PayrollTaxModule() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {isOwner && (
+            {canEditPayroll && (
               <Button size="sm" onClick={() => setRunModal(true)}>
                 <Play className="w-3.5 h-3.5" /> Generate Monthly Payroll
               </Button>
             )}
-            {isOwner && (
+            {(canViewSalaries || canEditPayroll) && (
               <SelectField
                 value={targetEmp.id}
                 onChange={(e) => setSelectedEmpId(e.target.value)}
@@ -304,8 +307,8 @@ export default function PayrollTaxModule() {
         }
       />
 
-      {/* Dedicated Payroll Generation Control Panel for Owner */}
-      {isOwner && (
+      {/* Dedicated Payroll Generation Control Panel */}
+      {canEditPayroll && (
         <Card className="p-6 border-l-4 border-l-emerald-500 space-y-5">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
             <div>
@@ -450,8 +453,8 @@ export default function PayrollTaxModule() {
         </Card>
       )}
 
-      {/* Owner-Only Salary Editor & Live 4.55% LOP Schedule */}
-      {isOwner && (
+      {/* Salary Viewer / Editor & Live 4.55% LOP Schedule */}
+      {(canViewSalaries || canEditPayroll) && (
         <Card className="p-6 space-y-4 border-l-4 border-l-indigo-500">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -502,9 +505,13 @@ export default function PayrollTaxModule() {
                       <td className="px-3 py-2.5 font-mono text-rose-500">-{formatINR(monthlyLop)}</td>
                       <td className="px-3 py-2.5 font-mono text-amber-600 dark:text-amber-400">-{formatINR(annualLop)}</td>
                       <td className="px-3 py-2.5 text-right">
-                        <Button size="sm" variant="secondary" onClick={() => openSalaryEditor(emp)}>
-                          <Edit3 className="w-3 h-3" /> Change Salary
-                        </Button>
+                        {canEditPayroll ? (
+                          <Button size="sm" variant="secondary" onClick={() => openSalaryEditor(emp)}>
+                            <Edit3 className="w-3 h-3" /> Change Salary
+                          </Button>
+                        ) : (
+                          <Badge tone="neutral">View Only</Badge>
+                        )}
                       </td>
                     </tr>
                   );
@@ -526,7 +533,7 @@ export default function PayrollTaxModule() {
                   <p className="text-2xl font-bold mt-1">{formatINR(effectiveCtc)}</p>
                   <p className="text-[11px] text-zinc-400 mt-1">Monthly Gross ~ {formatINR(effectiveCtc / 12)}</p>
                 </div>
-                {isOwner && (
+                {canEditPayroll && (
                   <Button size="sm" variant="secondary" onClick={() => openSalaryEditor(targetEmp)}>
                     <Edit3 className="w-3 h-3" /> Edit
                   </Button>
