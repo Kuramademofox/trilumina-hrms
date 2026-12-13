@@ -410,7 +410,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     <div className={`min-h-screen flex ${
       isDark
         ? 'bg-gradient-to-br from-[#050f20] via-[#091d3a] to-[#0e2d56] text-white'
-        : 'bg-gradient-to-br from-[#f4f8ff] via-[#e1ecfe] to-[#c9ddfc] text-[#0b2342]'
+        : 'bg-[#E5E4E2] text-[#0b2342]'
     }`}>
       {/* Floating Hover-Expandable Left Sidebar (Desktop) */}
       <aside className="hidden lg:block w-[74px] hover:w-64 group/sidebar shrink-0 sticky top-3 ml-3 my-3 h-[calc(100vh-1.5rem)] rounded-2xl bg-gradient-to-b from-[#061428] via-[#0b2545] to-[#123d73] border border-blue-400/25 shadow-2xl transition-[width] duration-300 ease-out overflow-hidden z-40">
