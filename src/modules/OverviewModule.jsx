@@ -372,8 +372,10 @@ export default function OverviewModule() {
                 return (
                   <div
                     key={req.id}
-                    className={`p-4 rounded border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                      isDark ? 'bg-[#1c2028] border-[#343b48]' : 'bg-[#e3e6eb] border-[#c6cdd6]'
+                    className={`p-4 rounded-md border flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-all duration-150 hover:-translate-y-0.5 ${
+                      isDark
+                        ? 'bg-[#191f28] border-[#333c4a] hover:border-[#4c5b70] shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]'
+                        : 'bg-[#e3e7ec] border-[#bcc4cf] hover:border-[#8fa0b5] shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)]'
                     }`}
                   >
                     <div className="flex items-start gap-3">
@@ -426,8 +428,10 @@ export default function OverviewModule() {
               ].map((b) => (
                 <div
                   key={b.label}
-                  className={`p-3 rounded border ${
-                    isDark ? 'bg-[#1c2028] border-[#343b48]' : 'bg-[#e3e6eb] border-[#c6cdd6]'
+                  className={`p-3 rounded-md border transition-all duration-150 hover:-translate-y-0.5 ${
+                    isDark
+                      ? 'bg-[#191f28] border-[#333c4a] hover:border-[#4c5b70] shadow-[inset_0_1px_2px_rgba(0,0,0,0.4)]'
+                      : 'bg-[#e3e7ec] border-[#bcc4cf] hover:border-[#8fa0b5] shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)]'
                   }`}
                 >
                   <p className={`text-[11px] ${isDark ? 'text-[#aeb8c4]' : 'text-[#525c6a]'}`}>{b.label}</p>

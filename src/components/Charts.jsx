@@ -142,10 +142,10 @@ export function BarChart({ data = [], height = 180, formatValue }) {
               </span>
               <div className="w-full flex-1 flex items-end justify-center">
                 <div
-                  className="w-full max-w-[44px] rounded-t-xl transition-all duration-300 shadow-xs"
+                  className="w-full max-w-[44px] rounded-t transition-all duration-200 shadow-xs hover:-translate-y-0.5"
                   style={{
                     height: `${pct}%`,
-                    background: d.gradient || d.color || 'linear-gradient(180deg, #6366f1, #8b5cf6)',
+                    background: d.gradient || d.color || '#435c77',
                     opacity: hovered !== null && !isHov ? 0.65 : 1,
                   }}
                 />
@@ -229,8 +229,8 @@ export function AreaTrendChart({ data = [], color = '#6366f1', height = 160 }) {
               />
               {hovered === p.idx && (
                 <g transform={`translate(${p.x}, ${Math.max(14, p.y - 16)})`}>
-                  <rect x="-28" y="-14" width="56" height="20" rx="6" fill="#1e1b4b" />
-                  <text x="0" y="-1" textAnchor="middle" fill="#fff" fontSize="10" fontWeight="bold">
+                  <rect x="-28" y="-14" width="56" height="20" rx="4" fill="#232a35" />
+                  <text x="0" y="-1" textAnchor="middle" fill="#f1f5f9" fontSize="10" fontWeight="bold">
                     {p.value}{p.suffix || ''}
                   </text>
                 </g>

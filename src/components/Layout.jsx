@@ -33,6 +33,7 @@ import {
   Coffee,
   Play,
   RefreshCw,
+  Layers,
 } from 'lucide-react';
 import { useHrms } from '../context/HrmsContext';
 import { api } from '../api/client';
@@ -184,14 +185,14 @@ function SidebarRail({
                       setActiveSpace(space.id);
                       setMobileOpen(false);
                     }}
-                    className={`relative w-full flex items-center gap-2 px-3 py-2 rounded text-[13px] font-medium transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`relative w-full flex items-center gap-2 px-3 py-2 rounded text-[13px] font-medium transition-all duration-150 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                       isMobileDrawer
                         ? 'justify-between'
                         : 'justify-center group-hover/sidebar:justify-between'
                     } ${
                       active
-                        ? 'bg-[#435c77] text-white'
-                        : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                        ? 'bg-[#435c77] text-white shadow-[0_2px_8px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.18)]'
+                        : 'text-slate-300 hover:bg-white/10 hover:text-white hover:translate-x-0.5'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
@@ -281,6 +282,8 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
     canViewTeamRecord,
     theme,
     setTheme,
+    depthMode,
+    setDepthMode,
     can,
     canAccessSpace,
     leaveRequests,
@@ -405,9 +408,15 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
   ].filter((item) => canAccessSpace(item.id));
 
   return (
-    <div className={`min-h-screen flex ${isDark ? 'bg-[#181c22] text-[#e6ebf2]' : 'bg-[#dfe3e8] text-[#242932]'}`}>
+    <div className={`min-h-screen flex ${
+      isDark
+        ? 'bg-gradient-to-b from-[#131820] to-[#0d1117] text-[#e6ebf2]'
+        : 'bg-gradient-to-b from-[#ccd4de] to-[#bcc6d2] text-[#1f2630]'
+    }`}>
       {/* Hover-Expandable Left Sidebar (Desktop) */}
-      <aside className="hidden lg:block w-[72px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-[#1d222b] border-r border-[#2d3442] transition-[width] duration-300 ease-out overflow-hidden z-40">
+      <aside className={`hidden lg:block w-[72px] hover:w-64 group/sidebar shrink-0 sticky top-0 h-screen bg-[#1a2029] border-r border-[#2d3544] transition-[width] duration-300 ease-out overflow-hidden z-40 ${
+        depthMode ? 'shadow-[6px_0_24px_-6px_rgba(0,0,0,0.38)]' : ''
+      }`}>
         <SidebarRail isMobileDrawer={false} {...sidebarProps} />
       </aside>
 
@@ -415,7 +424,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden flex">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-[#1d222b] border-r border-[#2d3442] shadow-xl">
+          <aside className="relative z-10 w-64 max-w-[85vw] h-full bg-[#1a2029] border-r border-[#2d3544] shadow-xl">
             <SidebarRail isMobileDrawer={true} {...sidebarProps} />
           </aside>
         </div>
@@ -423,10 +432,10 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
 
       <div className="flex-1 min-w-0 flex flex-col">
         <header
-          className={`no-print sticky top-0 z-30 border-b px-4 sm:px-6 h-14 flex items-center justify-between gap-3 ${
+          className={`no-print sticky top-0 z-30 border-b px-4 sm:px-6 h-14 flex items-center justify-between gap-3 transition-shadow ${
             isDark
-              ? 'bg-[#222730] border-[#343b48]'
-              : 'bg-[#eceff2] border-[#c6cdd6]'
+              ? `bg-[#1f252f] border-[#333c4a] ${depthMode ? 'shadow-[0_6px_20px_-6px_rgba(0,0,0,0.65)]' : ''}`
+              : `bg-[#eef1f5] border-[#bcc4cf] ${depthMode ? 'shadow-[0_6px_18px_-6px_rgba(15,23,42,0.18)]' : ''}`
           }`}
         >
           <div className="flex items-center gap-2.5 flex-1 max-w-md">
@@ -551,9 +560,26 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             )}
 
             <button
+              onClick={() => setDepthMode((d) => !d)}
+              title={depthMode ? 'Depth Mode: ON (Click for Flat)' : 'Flat Mode: ON (Click for Depth)'}
+              className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded text-xs font-medium border cursor-pointer transition-all hover:-translate-y-[1px] ${
+                depthMode
+                  ? isDark
+                    ? 'bg-[#4e6d8f] border-[#5f80a3] text-white shadow-sm'
+                    : 'bg-[#435c77] border-[#364c63] text-white shadow-xs'
+                  : isDark
+                  ? 'bg-[#2b313c] border-[#3e4654] text-[#cbd5e1] hover:bg-[#343b48]'
+                  : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#3c434f] hover:bg-[#d7dce3]'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{depthMode ? 'Depth' : 'Flat'}</span>
+            </button>
+
+            <button
               onClick={() => setTheme(isDark ? 'light' : 'dark')}
               title="Toggle Light / Dark Theme"
-              className={`p-1.5 rounded border cursor-pointer ${
+              className={`p-1.5 rounded border cursor-pointer transition-all hover:-translate-y-[1px] ${
                 isDark
                   ? 'bg-[#2b313c] border-[#3e4654] text-[#e2e8f0] hover:bg-[#343b48]'
                   : 'bg-[#e3e6eb] border-[#bdc4ce] text-[#3c434f] hover:bg-[#d7dce3]'

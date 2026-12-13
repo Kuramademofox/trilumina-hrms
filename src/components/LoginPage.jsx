@@ -5,7 +5,7 @@ import { COMPANY_INFO } from '../data/mockData';
 import { Button } from './UI';
 
 export default function LoginPage() {
-  const { login, theme } = useHrms();
+  const { login, theme, depthMode } = useHrms();
   const isDark = theme === 'dark';
 
   const [email, setEmail] = useState('');
@@ -36,14 +36,20 @@ export default function LoginPage() {
   return (
     <div
       className={`min-h-screen flex flex-col items-center justify-center p-4 ${
-        isDark ? 'bg-[#181c22] text-[#e6ebf2]' : 'bg-[#dfe3e8] text-[#242932]'
+        isDark
+          ? 'bg-gradient-to-b from-[#131820] to-[#0d1117] text-[#e6ebf2]'
+          : 'bg-gradient-to-b from-[#ccd4de] to-[#bcc6d2] text-[#1f2630]'
       }`}
     >
       <div
-        className={`w-full max-w-[400px] rounded-md border p-6 sm:p-8 ${
+        className={`w-full max-w-[400px] rounded-lg border p-6 sm:p-8 transition-all duration-200 ${
           isDark
-            ? 'bg-[#222730] border-[#343b48]'
-            : 'bg-[#eceff2] border-[#c6cdd6]'
+            ? `bg-gradient-to-b from-[#232a35] to-[#1b2029] border-[#343d4b] ${
+                depthMode ? 'shadow-[0_18px_40px_-10px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.06)]' : ''
+              }`
+            : `bg-gradient-to-b from-[#f3f5f8] to-[#e9edf2] border-[#b7c1ce] ${
+                depthMode ? 'shadow-[0_18px_40px_-12px_rgba(15,23,42,0.28),0_4px_10px_-2px_rgba(15,23,42,0.12),inset_0_1px_0_rgba(255,255,255,0.8)]' : ''
+              }`
         }`}
       >
         <div className={`pb-5 mb-5 border-b ${isDark ? 'border-[#343b48]' : 'border-[#c6cdd6]'}`}>

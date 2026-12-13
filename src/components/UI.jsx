@@ -12,15 +12,25 @@ export function formatINR(amount) {
 }
 
 export function Card({ children, className = '', onClick }) {
-  const { theme } = useHrms();
+  const { theme, depthMode } = useHrms();
   const isDark = theme === 'dark';
+  const depthCls = depthMode
+    ? isDark
+      ? 'bg-gradient-to-b from-[#232a35] to-[#1b2029] shadow-[0_12px_28px_-10px_rgba(0,0,0,0.72),0_2px_6px_rgba(0,0,0,0.4),inset_0_1px_0_rgba(255,255,255,0.06)]'
+      : 'bg-gradient-to-b from-[#f3f5f8] to-[#e9edf2] shadow-[0_10px_26px_-10px_rgba(15,23,42,0.22),0_2px_6px_-1px_rgba(15,23,42,0.08),inset_0_1px_0_rgba(255,255,255,0.85)]'
+    : isDark
+    ? 'bg-[#20252e]'
+    : 'bg-[#eceff2]';
+
   return (
     <div
       onClick={onClick}
-      className={`rounded-md border transition-colors duration-150 ${
-        isDark
-          ? 'bg-[#222730] border-[#343b48] text-[#e6ebf2]'
-          : 'bg-[#eceff2] border-[#c6cdd6] text-[#242932]'
+      className={`rounded-lg border transition-all duration-200 ${
+        isDark ? 'border-[#333c4a] text-[#e6ebf2]' : 'border-[#bcc4cf] text-[#1f2630]'
+      } ${depthCls} ${
+        onClick
+          ? 'cursor-pointer hover:-translate-y-0.5 hover:border-[#8c9cb0] dark:hover:border-[#536278] hover:shadow-[0_16px_32px_-10px_rgba(15,23,42,0.28)] dark:hover:shadow-[0_16px_32px_-10px_rgba(0,0,0,0.8)]'
+          : ''
       } ${className}`}
     >
       {children}
@@ -68,20 +78,23 @@ export function Button({
   disabled = false,
   ...props
 }) {
-  const { theme } = useHrms();
+  const { theme, depthMode } = useHrms();
   const isDark = theme === 'dark';
   const sizes = {
     sm: 'px-3 py-1.5 text-xs',
     md: 'px-3.5 py-2 text-xs sm:text-sm',
     lg: 'px-5 py-2.5 text-sm',
   };
+  const depthBtn = depthMode
+    ? 'shadow-[0_2px_5px_rgba(15,23,42,0.18),inset_0_1px_0_rgba(255,255,255,0.2)] hover:-translate-y-[1px] hover:shadow-[0_6px_14px_-4px_rgba(15,23,42,0.28)] active:translate-y-0 active:shadow-none'
+    : 'hover:opacity-95';
   const variants = {
     primary: isDark
       ? 'bg-[#4e6d8f] hover:bg-[#5c7ea3] text-white border border-[#5f80a3]'
       : 'bg-[#435c77] hover:bg-[#364c63] text-[#f5f7fa] border border-[#364c63]',
     secondary: isDark
       ? 'bg-[#2b313c] hover:bg-[#343b48] text-[#e2e8f0] border border-[#3e4654]'
-      : 'bg-[#e3e6eb] hover:bg-[#d7dce3] text-[#242932] border border-[#bdc4ce]',
+      : 'bg-[#e3e6eb] hover:bg-[#d7dce3] text-[#242932] border border-[#b7c0cc]',
     ghost: isDark
       ? 'hover:bg-[#2b313c] text-[#cbd5e1]'
       : 'hover:bg-[#dfe3e8] text-[#454d59]',
@@ -91,7 +104,7 @@ export function Button({
   return (
     <button
       disabled={disabled}
-      className={`inline-flex items-center justify-center gap-2 rounded font-medium transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2 rounded-md font-medium transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${sizes[size]} ${variants[variant]} ${depthBtn} ${className}`}
       {...props}
     >
       {children}
@@ -156,13 +169,13 @@ export function SectionHeader({ title, subtitle, actions }) {
 }
 
 export function SegmentedTabs({ tabs, active, onChange }) {
-  const { theme } = useHrms();
+  const { theme, depthMode } = useHrms();
   const isDark = theme === 'dark';
   return (
     <div
-      className={`inline-flex flex-wrap gap-1 p-1 rounded border mb-5 ${
-        isDark ? 'bg-[#1b1f26] border-[#343b48]' : 'bg-[#d9dee4] border-[#c2c9d2]'
-      }`}
+      className={`inline-flex flex-wrap gap-1 p-1 rounded-md border mb-5 ${
+        isDark ? 'bg-[#171b22] border-[#333c4a]' : 'bg-[#d5dce4] border-[#b7c1ce]'
+      } ${depthMode ? 'shadow-[inset_0_1px_3px_rgba(0,0,0,0.14)]' : ''}`}
     >
       {tabs.map((t) => {
         const Icon = t.icon;
@@ -171,14 +184,14 @@ export function SegmentedTabs({ tabs, active, onChange }) {
           <button
             key={t.id}
             onClick={() => onChange(t.id)}
-            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-medium transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded text-xs font-medium transition-all duration-150 cursor-pointer ${
               isActive
                 ? isDark
-                  ? 'bg-[#4e6d8f] text-white'
-                  : 'bg-[#eceff2] text-[#242932] border border-[#b9c1cc]'
+                  ? `bg-[#4e6d8f] text-white ${depthMode ? 'shadow-sm' : ''}`
+                  : `bg-[#f1f4f7] text-[#1f2630] border border-[#b4becb] ${depthMode ? 'shadow-xs' : ''}`
                 : isDark
-                ? 'text-[#aeb8c4] hover:text-white'
-                : 'text-[#4e5866] hover:text-[#242932]'
+                ? 'text-[#aeb8c4] hover:text-white hover:bg-white/5'
+                : 'text-[#485362] hover:text-[#1f2630] hover:bg-white/40'
             }`}
           >
             {Icon && <Icon className="w-3.5 h-3.5" />}
@@ -191,13 +204,15 @@ export function SegmentedTabs({ tabs, active, onChange }) {
 }
 
 export function StatCard({ label, value, hint, icon: Icon, onClick }) {
-  const { theme } = useHrms();
+  const { theme, depthMode } = useHrms();
   const isDark = theme === 'dark';
   return (
     <Card
       onClick={onClick}
-      className={`p-4 ${
-        onClick ? 'cursor-pointer hover:border-[#8c97a6] dark:hover:border-[#525c6d]' : ''
+      className={`p-4 group ${
+        depthMode
+          ? 'hover:-translate-y-0.5 hover:shadow-[0_16px_30px_-10px_rgba(15,23,42,0.26)] dark:hover:shadow-[0_16px_30px_-10px_rgba(0,0,0,0.8)] hover:border-[#8fa0b5] dark:hover:border-[#52627a]'
+          : 'hover:border-[#8c97a6]'
       }`}
     >
       <div className="flex items-start justify-between gap-3">
@@ -205,7 +220,7 @@ export function StatCard({ label, value, hint, icon: Icon, onClick }) {
           <p className={`text-xs font-medium ${isDark ? 'text-[#aeb8c4]' : 'text-[#525c6a]'}`}>
             {label}
           </p>
-          <p className={`text-2xl font-semibold mt-1 tracking-tight ${isDark ? 'text-[#f0f4f8]' : 'text-[#242932]'}`}>
+          <p className={`text-2xl font-semibold mt-1 tracking-tight ${isDark ? 'text-[#f0f4f8]' : 'text-[#1f2630]'}`}>
             {value}
           </p>
           {hint && (
@@ -215,8 +230,10 @@ export function StatCard({ label, value, hint, icon: Icon, onClick }) {
           )}
         </div>
         {Icon && (
-          <div className={`w-9 h-9 rounded flex items-center justify-center shrink-0 border ${
-            isDark ? 'bg-[#2a303b] border-[#39414f] text-[#c7d1de]' : 'bg-[#e2e6eb] border-[#c6cdd6] text-[#435c77]'
+          <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 border transition-transform duration-200 group-hover:scale-105 ${
+            isDark
+              ? `bg-[#2b3340] border-[#3d4757] text-[#c7d1de] ${depthMode ? 'shadow-sm' : ''}`
+              : `bg-[#e1e6ec] border-[#bcc5d1] text-[#435c77] ${depthMode ? 'shadow-xs' : ''}`
           }`}>
             <Icon className="w-4 h-4" />
           </div>
@@ -268,7 +285,7 @@ export function Modal({ open, onClose, title, subtitle, children, maxWidth = 'ma
 }
 
 export function InputField({ label, className = '', ...props }) {
-  const { theme } = useHrms();
+  const { theme, depthMode } = useHrms();
   const isDark = theme === 'dark';
   return (
     <label className={`block ${className}`}>
@@ -278,11 +295,11 @@ export function InputField({ label, className = '', ...props }) {
         </span>
       )}
       <input
-        className={`w-full px-3 py-2 rounded border text-sm outline-none transition-colors focus:border-[#4e6d8f] ${
+        className={`w-full px-3 py-2 rounded border text-sm outline-none transition-all hover:border-[#8fa0b5] dark:hover:border-[#536278] focus:border-[#4e6d8f] ${
           isDark
-            ? 'bg-[#181c22] border-[#343b48] text-[#e6ebf2] placeholder:text-[#7c8796]'
-            : 'bg-[#f4f6f8] border-[#bdc4ce] text-[#242932] placeholder:text-[#747e8c] focus:bg-[#f9fafb]'
-        }`}
+            ? 'bg-[#151921] border-[#333c4a] text-[#e6ebf2] placeholder:text-[#7c8796]'
+            : 'bg-[#f4f6f8] border-[#b7c0cc] text-[#1f2630] placeholder:text-[#747e8c] focus:bg-[#f9fafb]'
+        } ${depthMode ? 'shadow-[inset_0_1px_2px_rgba(15,23,42,0.09)] dark:shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]' : ''}`}
         {...props}
       />
     </label>
@@ -290,7 +307,7 @@ export function InputField({ label, className = '', ...props }) {
 }
 
 export function SelectField({ label, options = [], className = '', ...props }) {
-  const { theme } = useHrms();
+  const { theme, depthMode } = useHrms();
   const isDark = theme === 'dark';
   return (
     <label className={`block ${className}`}>
@@ -300,11 +317,11 @@ export function SelectField({ label, options = [], className = '', ...props }) {
         </span>
       )}
       <select
-        className={`w-full px-3 py-2 rounded border text-sm outline-none transition-colors focus:border-[#4e6d8f] ${
+        className={`w-full px-3 py-2 rounded border text-sm outline-none transition-all hover:border-[#8fa0b5] dark:hover:border-[#536278] focus:border-[#4e6d8f] ${
           isDark
-            ? 'bg-[#181c22] border-[#343b48] text-[#e6ebf2]'
-            : 'bg-[#f4f6f8] border-[#bdc4ce] text-[#242932] focus:bg-[#f9fafb]'
-        }`}
+            ? 'bg-[#151921] border-[#333c4a] text-[#e6ebf2]'
+            : 'bg-[#f4f6f8] border-[#b7c0cc] text-[#1f2630] focus:bg-[#f9fafb]'
+        } ${depthMode ? 'shadow-[inset_0_1px_2px_rgba(15,23,42,0.09)] dark:shadow-[inset_0_1px_3px_rgba(0,0,0,0.45)]' : ''}`}
         {...props}
       >
         {options.map((opt) =>
