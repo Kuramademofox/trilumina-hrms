@@ -27,7 +27,25 @@ import {
   Avatar,
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
-import { getTodayIst, getCurrentEstMinutes } from '../utils/istDate';
+import { getTodayIst, getCurrentEstMinutes, addDaysIso } from '../utils/istDate';
+
+function getEstWeekRange(todayIso) {
+  const safe = /^\d{4}-\d{2}-\d{2}$/.test(todayIso || '') ? todayIso : getTodayIst();
+  const dow = new Date(`${safe}T00:00:00Z`).getUTCDay(); // 0=Sun..6=Sat
+  const offsetToMon = dow === 0 ? -6 : 1 - dow;
+  const weekStart = addDaysIso(safe, offsetToMon);
+  const weekEnd = addDaysIso(weekStart, 6);
+  const prevStart = addDaysIso(weekStart, -7);
+  const prevEnd = addDaysIso(weekStart, -1);
+  return { weekStart, weekEnd, prevStart, prevEnd };
+}
+
+function formatHrsMins(hoursFloat) {
+  const totalMins = Math.max(0, Math.round((hoursFloat || 0) * 60));
+  const h = Math.floor(totalMins / 60);
+  const m = totalMins % 60;
+  return `${h}h ${String(m).padStart(2, '0')}m`;
+}
 
 function formatScreenDuration(totalSecs) {
   const s = Math.max(0, Math.round(totalSecs || 0));
@@ -42,6 +60,7 @@ function formatScreenDuration(totalSecs) {
 export default function TrackingModule({ initialTab = 'timesheets' }) {
   const {
     timesheets,
+    taskSheet,
     attendanceLogs,
     onboarding,
     assets,
@@ -63,6 +82,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
 
   const isLight = theme === 'light';
   const visibleTimesheets = timesheets.filter((t) => canViewTeamRecord(t.employeeId));
+  const visibleTasks = (taskSheet || []).filter(
+    (t) => isPrivileged || t.assigneeId === currentUser.id || t.createdBy === currentUser.id
+  );
   const visibleOnboarding = onboarding.filter((o) => canAccessPrivate(o.employeeId));
   const visibleAssets = assets.filter((a) => canAccessPrivate(a.assignedTo));
   const [tab, setTab] = useState(initialTab);
@@ -213,18 +235,38 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     condition: 'New',
   });
 
+  const weekBounds = getEstWeekRange(todayDate);
+  const sumRangeHours = (logs, startIso, endIso) =>
+    logs.reduce((acc, l) => {
+      if (!l.date || l.date < startIso || l.date > endIso) return acc;
+      if (l.clockOut === '—' && l.clockIn !== '—') return acc + computeLiveHoursNumber(l);
+      return acc + parseHoursString(l.hours);
+    }, 0);
+  const myWeeklyAttHours = sumRangeHours(myAttLogs, weekBounds.weekStart, weekBounds.weekEnd);
+  const myLastWeekAttHours = sumRangeHours(myAttLogs, weekBounds.prevStart, weekBounds.prevEnd);
+  const myTodayLiveHoursNum = computeLiveHoursNumber(myTodayLog);
+  const myLiveTotalIncludingToday =
+    myTotalAttHours + (myTodayLog?.clockOut === '—' ? myTodayLiveHoursNum : 0);
+
+  const taskHoursSum = visibleTasks.reduce((a, t) => a + Number(t.hoursSpent || 0), 0);
   const billableHours = visibleTimesheets
     .filter((t) => t.billable)
     .reduce((a, b) => a + Number(b.hours || 0), 0);
-  const totalHours = visibleTimesheets.reduce((a, b) => a + Number(b.hours || 0), 0);
+  const totalHours = visibleTimesheets.reduce((a, b) => a + Number(b.hours || 0), 0) + taskHoursSum;
+  const dailyTasksTotalCount = visibleTimesheets.length + visibleTasks.length;
 
-  // Per-employee Today Live Working Hours Summary (Live shift + remaining of 8h shift + Screen Time)
+  // Per-employee Today Live Working Hours Summary (Live shift + Weekly Time + remaining of 8h shift + Screen Time)
   const teamHoursSummary = useMemo(() => {
     return staffEmployees
       .filter((e) => canViewTeamRecord(e.id))
       .map((emp) => {
         const logs = attendanceLogs.filter((a) => a.employeeId === emp.id);
-        const monthlyAttHours = logs.reduce((acc, l) => acc + parseHoursString(l.hours), 0);
+        const monthlyAttHours = logs.reduce(
+          (acc, l) => acc + (l.clockOut === '—' && l.clockIn !== '—' ? computeLiveHoursNumber(l) : parseHoursString(l.hours)),
+          0
+        );
+        const weeklyAttHours = sumRangeHours(logs, weekBounds.weekStart, weekBounds.weekEnd);
+        const lastWeekAttHours = sumRangeHours(logs, weekBounds.prevStart, weekBounds.prevEnd);
         const tsList = timesheets.filter((t) => t.employeeId === emp.id);
         const tsHours = tsList.reduce((acc, t) => acc + Number(t.hours || 0), 0);
         const billHours = tsList.filter((t) => t.billable).reduce((acc, t) => acc + Number(t.hours || 0), 0);
@@ -243,6 +285,8 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
           emp,
           attHours: todayAttHours,
           rest8h,
+          weeklyAttHours,
+          lastWeekAttHours,
           monthlyAttHours,
           tsHours,
           billHours,
@@ -254,7 +298,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
           todayClockIn: todayLog?.clockIn || '—',
         };
       });
-  }, [staffEmployees, attendanceLogs, timesheets, wfhRows, canViewTeamRecord, todayDate]);
+  }, [staffEmployees, attendanceLogs, timesheets, wfhRows, canViewTeamRecord, todayDate, weekBounds.weekStart, weekBounds.weekEnd, weekBounds.prevStart, weekBounds.prevEnd]);
 
   const handleAddTimesheet = async (e) => {
     e.preventDefault();
@@ -267,7 +311,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
       await refreshData();
       notify(`Logged ${tsForm.hours}h timesheet entry`);
       setLogModal(false);
-      setTsForm({ project: 'Meridian FinTech Core v3', task: '', hours: 4.0, date: '2026-12-10', billable: true });
+      setTsForm({ project: 'Meridian FinTech Core v3', task: '', hours: 4.0, date: todayDate, billable: true });
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -464,12 +508,22 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
               <p className="text-2xl font-bold mt-1">
                 {isPrivileged ? `${totalHours.toFixed(1)} hrs` : activeShiftElapsed}
               </p>
+              {!isPrivileged && myTodayLog && (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Clock-In: {myTodayLog.clockIn} EST • Target: 8h net (1h lunch ex.)
+                </p>
+              )}
             </Card>
             <Card className="p-4">
               <p className="text-xs text-zinc-500">{isPrivileged ? 'Billable Client Hours' : 'Completed Attendance Hours'}</p>
               <p className="text-2xl font-bold mt-1 text-emerald-500">
                 {isPrivileged ? `${billableHours.toFixed(1)} hrs` : `${myTotalAttHours.toFixed(1)} hrs`}
               </p>
+              {!isPrivileged && myTodayLog?.clockOut === '—' && (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Live w/ today: {myLiveTotalIncludingToday.toFixed(1)} hrs
+                </p>
+              )}
             </Card>
             <Card className="p-4 border-l-4 border-l-indigo-500">
               <p className="text-xs text-zinc-500">{isPrivileged ? 'Billable Utilization' : 'Daily Tasks Logged'}</p>
@@ -478,8 +532,60 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                   ? `${totalHours > 0 ? Math.round((billableHours / totalHours) * 100) : 0}%`
                   : `${totalHours.toFixed(1)} hrs`}
               </p>
+              {!isPrivileged && (
+                <p className="text-[11px] text-slate-400 mt-1">
+                  {dailyTasksTotalCount} logged work/task {dailyTasksTotalCount === 1 ? 'entry' : 'entries'}
+                </p>
+              )}
             </Card>
           </div>
+
+          {/* Separate Weekly Time Row (Current EST Week + Previous Week) */}
+          <Card className="p-4 border-l-4 border-l-sky-500">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-sky-600">
+                  Weekly Working Time ({weekBounds.weekStart} to {weekBounds.weekEnd} EST)
+                </p>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isPrivileged
+                    ? 'Current-week team live net hours across Mon–Sun (including today’s active shifts vs 40h/employee weekly target)'
+                    : `Your live net hours this week: ${formatHrsMins(myWeeklyAttHours)} / 40h 00m • Last week (${weekBounds.prevStart} to ${weekBounds.prevEnd}): ${formatHrsMins(myLastWeekAttHours)}`}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 text-xs shrink-0">
+                {isPrivileged ? (
+                  <>
+                    <div className="px-3 py-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25">
+                      <span className="text-[10px] uppercase text-slate-500 block">This Week (Team)</span>
+                      <span className="font-bold text-sm text-sky-600">
+                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.weeklyAttHours, 0))}
+                      </span>
+                    </div>
+                    <div className="px-3 py-1.5 rounded-lg bg-slate-500/10 border border-slate-500/20">
+                      <span className="text-[10px] uppercase text-slate-500 block">Last Week</span>
+                      <span className="font-bold text-sm">
+                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.lastWeekAttHours, 0))}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="px-3 py-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25">
+                      <span className="text-[10px] uppercase text-slate-500 block">This Week (Live)</span>
+                      <span className="font-bold text-sm text-sky-600">{formatHrsMins(myWeeklyAttHours)}</span>
+                    </div>
+                    <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
+                      <span className="text-[10px] uppercase text-slate-500 block">Rest of 40h Week</span>
+                      <span className="font-bold text-sm text-amber-600">
+                        {formatHrsMins(Math.max(0, 40 - myWeeklyAttHours))}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          </Card>
 
           {isPrivileged && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -516,6 +622,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                       <th className="px-4 py-2.5">Work Mode</th>
                       <th className="px-4 py-2.5">Today Active</th>
                       <th className="px-4 py-2.5">Rest of 8h</th>
+                      <th className="px-4 py-2.5">This Week</th>
                       <th className="px-4 py-2.5">Screen Active</th>
                       <th className="px-4 py-2.5">Shift</th>
                     </tr>
@@ -530,15 +637,19 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                           </Badge>
                         </td>
                         <td className="px-4 py-2.5">
-                          <span className="font-bold text-emerald-600">{r.attHours.toFixed(1)}h</span>
+                          <span className="font-bold text-emerald-600">{formatHrsMins(r.attHours)}</span>
                           <span className="block text-[10px] text-slate-400">Month: {r.monthlyAttHours.toFixed(1)}h</span>
                         </td>
                         <td className="px-4 py-2.5 font-semibold">
-                          {r.rest8h <= 0.05 ? (
+                          {r.rest8h <= 0.02 ? (
                             <span className="text-emerald-600">8h Complete</span>
                           ) : (
-                            <span className="text-amber-600">{r.rest8h.toFixed(1)}h left</span>
+                            <span className="text-amber-600">{formatHrsMins(r.rest8h)} left</span>
                           )}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <span className="font-bold text-sky-600">{formatHrsMins(r.weeklyAttHours)}</span>
+                          <span className="block text-[10px] text-slate-400">Prev: {formatHrsMins(r.lastWeekAttHours)}</span>
                         </td>
                         <td className="px-4 py-2.5 font-mono">
                           {r.wfhHrs > 0 ? `${r.wfhHrs.toFixed(1)}h` : '—'}
@@ -557,6 +668,28 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot className={`border-t-2 font-semibold ${isLight ? 'bg-sky-50/70 border-sky-200 text-slate-800' : 'bg-sky-950/30 border-sky-800/60 text-slate-100'}`}>
+                    <tr>
+                      <td className="px-4 py-3" colSpan={2}>
+                        Weekly Team Summary ({weekBounds.weekStart} – {weekBounds.weekEnd})
+                      </td>
+                      <td className="px-4 py-3 text-emerald-600">
+                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.attHours, 0))} today
+                      </td>
+                      <td className="px-4 py-3 text-amber-600">
+                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.rest8h, 0))} left
+                      </td>
+                      <td className="px-4 py-3 text-sky-600">
+                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.weeklyAttHours, 0))} week
+                      </td>
+                      <td className="px-4 py-3 font-mono">
+                        {teamHoursSummary.reduce((s, r) => s + r.wfhHrs, 0).toFixed(1)}h
+                      </td>
+                      <td className="px-4 py-3 text-[11px] text-slate-500">
+                        Last Wk: {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.lastWeekAttHours, 0))}
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               </Card>
             </div>
