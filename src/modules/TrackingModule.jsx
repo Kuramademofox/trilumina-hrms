@@ -11,6 +11,8 @@ import {
   Keyboard,
   ShieldCheck,
   Download,
+  Copy,
+  Terminal,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -70,14 +72,16 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
   }, [initialTab]);
 
   const todayDate = getTodayIst();
-  const trackerDownloadUrl =
+  const agentApiBase =
     typeof window !== 'undefined'
-      ? `/api/agent/windows-tracker?server=${encodeURIComponent(
-          window.location.port === '5173'
-            ? `${window.location.protocol}//${window.location.hostname}:4000`
-            : window.location.origin
-        )}`
-      : '/api/agent/windows-tracker';
+      ? window.location.port === '5173'
+        ? `${window.location.protocol}//${window.location.hostname}:4000`
+        : window.location.origin
+      : 'http://localhost:4000';
+  const emailParam = currentUser?.email ? `&email=${encodeURIComponent(currentUser.email)}` : '';
+  const trackerDownloadUrl = `/api/agent/tracker.ps1?server=${encodeURIComponent(agentApiBase)}${emailParam}`;
+  const trackerInstallUrl = `${agentApiBase}/api/agent/install.ps1?server=${encodeURIComponent(agentApiBase)}${emailParam}`;
+  const trackerInstallCmd = `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm '${trackerInstallUrl}' | iex"`;
 
   // Merge DB screen telemetry with live unsent local deltas (whole-PC agent + browser fallback)
   const wfhRows = useMemo(() => {
@@ -163,6 +167,18 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
   })();
   const [logModal, setLogModal] = useState(false);
   const [assetModal, setAssetModal] = useState(false);
+  const [pcSetupModal, setPcSetupModal] = useState(false);
+  const [copiedCmd, setCopiedCmd] = useState(false);
+
+  const handleCopyInstallCmd = async () => {
+    try {
+      await navigator.clipboard.writeText(trackerInstallCmd);
+      setCopiedCmd(true);
+      setTimeout(() => setCopiedCmd(false), 2500);
+    } catch {
+      setCopiedCmd(false);
+    }
+  };
 
   const [tsForm, setTsForm] = useState({
     project: 'Meridian FinTech Core v3',
@@ -292,13 +308,13 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <a
-              href={trackerDownloadUrl}
-              download="Trilumina-PC-Tracker.bat"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#0a2342] via-[#134074] to-[#1d5fa7] text-white shadow-sm hover:-translate-y-[1px] transition-all"
+            <button
+              type="button"
+              onClick={() => setPcSetupModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#0a2342] via-[#134074] to-[#1d5fa7] text-white shadow-sm hover:-translate-y-[1px] transition-all cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" /> Download Windows PC Tracker
-            </a>
+              <Terminal className="w-3.5 h-3.5" /> Install Windows PC Tracker
+            </button>
             {tab === 'timesheets' && can('tracking', 'create') && (
               <Button onClick={() => setLogModal(true)}>
                 <Plus className="w-4 h-4" /> Log Daily Work
@@ -374,7 +390,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
                     {myWfhRow.trackerSource === 'PC Agent'
                       ? `Whole-PC Background Tracker active on ${myWfhRow.deviceHost || 'Windows PC'} (${myWfhRow.screenInfo || 'Primary Screen'}) • App: ${myWfhRow.activeApp || 'Desktop'}.`
-                      : 'Browser-tab tracking runs while open; click "Download Windows PC Tracker" above to track the entire PC screen & background apps.'}
+                      : 'Browser-tab tracking runs while open; click "Install Windows PC Tracker" above to track the entire PC screen & background apps.'}
                   </p>
                 </div>
 
@@ -949,6 +965,59 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
             <Button type="submit">Assign Asset</Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Windows PC Tracker Setup Modal */}
+      <Modal
+        open={pcSetupModal}
+        onClose={() => setPcSetupModal(false)}
+        title="Install Windows PC Tracker"
+        subtitle="Whole-PC screen time & active app monitor for Windows 10 / 11 (no unsafe .bat download)"
+      >
+        <div className="space-y-4 text-xs">
+          <div className="p-3.5 rounded-xl border border-emerald-500/30 bg-emerald-500/10 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                Recommended: One-Line PowerShell Install (No Browser Block / SmartScreen)
+              </span>
+              <Badge tone="emerald">Works on All PCs</Badge>
+            </div>
+            <ol className="list-decimal list-inside space-y-1 text-slate-600 dark:text-slate-300">
+              <li>Click <strong>Copy Install Command</strong> below.</li>
+              <li>Press <strong>Win + R</strong> on Windows, paste (<strong>Ctrl + V</strong>), and press <strong>Enter</strong>.</li>
+              <li>Sign in once in the popup window. A <strong>Trilumina PC Tracker</strong> shortcut is added to your Desktop.</li>
+            </ol>
+            <div className="p-2.5 rounded-lg bg-slate-900 text-slate-100 font-mono text-[11px] break-all select-all">
+              {trackerInstallCmd}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" onClick={handleCopyInstallCmd}>
+                {copiedCmd ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                {copiedCmd ? 'Copied! Now press Win + R and paste' : 'Copy Install Command'}
+              </Button>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-xl border border-slate-300/60 dark:border-white/10 space-y-2">
+            <p className="font-semibold">Alternative: Direct PowerShell Script (.ps1)</p>
+            <p className="text-slate-500">
+              If Win + R is disabled by IT, download the plain PowerShell script, right-click it in Downloads, and choose <strong>Run with PowerShell</strong>.
+            </p>
+            <a
+              href={trackerDownloadUrl}
+              download="Trilumina-PC-Tracker.ps1"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold border border-slate-300 dark:border-white/15 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" /> Download Trilumina-PC-Tracker.ps1
+            </a>
+          </div>
+
+          <div className="flex justify-end">
+            <Button type="button" variant="secondary" onClick={() => setPcSetupModal(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

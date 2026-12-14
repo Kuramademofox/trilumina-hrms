@@ -6,7 +6,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import { DB_TARGET, db, initSchema, queryAll, queryOne, execSql } from './db.js';
 import { seedDatabase, backfillMissingAttendance } from './seed.js';
-import { buildWindowsTrackerBat } from './windowsAgent.js';
+import { buildWindowsTrackerPs1, buildWindowsInstallerPs1 } from './windowsAgent.js';
 
 export { DB_TARGET };
 
@@ -2246,16 +2246,34 @@ app.patch('/api/timesheets/:id/approve', authMiddleware, async (req, res) => {
 });
 
 // --- WHOLE-PC SCREEN TIME & ACTIVITY TELEMETRY ---
-app.get('/api/agent/windows-tracker', (req, res) => {
+function resolveAgentOrigin(req) {
   const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
   const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:4000';
   const defaultOrigin = `${proto}://${host}`;
   const rawOrigin = String(req.query.server || defaultOrigin).trim();
-  const safeOrigin = /^https?:\/\/[^/\s]+$/i.test(rawOrigin) ? rawOrigin : defaultOrigin;
-  const bat = buildWindowsTrackerBat(safeOrigin);
-  res.setHeader('Content-Type', 'application/x-bat; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="Trilumina-PC-Tracker.bat"');
-  return res.send(bat);
+  return /^https?:\/\/[^/\s]+$/i.test(rawOrigin) ? rawOrigin : defaultOrigin;
+}
+
+function sanitizePrefillEmail(raw) {
+  const s = String(raw || '').trim();
+  return /^[^\s"'`<>\\;]+@[^\s"'`<>\\;]+$/.test(s) ? s : '';
+}
+
+app.get('/api/agent/install.ps1', (req, res) => {
+  const safeOrigin = resolveAgentOrigin(req);
+  const prefill = sanitizePrefillEmail(req.query.email);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  return res.send(buildWindowsInstallerPs1(safeOrigin, prefill));
+});
+
+app.get(['/api/agent/tracker.ps1', '/api/agent/windows-tracker'], (req, res) => {
+  const safeOrigin = resolveAgentOrigin(req);
+  const prefill = sanitizePrefillEmail(req.query.email);
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="Trilumina-PC-Tracker.ps1"');
+  res.setHeader('Cache-Control', 'no-store');
+  return res.send(buildWindowsTrackerPs1(safeOrigin, prefill));
 });
 
 app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
