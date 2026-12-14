@@ -366,8 +366,8 @@ export function HrmsProvider({ children }) {
     [refreshData, notify]
   );
 
-  // Global privacy-safe screen & activity tracker (active for all employees: On-Site, Hybrid & Remote)
-  const wfhEligible = Boolean(currentUser);
+  // Global privacy-safe screen & activity tracker (scheduled to start 2026-12-15 IST across On-Site, Hybrid & Remote)
+  const wfhEligible = Boolean(currentUser && todayIst >= '2026-12-15');
   const pendingRef = useRef({
     activeSecondsDelta: 0,
     idleSecondsDelta: 0,
@@ -382,7 +382,7 @@ export function HrmsProvider({ children }) {
     if (!wfhEligible) {
       setWfhLive({
         isWfhEligible: false,
-        status: 'On-Site',
+        status: todayIst < '2026-12-15' ? 'Starts Dec 15' : currentUser?.workMode || 'On-Site',
         activeDelta: 0,
         idleDelta: 0,
         mouseDelta: 0,

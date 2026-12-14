@@ -419,7 +419,7 @@ export default function PayrollTaxModule() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
-                  {allStaffSlips.slice(0, 12).map((slip) => {
+                  {allStaffSlips.map((slip) => {
                     const emp = staffEmployees.find((e) => e.id === slip.employeeId);
                     const g = sumObj(slip.earnings);
                     const d = sumObj(slip.deductions);
@@ -566,9 +566,9 @@ export default function PayrollTaxModule() {
             </Card>
             <Card className="p-5 border-t-4 border-t-cyan-500">
               <p className="text-xs text-zinc-500">Salary Disbursal Bank</p>
-              <p className="text-lg font-bold mt-1">{targetEmp.statutory.bank.bankName}</p>
+              <p className="text-lg font-bold mt-1">{targetEmp.statutory?.bank?.bankName || '—'}</p>
               <p className="text-[11px] text-zinc-400 mt-1">
-                A/C {targetEmp.statutory.bank.accountMasked} • {targetEmp.statutory.bank.ifsc}
+                A/C {targetEmp.statutory?.bank?.accountMasked || '—'} • {targetEmp.statutory?.bank?.ifsc || '—'}
               </p>
             </Card>
           </div>
@@ -741,7 +741,7 @@ export default function PayrollTaxModule() {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="space-y-3">
             <InputField
-              label="Section 80C (EPF, ELSS, PPF — max ₹1.5L)"
+              label="Section 80C (ELSS, PPF, Tax Saver — max ₹1.5L)"
               type="number"
               disabled={!canEditTax}
               value={sec80c}

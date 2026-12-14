@@ -49,7 +49,8 @@ export default function StatutoryBankModule() {
 
   const emp = employees.find((e) => e.id === (canManageAll ? selectedId : currentUser.id)) || currentUser;
   const isOwnProfile = emp.id === currentUser.id;
-  const canEditImages = canEditPersonal && (emp.rbacRole !== 'Owner' || isOwnerUser);
+  const canEditThisEmployee = isOwnProfile || isOwnerUser || (canEditPersonal && emp.rbacRole !== 'Owner');
+  const canEditImages = canEditThisEmployee;
 
   useEffect(() => {
     let cancelled = false;
@@ -189,7 +190,7 @@ export default function StatutoryBankModule() {
               {revealed ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               {revealed ? 'Mask Sensitive Fields' : 'Reveal Sensitive Fields'}
             </Button>
-            {(isOwnerUser || (canEditPersonal && emp.rbacRole !== 'Owner')) && (
+            {canEditThisEmployee && (
               <Button onClick={openEditModal}>
                 <Edit3 className="w-4 h-4" /> Edit Fields
               </Button>

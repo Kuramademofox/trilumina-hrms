@@ -164,7 +164,8 @@ export default function PeopleHubModule({ globalSearch = '' }) {
   const isOwnProfile = selectedEmp?.id === currentUser?.id;
   // Owner (or Manager explicitly granted by Owner) sees/edits personal details; employees see their own private info
   const canViewPii = isOwnProfile || canViewPersonal;
-  const canEditSelected = canEditPersonal && (selectedEmp?.rbacRole !== 'Owner' || isOwner);
+  const canEditAdminFields = canEditPersonal && (selectedEmp?.rbacRole !== 'Owner' || isOwner);
+  const canEditSelected = isOwnProfile || canEditAdminFields;
 
   useEffect(() => {
     let cancelled = false;
@@ -217,6 +218,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
       status: selectedEmp.status,
       managerId: selectedEmp.managerId || '',
       ctcAnnual: selectedEmp.ctcAnnual,
+      bio: selectedEmp.bio || '',
       skills: selectedEmp.skills.join(', '),
       emergencyName: selectedEmp.emergencyContact.name,
       emergencyRelation: selectedEmp.emergencyContact.relation,
@@ -235,6 +237,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
         department: editForm.department,
         workMode: editForm.workMode,
         location: editForm.location,
+        bio: editForm.bio,
         phone: editForm.phone,
         status: editForm.status,
         managerId: editForm.managerId || null,
@@ -727,13 +730,15 @@ export default function PeopleHubModule({ globalSearch = '' }) {
           </div>
         )}
 
-        {/* Edit Profile Modal (Owner or Manager when granted canEditPersonalDetails) */}
+        {/* Edit Profile Modal (Employee self-service for personal info; Owner/permitted Manager for HR/org fields) */}
         <Modal open={editProfileOpen} onClose={() => setEditProfileOpen(false)} title={`Edit Profile — ${selectedEmp.name}`}>
           <form onSubmit={saveEditProfile} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {canEditPersonal && (
+              <InputField label="Full Name" required value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
+              <InputField label="Mobile Phone" value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+              <InputField label="Location / Address" value={editForm.location || ''} onChange={(e) => setEditForm({ ...editForm, location: e.target.value })} />
+              {canEditAdminFields && (
                 <>
-                  <InputField label="Full Name" required value={editForm.name || ''} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} />
                   <InputField label="Job Title / Role" required value={editForm.role || ''} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })} />
                   <SelectField
                     label="Department"
@@ -765,7 +770,6 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                   <SelectField label="Status" value={editForm.status || 'Active'} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })} options={['Active', 'Probation', 'On Leave']} />
                 </>
               )}
-              <InputField label="Mobile Phone" value={editForm.phone || ''} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
               {canEditPayroll && (
                 <InputField label="Annual CTC (INR)" type="number" value={editForm.ctcAnnual || 0} onChange={(e) => setEditForm({ ...editForm, ctcAnnual: e.target.value })} />
               )}
@@ -778,6 +782,7 @@ export default function PeopleHubModule({ globalSearch = '' }) {
                 />
               )}
             </div>
+            <InputField label="Bio / About" value={editForm.bio || ''} onChange={(e) => setEditForm({ ...editForm, bio: e.target.value })} />
             <InputField label="Skills (comma-separated)" value={editForm.skills || ''} onChange={(e) => setEditForm({ ...editForm, skills: e.target.value })} />
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <InputField label="Emergency Name" value={editForm.emergencyName || ''} onChange={(e) => setEditForm({ ...editForm, emergencyName: e.target.value })} />
@@ -798,7 +803,9 @@ export default function PeopleHubModule({ globalSearch = '' }) {
               <InputField label="PAN Number" required value={bankForm.pan || ''} onChange={(e) => setBankForm({ ...bankForm, pan: e.target.value })} />
               <InputField label="EPFO UAN" required value={bankForm.uan || ''} onChange={(e) => setBankForm({ ...bankForm, uan: e.target.value })} />
               <InputField label="PF Account Number" value={bankForm.pfNumber || ''} onChange={(e) => setBankForm({ ...bankForm, pfNumber: e.target.value })} />
-              <SelectField label="Tax Regime" value={bankForm.taxRegime || 'New'} onChange={(e) => setBankForm({ ...bankForm, taxRegime: e.target.value })} options={['New', 'Old']} />
+              {(isOwner || canEditPayroll) && (
+                <SelectField label="Tax Regime" value={bankForm.taxRegime || 'New'} onChange={(e) => setBankForm({ ...bankForm, taxRegime: e.target.value })} options={['New', 'Old']} />
+              )}
               <InputField label="Bank Name" required value={bankForm.bankName || ''} onChange={(e) => setBankForm({ ...bankForm, bankName: e.target.value })} />
               <InputField label="Account Number" required value={bankForm.accountFull || ''} onChange={(e) => setBankForm({ ...bankForm, accountFull: e.target.value })} />
               <InputField label="IFSC Code" required value={bankForm.ifsc || ''} onChange={(e) => setBankForm({ ...bankForm, ifsc: e.target.value })} />

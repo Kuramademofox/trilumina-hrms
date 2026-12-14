@@ -491,7 +491,12 @@ export default function PerformanceModule() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {visibleObjectives.map((okr) => {
+          {visibleObjectives.length === 0 ? (
+            <Card className="lg:col-span-2 p-8 text-center text-xs text-slate-500">
+              No quarterly goals (OKRs) logged yet. Click &ldquo;Assign Goal (OKR)&rdquo; above when ready to create new goals.
+            </Card>
+          ) : (
+            visibleObjectives.map((okr) => {
             const owner = employees.find((e) => e.id === okr.ownerId);
             return (
               <Card key={okr.id} className="p-6 space-y-4">
@@ -593,12 +598,18 @@ export default function PerformanceModule() {
                 </div>
               </Card>
             );
-          })}
+          })
+          )}
           </div>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {visibleReviews.map((rev) => {
+          {visibleReviews.length === 0 ? (
+            <Card className="lg:col-span-2 p-8 text-center text-xs text-slate-500">
+              No appraisal reviews logged yet. Click &ldquo;New Review&rdquo; above when ready to start a review cycle.
+            </Card>
+          ) : (
+            visibleReviews.map((rev) => {
             const emp = employees.find((e) => e.id === rev.employeeId);
             const reviewer = employees.find((e) => e.id === rev.reviewerId);
             return (
@@ -655,7 +666,8 @@ export default function PerformanceModule() {
                 )}
               </Card>
             );
-          })}
+          })
+          )}
         </div>
       )}
 

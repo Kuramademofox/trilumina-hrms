@@ -4,7 +4,7 @@ import cors from 'cors';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
-import { DB_TARGET, initSchema, queryAll, queryOne, execSql } from './db.js';
+import { DB_TARGET, db, initSchema, queryAll, queryOne, execSql } from './db.js';
 import { seedDatabase, backfillMissingAttendance } from './seed.js';
 
 export { DB_TARGET };
@@ -331,7 +331,8 @@ const SHIFT_START_REL_MINS = 19 * 60 + 30; // 19:30 (7:30 PM IST)
 const SHIFT_GRACE_END_REL_MINS = SHIFT_START_REL_MINS + 15; // 19:45 (7:45 PM IST)
 const SHIFT_END_REL_MINS = 28 * 60 + 30; // 04:30 AM IST next day (1440 + 270)
 const SHIFT_SPAN_MINS = 540; // 9h gross (8h net ex-1h lunch)
-const AUTO_LEAVE_POLICY_START = '2026-12-14';
+const AUTO_LEAVE_POLICY_START = '2026-12-15';
+const SCREEN_TRACKING_START = '2026-12-15';
 let lastMissedSyncAt = 0;
 
 function getLastCompletedShiftDateIst() {
@@ -1081,22 +1082,24 @@ app.post('/api/employees', authMiddleware, async (req, res) => {
 app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
   const isOwner = req.user.rbacRole === 'Owner';
+  const isSelf = req.user.id === targetId;
   const mgrPolicy = req.user.rbacRole === 'Manager' ? await getManagerPolicy() : null;
-  if (!isOwner && !(req.user.rbacRole === 'Manager' && mgrPolicy?.canEditPersonalDetails)) {
-    return res.status(403).json({ error: 'Only Workspace Owners (or permitted Managers) can change employee personal or salaried details' });
+  const canAdminEditPersonal = isOwner || (req.user.rbacRole === 'Manager' && Boolean(mgrPolicy?.canEditPersonalDetails));
+  if (!canAdminEditPersonal && !isSelf) {
+    return res.status(403).json({ error: 'Only Workspace Owners, permitted Managers, or the employee themselves can update personal or bank details' });
   }
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
 
   const cur = mapEmployee(existing);
-  if (!isOwner && !managerCanSeeEmployee(req.user, cur, mgrPolicy)) {
+  if (!isOwner && !isSelf && !managerCanSeeEmployee(req.user, cur, mgrPolicy)) {
     return res.status(403).json({ error: 'Not authorized to modify this account under current Manager roster scope' });
   }
   const b = req.body || {};
 
   const nextName = b.name ?? cur.name;
-  const nextJobRole = b.role ?? cur.role;
-  const nextDept = b.department ?? cur.department;
+  const nextJobRole = canAdminEditPersonal ? (b.role ?? cur.role) : cur.role;
+  const nextDept = canAdminEditPersonal ? (b.department ?? cur.department) : cur.department;
   const nextRbac = isOwner ? (b.rbacRole ?? cur.rbacRole) : cur.rbacRole;
   const nextCtc =
     isOwner || mgrPolicy?.canEditSalariesAndPayroll
@@ -1104,16 +1107,44 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
         ? Number(b.ctcAnnual)
         : cur.ctcAnnual
       : cur.ctcAnnual;
-  const nextStatus = b.status ?? cur.status;
-  const nextManager = b.managerId !== undefined ? b.managerId : cur.managerId;
+  const nextStatus = canAdminEditPersonal ? (b.status ?? cur.status) : cur.status;
+  const nextManager = canAdminEditPersonal ? (b.managerId !== undefined ? b.managerId : cur.managerId) : cur.managerId;
   const nextWorkMode =
     isOwner || mgrPolicy?.canChangeWorkMode ? (b.workMode ?? cur.workMode) : cur.workMode;
   const nextLocation = b.location ?? cur.location;
+  const nextBio = b.bio ?? cur.bio;
 
   const nextPhone = b.phone ?? cur.phone;
   const nextSkills = b.skills ?? cur.skills;
   const nextEmergency = b.emergencyContact ?? cur.emergencyContact;
-  const nextStatutory = b.statutory ?? cur.statutory;
+  const rawStatutory = b.statutory ?? cur.statutory;
+  const nextStatutory = canAdminEditPersonal
+    ? rawStatutory
+    : {
+        ...cur.statutory,
+        pan: rawStatutory.pan ?? cur.statutory.pan,
+        aadhaarMasked: rawStatutory.aadhaarMasked ?? cur.statutory.aadhaarMasked,
+        uan: rawStatutory.uan ?? cur.statutory.uan,
+        pfNumber: rawStatutory.pfNumber ?? cur.statutory.pfNumber,
+        esicNumber: rawStatutory.esicNumber ?? cur.statutory.esicNumber,
+        ptState: rawStatutory.ptState ?? cur.statutory.ptState,
+        taxRegime: cur.statutory.taxRegime,
+        taxDeclaration: cur.statutory.taxDeclaration,
+        gratuityEligible: cur.statutory.gratuityEligible,
+        kycVerified: cur.statutory.kycVerified,
+        bank: rawStatutory.bank
+          ? {
+              ...cur.statutory.bank,
+              bankName: rawStatutory.bank.bankName ?? cur.statutory.bank.bankName,
+              accountFull: rawStatutory.bank.accountFull ?? cur.statutory.bank.accountFull,
+              accountMasked: rawStatutory.bank.accountMasked ?? cur.statutory.bank.accountMasked,
+              ifsc: rawStatutory.bank.ifsc ?? cur.statutory.bank.ifsc,
+              branch: rawStatutory.bank.branch ?? cur.statutory.bank.branch,
+              accountType: rawStatutory.bank.accountType ?? cur.statutory.bank.accountType,
+              verified: cur.statutory.bank?.verified ?? false,
+            }
+          : cur.statutory.bank,
+      };
   const nextProfileImg = b.profileImage !== undefined ? b.profileImage : cur.profileImage;
   const nextPanImg = typeof b.panImage === 'string' && b.panImage.startsWith('data:') ? b.panImage : existing.pan_image;
   const nextAadhaarImg = typeof b.aadhaarImage === 'string' && b.aadhaarImage.startsWith('data:') ? b.aadhaarImage : existing.aadhaar_image;
@@ -1121,7 +1152,7 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
   await execSql(
     `UPDATE employees SET
       name = ?, rbac_role = ?, job_role = ?, department = ?, phone = ?,
-      location = ?, work_mode = ?, status = ?, manager_id = ?,
+      location = ?, bio = ?, work_mode = ?, status = ?, manager_id = ?,
       profile_image = ?, pan_image = ?, aadhaar_image = ?,
       skills_json = ?, emergency_contact_json = ?, ctc_annual = ?, statutory_json = ?
     WHERE id = ?`,
@@ -1132,6 +1163,7 @@ app.put('/api/employees/:id', authMiddleware, async (req, res) => {
       nextDept,
       nextPhone,
       nextLocation,
+      nextBio,
       nextWorkMode,
       nextStatus,
       nextManager,
@@ -1175,15 +1207,16 @@ app.get('/api/employees/:id/kyc-images', authMiddleware, async (req, res) => {
 app.post('/api/employees/:id/images', authMiddleware, async (req, res) => {
   const targetId = req.params.id;
   const isOwner = req.user.rbacRole === 'Owner';
+  const isSelf = req.user.id === targetId;
   const existing = await queryOne('SELECT * FROM employees WHERE id = ?', [targetId]);
   if (!existing) return res.status(404).json({ error: 'Employee not found' });
   let mgrAllowed = false;
-  if (req.user.rbacRole === 'Manager') {
+  if (req.user.rbacRole === 'Manager' && !isSelf) {
     const mgrPolicy = await getManagerPolicy();
     mgrAllowed = mgrPolicy.canEditPersonalDetails && managerCanSeeEmployee(req.user, mapEmployee(existing), mgrPolicy);
   }
-  if (!isOwner && !mgrAllowed) {
-    return res.status(403).json({ error: 'Only an Owner (or permitted Manager) can update profile or KYC images' });
+  if (!isOwner && !isSelf && !mgrAllowed) {
+    return res.status(403).json({ error: 'Only an Owner, permitted Manager, or profile owner can update profile or KYC images' });
   }
 
   const { field, dataUrl } = req.body || {};
@@ -1849,16 +1882,15 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
   if (!isOwner && !mgrAllowed) {
     return res.status(403).json({ error: 'Only an Owner (or permitted Manager) can run monthly payroll' });
   }
-  await syncMissedCheckinsAsLeave(true);
+  await syncMissedCheckinsAsLeave(false);
   const month = req.body?.month || getIstMonthLabel();
   const payDate = req.body?.payDate || getIstDate();
   const lopBasis = req.body?.lopBasis === 'annual' ? 'annual' : 'monthly';
   const monthPrefix = /^\d{4}-\d{2}/.test(payDate) ? payDate.slice(0, 7) : getIstDate().slice(0, 7);
   const activeEmps = await queryAll("SELECT * FROM employees WHERE is_active = 1 AND rbac_role != 'Owner'");
-  let generatedCount = 0;
+  const holidaySet = await getHolidaySet();
 
   const LOP_PCT_PER_DAY = 4.55;
-  const holidaySet = await getHolidaySet();
   let WORKING_DAYS_PER_MONTH = 22;
   if (/^\d{4}-\d{2}$/.test(monthPrefix)) {
     const [yr, mo] = monthPrefix.split('-').map(Number);
@@ -1871,20 +1903,35 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
     if (count > 0) WORKING_DAYS_PER_MONTH = count;
   }
 
+  // Fetch all month LOP attendance & early logout rows upfront (2 queries instead of 2*N)
+  const allAbsRows = await queryAll(
+    "SELECT employee_id, date FROM attendance_logs WHERE status IN ('Absent', 'Leave', 'Normal Leave', 'Unpaid Leave') AND date LIKE ?",
+    [`${monthPrefix}%`]
+  );
+  const absDatesByEmp = new Map();
+  for (const r of allAbsRows) {
+    if (isWeekendIso(r.date) || holidaySet.has(r.date)) continue;
+    if (!absDatesByEmp.has(r.employee_id)) absDatesByEmp.set(r.employee_id, new Set());
+    absDatesByEmp.get(r.employee_id).add(r.date);
+  }
+
+  const allEarlyRows = await queryAll(
+    "SELECT employee_id, shift_date, deduction_pct FROM early_logout_requests WHERE status = 'Approved' AND shift_date LIKE ?",
+    [`${monthPrefix}%`]
+  );
+  const earlyByEmp = new Map();
+  for (const er of allEarlyRows) {
+    if (!earlyByEmp.has(er.employee_id)) earlyByEmp.set(er.employee_id, []);
+    earlyByEmp.get(er.employee_id).push(er);
+  }
+
+  const cleanMonth = month.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
+  const batchStatements = [];
+
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
-    // Paid Leave (PL, max 1/mo), Weekends, Holidays & Late logins incur 0% deduction; Absent (AB), Normal Leave (L) & Approved Early Logouts on working days deduct LOP
-    const absRows = await queryAll(
-      "SELECT date FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Leave', 'Normal Leave', 'Unpaid Leave') AND date LIKE ?",
-      [emp.id, `${monthPrefix}%`]
-    );
-    const absWorkingDates = new Set(
-      absRows.map((r) => r.date).filter((d) => !isWeekendIso(d) && !holidaySet.has(d))
-    );
-    const earlyRows = await queryAll(
-      "SELECT shift_date, deduction_pct FROM early_logout_requests WHERE employee_id = ? AND status = 'Approved' AND shift_date LIKE ?",
-      [emp.id, `${monthPrefix}%`]
-    );
+    const absWorkingDates = absDatesByEmp.get(emp.id) || new Set();
+    const earlyRows = earlyByEmp.get(emp.id) || [];
     let earlyLopPct = 0;
     let earlyCountedDays = 0;
     for (const er of earlyRows) {
@@ -1919,17 +1966,26 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
       ...(lossOfPay > 0 ? { lossOfPay } : {}),
     };
 
-    const cleanMonth = month.replace(/[^a-zA-Z0-9]/g, '').slice(0, 8);
     const payId = `PAY-${cleanMonth}-${emp.id}`;
     const ref = `HDFC-NEFT-${Date.now().toString().slice(-6)}${emp.id.slice(-2)}`;
 
-    await execSql(
-      `INSERT OR REPLACE INTO payslips (id, employee_id, month, pay_date, paid_days, lop_days, bank_ref, earnings_json, deductions_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [payId, emp.id, month, payDate, paidDays, lopDays, ref, JSON.stringify(earnings), JSON.stringify(deductions)]
-    );
-    generatedCount++;
+    batchStatements.push({
+      sql: `INSERT OR REPLACE INTO payslips (id, employee_id, month, pay_date, paid_days, lop_days, bank_ref, earnings_json, deductions_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [payId, emp.id, month, payDate, paidDays, lopDays, ref, JSON.stringify(earnings), JSON.stringify(deductions)],
+    });
   }
+
+  if (batchStatements.length > 0) {
+    if (typeof db.batch === 'function') {
+      await db.batch(batchStatements, 'write');
+    } else {
+      for (const stmt of batchStatements) {
+        await execSql(stmt.sql, stmt.args);
+      }
+    }
+  }
+  const generatedCount = batchStatements.length;
 
   await addAudit(`${req.user.name} (${req.user.id})`, `Ran Payroll for ${month} (${generatedCount} employees • ${lopBasis} 4.55%/d LOP)`, 'Payroll', 'Sensitive', req.ip);
   return res.json({ ok: true, count: generatedCount, month, lopBasis });
@@ -2186,6 +2242,9 @@ app.patch('/api/timesheets/:id/approve', authMiddleware, async (req, res) => {
 
 // --- WFH SCREEN TIME & ACTIVITY TELEMETRY ---
 app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
+  if (getIstDate() < SCREEN_TRACKING_START) {
+    return res.json({ tracked: false, reason: `Screen & activity tracking starts ${SCREEN_TRACKING_START}` });
+  }
   const emp = await queryOne('SELECT id, work_mode FROM employees WHERE id = ?', [req.user.id]);
   if (!emp) return res.status(404).json({ error: 'Employee not found' });
 
