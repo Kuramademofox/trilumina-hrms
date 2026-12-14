@@ -220,7 +220,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
   };
 
   const [tsForm, setTsForm] = useState({
-    project: 'Meridian FinTech Core v3',
+    project: 'Bench Sales',
     task: '',
     hours: 4.0,
     date: todayDate,
@@ -311,7 +311,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
       await refreshData();
       notify(`Logged ${tsForm.hours}h timesheet entry`);
       setLogModal(false);
-      setTsForm({ project: 'Meridian FinTech Core v3', task: '', hours: 4.0, date: todayDate, billable: true });
+      setTsForm({ project: 'Bench Sales', task: '', hours: 4.0, date: todayDate, billable: true });
     } catch (err) {
       notify(err.message, 'error');
     }
@@ -359,24 +359,24 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
       <SectionHeader
         eyebrow={
           tab === 'wfh'
-            ? 'All Work Modes Telemetry'
+            ? 'Live Screen Activity'
             : isPrivileged
-            ? 'Workforce Time & Productivity'
-            : 'Daily Work & Duration'
+            ? 'Team Attendance & Hours'
+            : 'My Daily Hours'
         }
         title={
           tab === 'wfh'
             ? 'Screen Time & Activity Monitor'
             : isPrivileged
-            ? 'Employee Working Hours & Tasks'
-            : 'Daily Work & Hours'
+            ? 'Team Working Hours'
+            : 'My Working Hours'
         }
         subtitle={
           tab === 'wfh'
-            ? 'Live mouse & keyboard screen activity tracking for On-Site, Hybrid, and WFH staff'
+            ? 'Live mouse, keyboard, and screen activity across On-Site, Hybrid, and WFH team members'
             : isPrivileged
-            ? 'Track each employee’s attendance hours worked, project timesheets, onboarding, and hardware assets'
-            : 'Track your daily tasks, hours worked, and live screen activity'
+            ? 'Simple live view of who is clocked in today, hours worked, and weekly team totals'
+            : 'Simple live view of your today shift, weekly hours, and screen activity'
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -405,7 +405,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
       {isPrivileged && (
         <div className="flex flex-wrap gap-2">
           {[
-            { id: 'timesheets', label: `Working Hours (${totalHours.toFixed(1)}h logged)`, icon: Clock },
+            { id: 'timesheets', label: 'Working Hours', icon: Clock },
             { id: 'wfh', label: `Screen Time (${wfhAssignedList.length})`, icon: Monitor },
             { id: 'onboarding', label: `Onboarding (${visibleOnboarding.length})`, icon: CheckSquare },
             { id: 'assets', label: `Assets (${visibleAssets.length})`, icon: Laptop },
@@ -504,94 +504,57 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Card className="p-4">
-              <p className="text-xs text-zinc-500">{isPrivileged ? 'Total Logged Hours' : 'Today’s Shift Worked'}</p>
+              <p className="text-xs text-zinc-500">{isPrivileged ? 'Clocked In Now' : 'Today Worked'}</p>
               <p className="text-2xl font-bold mt-1">
-                {isPrivileged ? `${totalHours.toFixed(1)} hrs` : activeShiftElapsed}
+                {isPrivileged
+                  ? `${teamHoursSummary.filter((r) => r.shiftLive).length} / ${teamHoursSummary.length}`
+                  : myTodayLog
+                  ? formatHrsMins(myTodayLiveHoursNum)
+                  : '0h 00m'}
               </p>
-              {!isPrivileged && myTodayLog && (
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Clock-In: {myTodayLog.clockIn} EST • Target: 8h net (1h lunch ex.)
-                </p>
-              )}
+              <p className="text-[11px] text-slate-400 mt-1">
+                {isPrivileged
+                  ? 'Team members on shift right now'
+                  : myTodayLog
+                  ? myTodayLiveHoursNum >= 8
+                    ? `In since ${myTodayLog.clockIn} • 8h shift complete`
+                    : `In since ${myTodayLog.clockIn} • ${formatHrsMins(Math.max(0, 8 - myTodayLiveHoursNum))} left of 8h`
+                  : 'Click Clock In at top to start shift'}
+              </p>
             </Card>
             <Card className="p-4">
-              <p className="text-xs text-zinc-500">{isPrivileged ? 'Billable Client Hours' : 'Completed Attendance Hours'}</p>
+              <p className="text-xs text-zinc-500">{isPrivileged ? 'Today’s Team Hours' : 'This Week'}</p>
               <p className="text-2xl font-bold mt-1 text-emerald-500">
-                {isPrivileged ? `${billableHours.toFixed(1)} hrs` : `${myTotalAttHours.toFixed(1)} hrs`}
+                {isPrivileged
+                  ? formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.attHours, 0))
+                  : formatHrsMins(myWeeklyAttHours)}
               </p>
-              {!isPrivileged && myTodayLog?.clockOut === '—' && (
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Live w/ today: {myLiveTotalIncludingToday.toFixed(1)} hrs
-                </p>
-              )}
+              <p className="text-[11px] text-slate-400 mt-1">
+                {isPrivileged
+                  ? 'Live hours worked across team today'
+                  : `Target: 40h/week (${formatHrsMins(Math.max(0, 40 - myWeeklyAttHours))} left) • Last wk: ${formatHrsMins(myLastWeekAttHours)}`}
+              </p>
             </Card>
             <Card className="p-4 border-l-4 border-l-indigo-500">
-              <p className="text-xs text-zinc-500">{isPrivileged ? 'Billable Utilization' : 'Daily Tasks Logged'}</p>
+              <p className="text-xs text-zinc-500">{isPrivileged ? 'This Week’s Team Hours' : 'Daily Work & History'}</p>
               <p className="text-2xl font-bold mt-1 text-indigo-500">
                 {isPrivileged
-                  ? `${totalHours > 0 ? Math.round((billableHours / totalHours) * 100) : 0}%`
-                  : `${totalHours.toFixed(1)} hrs`}
+                  ? formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.weeklyAttHours, 0))
+                  : `${dailyTasksTotalCount} ${dailyTasksTotalCount === 1 ? 'task' : 'tasks'} (${totalHours.toFixed(1)}h)`}
               </p>
-              {!isPrivileged && (
-                <p className="text-[11px] text-slate-400 mt-1">
-                  {dailyTasksTotalCount} logged work/task {dailyTasksTotalCount === 1 ? 'entry' : 'entries'}
-                </p>
-              )}
+              <p className="text-[11px] text-slate-400 mt-1">
+                {isPrivileged
+                  ? `Mon–Sun (${weekBounds.weekStart} to ${weekBounds.weekEnd})`
+                  : `Total completed attendance: ${myTotalAttHours.toFixed(1)}h`}
+              </p>
             </Card>
           </div>
 
-          {/* Separate Weekly Time Row (Current EST Week + Previous Week) */}
-          <Card className="p-4 border-l-4 border-l-sky-500">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-sky-600">
-                  Weekly Working Time ({weekBounds.weekStart} to {weekBounds.weekEnd} EST)
-                </p>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {isPrivileged
-                    ? 'Current-week team live net hours across Mon–Sun (including today’s active shifts vs 40h/employee weekly target)'
-                    : `Your live net hours this week: ${formatHrsMins(myWeeklyAttHours)} / 40h 00m • Last week (${weekBounds.prevStart} to ${weekBounds.prevEnd}): ${formatHrsMins(myLastWeekAttHours)}`}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-4 text-xs shrink-0">
-                {isPrivileged ? (
-                  <>
-                    <div className="px-3 py-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25">
-                      <span className="text-[10px] uppercase text-slate-500 block">This Week (Team)</span>
-                      <span className="font-bold text-sm text-sky-600">
-                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.weeklyAttHours, 0))}
-                      </span>
-                    </div>
-                    <div className="px-3 py-1.5 rounded-lg bg-slate-500/10 border border-slate-500/20">
-                      <span className="text-[10px] uppercase text-slate-500 block">Last Week</span>
-                      <span className="font-bold text-sm">
-                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.lastWeekAttHours, 0))}
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="px-3 py-1.5 rounded-lg bg-sky-500/10 border border-sky-500/25">
-                      <span className="text-[10px] uppercase text-slate-500 block">This Week (Live)</span>
-                      <span className="font-bold text-sm text-sky-600">{formatHrsMins(myWeeklyAttHours)}</span>
-                    </div>
-                    <div className="px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/25">
-                      <span className="text-[10px] uppercase text-slate-500 block">Rest of 40h Week</span>
-                      <span className="font-bold text-sm text-amber-600">
-                        {formatHrsMins(Math.max(0, 40 - myWeeklyAttHours))}
-                      </span>
-                    </div>
-                  </>
-                )}
-              </div>
-            </div>
-          </Card>
-
           {isPrivileged && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              <Card className="lg:col-span-5 p-6 space-y-3">
-                <h3 className="text-sm font-semibold">Today’s Live Hours by Employee</h3>
-                <p className="text-xs text-slate-500">Live today shift hours worked toward 8.0h daily target</p>
+              <Card className="lg:col-span-4 p-6 space-y-3">
+                <h3 className="text-sm font-semibold">Today’s Hours</h3>
+                <p className="text-xs text-slate-500">Live progress toward today’s 8h shift</p>
                 <BarChart
                   height={165}
                   formatValue={(v) => `${v}h`}
@@ -607,49 +570,46 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                 />
               </Card>
 
-              <Card className="lg:col-span-7 overflow-x-auto">
+              <Card className="lg:col-span-8 overflow-x-auto">
                 <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-semibold">Today’s Live Working Hours (8h Shift)</h3>
-                    <p className="text-xs text-slate-500">Live today attendance active hours, remaining of 8h shift, and active screen time</p>
+                    <h3 className="text-sm font-semibold">Team Working Hours</h3>
+                    <p className="text-xs text-slate-500">Today’s shift (8h target), this week’s total, and live status</p>
                   </div>
-                  <Badge tone="terracotta">{teamHoursSummary.length} Employees</Badge>
+                  <Badge tone="terracotta">{teamHoursSummary.length} Team</Badge>
                 </div>
                 <table className="w-full text-left text-xs">
                   <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#25272e]'}`}>
                     <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
-                      <th className="px-4 py-2.5">Employee</th>
-                      <th className="px-4 py-2.5">Work Mode</th>
-                      <th className="px-4 py-2.5">Today Active</th>
-                      <th className="px-4 py-2.5">Rest of 8h</th>
+                      <th className="px-4 py-2.5">Team Member</th>
+                      <th className="px-4 py-2.5">Today Worked</th>
+                      <th className="px-4 py-2.5">Left (of 8h)</th>
                       <th className="px-4 py-2.5">This Week</th>
-                      <th className="px-4 py-2.5">Screen Active</th>
-                      <th className="px-4 py-2.5">Shift</th>
+                      <th className="px-4 py-2.5">Screen Time</th>
+                      <th className="px-4 py-2.5">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
                     {teamHoursSummary.map((r) => (
                       <tr key={r.emp.id} className="hover:bg-indigo-500/5">
-                        <td className="px-4 py-2.5 font-semibold">{r.emp.name}</td>
                         <td className="px-4 py-2.5">
-                          <Badge tone={r.emp.workMode === 'Remote' ? 'sky' : r.emp.workMode === 'Hybrid' ? 'terracotta' : 'neutral'}>
+                          <span className="font-semibold">{r.emp.name}</span>
+                          <span className="block text-[10px] text-slate-400">
                             {r.emp.workMode === 'Remote' ? 'WFH' : r.emp.workMode}
-                          </Badge>
+                          </span>
                         </td>
-                        <td className="px-4 py-2.5">
-                          <span className="font-bold text-emerald-600">{formatHrsMins(r.attHours)}</span>
-                          <span className="block text-[10px] text-slate-400">Month: {r.monthlyAttHours.toFixed(1)}h</span>
+                        <td className="px-4 py-2.5 font-bold text-emerald-600">
+                          {formatHrsMins(r.attHours)}
                         </td>
                         <td className="px-4 py-2.5 font-semibold">
                           {r.rest8h <= 0.02 ? (
-                            <span className="text-emerald-600">8h Complete</span>
+                            <span className="text-emerald-600">8h Done</span>
                           ) : (
                             <span className="text-amber-600">{formatHrsMins(r.rest8h)} left</span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5">
-                          <span className="font-bold text-sky-600">{formatHrsMins(r.weeklyAttHours)}</span>
-                          <span className="block text-[10px] text-slate-400">Prev: {formatHrsMins(r.lastWeekAttHours)}</span>
+                        <td className="px-4 py-2.5 font-bold text-sky-600">
+                          {formatHrsMins(r.weeklyAttHours)}
                         </td>
                         <td className="px-4 py-2.5 font-mono">
                           {r.wfhHrs > 0 ? `${r.wfhHrs.toFixed(1)}h` : '—'}
@@ -659,9 +619,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                             {r.onBreak
                               ? `Break (${r.todayClockIn})`
                               : r.shiftLive
-                              ? `In (${r.todayClockIn})`
+                              ? `Working (${r.todayClockIn})`
                               : r.shiftDone
-                              ? 'Completed'
+                              ? 'Finished Today'
                               : 'Off Duty'}
                           </Badge>
                         </td>
@@ -670,23 +630,26 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                   </tbody>
                   <tfoot className={`border-t-2 font-semibold ${isLight ? 'bg-sky-50/70 border-sky-200 text-slate-800' : 'bg-sky-950/30 border-sky-800/60 text-slate-100'}`}>
                     <tr>
-                      <td className="px-4 py-3" colSpan={2}>
-                        Weekly Team Summary ({weekBounds.weekStart} – {weekBounds.weekEnd})
+                      <td className="px-4 py-3">
+                        Weekly Team Total
+                        <span className="block text-[10px] font-normal text-slate-500">
+                          {weekBounds.weekStart} to {weekBounds.weekEnd}
+                        </span>
                       </td>
                       <td className="px-4 py-3 text-emerald-600">
-                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.attHours, 0))} today
+                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.attHours, 0))}
                       </td>
                       <td className="px-4 py-3 text-amber-600">
                         {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.rest8h, 0))} left
                       </td>
                       <td className="px-4 py-3 text-sky-600">
-                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.weeklyAttHours, 0))} week
+                        {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.weeklyAttHours, 0))}
                       </td>
                       <td className="px-4 py-3 font-mono">
                         {teamHoursSummary.reduce((s, r) => s + r.wfhHrs, 0).toFixed(1)}h
                       </td>
                       <td className="px-4 py-3 text-[11px] text-slate-500">
-                        Last Wk: {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.lastWeekAttHours, 0))}
+                        Last wk: {formatHrsMins(teamHoursSummary.reduce((s, r) => s + r.lastWeekAttHours, 0))}
                       </td>
                     </tr>
                   </tfoot>
@@ -695,53 +658,53 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
             </div>
           )}
 
-          <Card className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className={`border-b ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#25272e]'}`}>
-                <tr className="text-zinc-500 uppercase tracking-wider text-[10px]">
-                  <th className="px-4 py-3">Member</th>
-                  <th className="px-4 py-3">Date</th>
-                  <th className="px-4 py-3">Client / Project</th>
-                  <th className="px-4 py-3">Task</th>
-                  <th className="px-4 py-3">Hours</th>
-                  <th className="px-4 py-3">Type</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-800/40">
-                {visibleTimesheets.map((ts) => {
-                  const emp = employees.find((e) => e.id === ts.employeeId);
-                  return (
-                    <tr key={ts.id} className="hover:bg-indigo-500/5">
-                      <td className="px-4 py-3 font-medium">{emp?.name || ts.employeeId}</td>
-                      <td className="px-4 py-3 font-mono">{ts.date}</td>
-                      <td className="px-4 py-3 font-medium">{ts.project}</td>
-                      <td className="px-4 py-3 text-zinc-400">{ts.task}</td>
-                      <td className="px-4 py-3 font-bold">{ts.hours}h</td>
-                      <td className="px-4 py-3">
-                        <Badge tone={ts.billable ? 'emerald' : 'neutral'}>
-                          {ts.billable ? 'Billable' : 'Internal'}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Badge tone={ts.status === 'Approved' ? 'emerald' : ts.status === 'Submitted' ? 'sky' : 'amber'}>
-                          {ts.status}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {ts.status !== 'Approved' && can('tracking', 'approve') && (
-                          <Button size="sm" variant="success" onClick={() => handleApproveTimesheet(ts.id)}>
-                            <Check className="w-3.5 h-3.5" /> Approve
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </Card>
+          {visibleTimesheets.length === 0 ? (
+            <Card className="p-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+              <span>No manual daily work entries logged yet — click <strong>+ Log Daily Work</strong> above if you want to record extra task notes.</span>
+            </Card>
+          ) : (
+            <Card className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className={`border-b ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#101115] border-[#25272e]'}`}>
+                  <tr className="text-zinc-500 uppercase tracking-wider text-[10px]">
+                    <th className="px-4 py-3">Team Member</th>
+                    <th className="px-4 py-3">Date</th>
+                    <th className="px-4 py-3">Team / Area</th>
+                    <th className="px-4 py-3">Task Summary</th>
+                    <th className="px-4 py-3">Hours</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-800/40">
+                  {visibleTimesheets.map((ts) => {
+                    const emp = employees.find((e) => e.id === ts.employeeId);
+                    return (
+                      <tr key={ts.id} className="hover:bg-indigo-500/5">
+                        <td className="px-4 py-3 font-medium">{emp?.name || ts.employeeId}</td>
+                        <td className="px-4 py-3 font-mono">{ts.date}</td>
+                        <td className="px-4 py-3 font-medium">{ts.project}</td>
+                        <td className="px-4 py-3 text-zinc-400">{ts.task}</td>
+                        <td className="px-4 py-3 font-bold">{ts.hours}h</td>
+                        <td className="px-4 py-3">
+                          <Badge tone={ts.status === 'Approved' ? 'emerald' : ts.status === 'Submitted' ? 'sky' : 'amber'}>
+                            {ts.status}
+                          </Badge>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {ts.status !== 'Approved' && can('tracking', 'approve') && (
+                            <Button size="sm" variant="success" onClick={() => handleApproveTimesheet(ts.id)}>
+                              <Check className="w-3.5 h-3.5" /> Approve
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </Card>
+          )}
         </div>
       )}
 
@@ -1044,25 +1007,25 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
       <Modal
         open={logModal}
         onClose={() => setLogModal(false)}
-        title="Log Project Timesheet"
-        subtitle={`Recording work hours for ${currentUser.name}`}
+        title="Log Daily Work"
+        subtitle={`Recording work summary for ${currentUser.name}`}
       >
         <form onSubmit={handleAddTimesheet} className="space-y-4">
           <SelectField
-            label="Project / Engagement"
+            label="Team / Work Area"
             value={tsForm.project}
             onChange={(e) => setTsForm({ ...tsForm, project: e.target.value })}
             options={[
-              'Meridian FinTech Core v3',
-              'HealthBridge Patient Portal',
-              'Trilumina Internal PeopleOS',
-              'Cloud FinOps Optimization',
+              'Bench Sales',
+              'Talent Acquisition',
+              'Candidate Screening & Calls',
+              'Internal Operations',
             ]}
           />
           <InputField
-            label="Task Description"
+            label="What did you work on?"
             required
-            placeholder="e.g., Implemented RBAC middleware unit tests"
+            placeholder="e.g., Screened 12 candidates and scheduled 4 interviews"
             value={tsForm.task}
             onChange={(e) => setTsForm({ ...tsForm, task: e.target.value })}
           />
@@ -1083,15 +1046,6 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
               onChange={(e) => setTsForm({ ...tsForm, hours: e.target.value })}
             />
           </div>
-          <label className="flex items-center gap-2 text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={tsForm.billable}
-              onChange={(e) => setTsForm({ ...tsForm, billable: e.target.checked })}
-              className="accent-indigo-600"
-            />
-            <span>Billable client hours</span>
-          </label>
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setLogModal(false)}>
               Cancel
