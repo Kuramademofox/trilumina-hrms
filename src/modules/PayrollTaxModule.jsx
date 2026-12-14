@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Printer,
   Download,
@@ -550,15 +550,15 @@ export default function PayrollTaxModule() {
             <Card className="p-5 border-t-4 border-t-violet-500">
               <p className="text-xs text-zinc-500">Selected Tax Regime</p>
               <div className="flex items-center gap-2 mt-1.5">
-                <span className="text-2xl font-bold">{targetEmp.statutory.taxRegime}</span>
+                <span className="text-2xl font-bold">{targetEmp.statutory?.taxRegime || 'New'}</span>
                 <Badge tone="terracotta">FY 2026-27</Badge>
               </div>
-              <p className="text-[11px] text-zinc-400 mt-1">PAN: {targetEmp.statutory.pan}</p>
+              <p className="text-[11px] text-zinc-400 mt-1">PAN: {targetEmp.statutory?.pan || '—'}</p>
             </Card>
             <Card className="p-5 border-t-4 border-t-emerald-500">
               <p className="text-xs text-zinc-500">Projected Annual Tax</p>
               <p className="text-2xl font-bold mt-1">
-                {formatINR(targetEmp.statutory.taxRegime === 'New' ? newSim.totalTax : oldSim.totalTax)}
+                {formatINR((targetEmp.statutory?.taxRegime || 'New') === 'New' ? newSim.totalTax : oldSim.totalTax)}
               </p>
               <p className="text-[11px] text-emerald-500 mt-1">
                 Recommended: {recommendedRegime} Regime
@@ -824,9 +824,9 @@ export default function PayrollTaxModule() {
             <div className={`p-4 rounded-xl border grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs ${isLight ? 'bg-zinc-50 border-zinc-200' : 'bg-[#0e0f12] border-[#25272e]'}`}>
               <div><span className="text-zinc-500">Employee:</span> <strong>{targetEmp.name} ({targetEmp.id})</strong></div>
               <div><span className="text-zinc-500">Designation:</span> <strong>{targetEmp.role}</strong></div>
-              <div><span className="text-zinc-500">PAN:</span> <strong className="font-mono">{targetEmp.statutory.pan}</strong></div>
-              <div><span className="text-zinc-500">UAN:</span> <strong className="font-mono">{targetEmp.statutory.uan}</strong></div>
-              <div><span className="text-zinc-500">Bank:</span> <strong>{targetEmp.statutory.bank.bankName} ({targetEmp.statutory.bank.accountMasked})</strong></div>
+              <div><span className="text-zinc-500">PAN:</span> <strong className="font-mono">{targetEmp.statutory?.pan || '—'}</strong></div>
+              <div><span className="text-zinc-500">UAN:</span> <strong className="font-mono">{targetEmp.statutory?.uan || '—'}</strong></div>
+              <div><span className="text-zinc-500">Bank:</span> <strong>{targetEmp.statutory?.bank?.bankName || '—'} ({targetEmp.statutory?.bank?.accountMasked || '—'})</strong></div>
               <div>
                 <span className="text-zinc-500">Paid Days:</span>{' '}
                 <strong>
