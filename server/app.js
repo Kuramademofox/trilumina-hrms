@@ -335,7 +335,7 @@ const SHIFT_GRACE_END_REL_MINS = SHIFT_START_REL_MINS + 15; // 09:15 AM EST (= 0
 const SHIFT_END_REL_MINS = 18 * 60; // 06:00 PM EST (= 04:30 AM IST next day)
 const SHIFT_SPAN_MINS = 540; // 9h gross (8h net ex-1h lunch)
 const AUTO_LEAVE_POLICY_START = '2026-12-15';
-const SCREEN_TRACKING_START = '2026-12-15';
+const SCREEN_TRACKING_START = '2026-12-14';
 let lastMissedSyncAt = 0;
 
 function getLastCompletedShiftDateIst() {

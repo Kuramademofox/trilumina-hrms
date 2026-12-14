@@ -366,8 +366,8 @@ export function HrmsProvider({ children }) {
     [refreshData, notify]
   );
 
-  // Global privacy-safe screen & activity tracker (scheduled to start 2026-12-15 EST across On-Site, Hybrid & Remote)
-  const wfhEligible = Boolean(currentUser && todayIst >= '2026-12-15');
+  // Global privacy-safe screen & activity tracker (live across On-Site, Hybrid & Remote)
+  const wfhEligible = Boolean(currentUser);
   const pendingRef = useRef({
     activeSecondsDelta: 0,
     idleSecondsDelta: 0,
@@ -431,16 +431,14 @@ export function HrmsProvider({ children }) {
         pendingRef.current.activeSecondsDelta += 1;
         pendingRef.current.status = 'Active';
       }
-      if (now % 2000 < 1000) {
-        setWfhLive({
-          isWfhEligible: true,
-          status: pendingRef.current.status,
-          activeDelta: pendingRef.current.activeSecondsDelta,
-          idleDelta: pendingRef.current.idleSecondsDelta,
-          mouseDelta: pendingRef.current.mouseEventsDelta,
-          keyDelta: pendingRef.current.keyEventsDelta,
-        });
-      }
+      setWfhLive({
+        isWfhEligible: true,
+        status: pendingRef.current.status,
+        activeDelta: pendingRef.current.activeSecondsDelta,
+        idleDelta: pendingRef.current.idleSecondsDelta,
+        mouseDelta: pendingRef.current.mouseEventsDelta,
+        keyDelta: pendingRef.current.keyEventsDelta,
+      });
     }, 1000);
 
     const flushHeartbeat = async () => {
