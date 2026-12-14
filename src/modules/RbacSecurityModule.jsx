@@ -25,7 +25,7 @@ const MANAGER_SPACE_ITEMS = [
   { id: 'holidays', label: 'Holidays' },
   { id: 'attendance', label: 'Attendance & Leave' },
   { id: 'tracking', label: 'Working Hours' },
-  { id: 'screentime', label: 'Screen Time (WFH)' },
+  { id: 'screentime', label: 'Screen Time' },
   { id: 'payroll', label: 'Payroll & Tax' },
   { id: 'vault', label: 'Statutory & Vault' },
   { id: 'performance', label: 'Goals & Performance' },

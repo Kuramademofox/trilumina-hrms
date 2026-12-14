@@ -64,7 +64,7 @@ const NAV_GROUPS = [
       { id: 'holidays', label: 'Holidays', icon: CalendarDays, permMod: 'attendance', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
       { id: 'attendance', label: 'Attendance & Leave', icon: CalendarClock, permMod: 'attendance', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
       { id: 'tracking', label: 'Working Hours', icon: Clock, permMod: 'tracking', activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
-      { id: 'screentime', label: 'Screen Time (WFH)', icon: Monitor, permMod: 'tracking', privilegedOnly: true, activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
+      { id: 'screentime', label: 'Screen Time', icon: Monitor, permMod: 'tracking', privilegedOnly: true, activeBg: 'bg-[#2f4550] border-l-2 border-[#c2a878]', iconBg: 'text-[#aeb7bf]' },
     ],
   },
   {
@@ -482,7 +482,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             {wfhLive?.isWfhEligible && (
               <button
                 onClick={() => navigateTo(isPrivileged ? 'screentime' : 'tracking')}
-                title="WFH Screen & Activity Monitoring is active for your Remote/Hybrid mode"
+                title={`Screen & Activity Monitoring is active (${currentUser?.workMode || 'On-Site'})`}
                 className={`hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                   wfhLive.status === 'Idle'
                     ? isDark
@@ -490,11 +490,11 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                       : 'bg-amber-50 border-amber-200 text-amber-700'
                     : isDark
                     ? 'bg-cyan-500/15 border-cyan-500/30 text-cyan-300'
-                    : 'bg-cyan-50 border-cyan-200 text-cyan-700 hover:bg-cyan-100'
+                    : 'bg-blue-50 border-blue-200 text-[#0a2342] hover:bg-blue-100'
                 }`}
               >
                 <Monitor className="w-3.5 h-3.5" />
-                <span>WFH: {wfhLive.status}</span>
+                <span>Screen: {wfhLive.status}</span>
               </button>
             )}
 

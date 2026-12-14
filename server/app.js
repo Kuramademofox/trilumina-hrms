@@ -2154,9 +2154,6 @@ app.patch('/api/timesheets/:id/approve', authMiddleware, async (req, res) => {
 app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
   const emp = await queryOne('SELECT id, work_mode FROM employees WHERE id = ?', [req.user.id]);
   if (!emp) return res.status(404).json({ error: 'Employee not found' });
-  if (!['Remote', 'Hybrid'].includes(emp.work_mode)) {
-    return res.json({ tracked: false, reason: 'On-Site work mode does not run WFH screen monitoring' });
-  }
 
   const b = req.body || {};
   const activeDelta = Math.min(120, Math.max(0, Math.round(Number(b.activeSecondsDelta) || 0)));

@@ -70,7 +70,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
 
   const todayDate = getTodayIst();
 
-  // Merge DB WFH telemetry with live unsent local browser deltas for currentUser (Owner excluded from employee list)
+  // Merge DB screen telemetry with live unsent local browser deltas for currentUser (all work modes: On-Site, Hybrid & Remote)
   const wfhRows = useMemo(() => {
     return staffEmployees
       .filter((e) => canViewTeamRecord(e.id))
@@ -83,13 +83,11 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
         const idleSec = (dbRec?.idleSeconds || 0) + (isSelf ? wfhLive.idleDelta || 0 : 0);
         const mouseCnt = (dbRec?.mouseEvents || 0) + (isSelf ? wfhLive.mouseDelta || 0 : 0);
         const keyCnt = (dbRec?.keyEvents || 0) + (isSelf ? wfhLive.keyDelta || 0 : 0);
-        const isWfh = ['Remote', 'Hybrid'].includes(emp.workMode);
+        const isWfh = true;
         const total = activeSec + idleSec;
-        const focusPct = total > 0 ? Math.round((activeSec / total) * 100) : isWfh ? 100 : 0;
+        const focusPct = total > 0 ? Math.round((activeSec / total) * 100) : 100;
         const liveStatus = isSelf
           ? wfhLive.status
-          : !isWfh
-          ? 'On-Site'
           : dbRec?.status || 'Waiting';
         return {
           emp,
@@ -103,7 +101,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
           status: liveStatus,
         };
       });
-  }, [employees, wfhActivity, wfhLive, currentUser.id, canViewTeamRecord, todayDate]);
+  }, [staffEmployees, wfhActivity, wfhLive, currentUser.id, canViewTeamRecord, todayDate]);
 
   const wfhAssignedList = wfhRows.filter((r) => r.isWfh);
   const myWfhRow = wfhRows.find((r) => r.emp.id === currentUser.id);
@@ -123,9 +121,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
       });
       await refreshData();
       notify(
-        ['Remote', 'Hybrid'].includes(nextMode)
-          ? `WFH (${nextMode}) enabled — screen activity monitoring active`
-          : `Switched to ${nextMode} mode`
+        `Switched work mode to ${nextMode === 'Remote' ? 'WFH' : nextMode} — live screen tracking remains active`
       );
     } catch (err) {
       notify(err.message, 'error');
@@ -262,24 +258,24 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
       <SectionHeader
         eyebrow={
           tab === 'wfh'
-            ? 'Remote & Hybrid Telemetry'
+            ? 'All Work Modes Telemetry'
             : isPrivileged
             ? 'Workforce Time & Productivity'
             : 'Daily Work & Duration'
         }
         title={
           tab === 'wfh'
-            ? 'WFH Screen Time Monitor'
+            ? 'Screen Time & Activity Monitor'
             : isPrivileged
             ? 'Employee Working Hours & Tasks'
             : 'Daily Work & Hours'
         }
         subtitle={
           tab === 'wfh'
-            ? 'Live mouse & keyboard screen activity tracking for Remote and Hybrid staff'
+            ? 'Live mouse & keyboard screen activity tracking for On-Site, Hybrid, and WFH staff'
             : isPrivileged
             ? 'Track each employee’s attendance hours worked, project timesheets, onboarding, and hardware assets'
-            : 'Track your daily tasks, hours worked, and WFH screen activity'
+            : 'Track your daily tasks, hours worked, and live screen activity'
         }
         actions={
           <>
@@ -302,7 +298,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
         <div className="flex flex-wrap gap-2">
           {[
             { id: 'timesheets', label: `Working Hours (${totalHours.toFixed(1)}h logged)`, icon: Clock },
-            { id: 'wfh', label: `WFH Screen Time (${wfhAssignedList.length})`, icon: Monitor },
+            { id: 'wfh', label: `Screen Time (${wfhAssignedList.length})`, icon: Monitor },
             { id: 'onboarding', label: `Onboarding (${visibleOnboarding.length})`, icon: CheckSquare },
             { id: 'assets', label: `Assets (${visibleAssets.length})`, icon: Laptop },
           ].map((t) => {
@@ -346,25 +342,17 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                   <div className="flex flex-wrap items-center gap-2">
                     <Monitor className="w-4 h-4 text-cyan-500" />
                     <span className="text-sm font-semibold">
-                      WFH Screen Time & Activity Monitor ({currentUser.workMode})
+                      Screen Time & Activity Monitor ({currentUser.workMode})
                     </span>
                     <Badge
-                      tone={
-                        !myWfhRow.isWfh
-                          ? 'neutral'
-                          : myWfhRow.status === 'Idle'
-                          ? 'amber'
-                          : 'emerald'
-                      }
+                      tone={myWfhRow.status === 'Idle' ? 'amber' : 'emerald'}
                     >
-                      {myWfhRow.isWfh ? `Live: ${myWfhRow.status}` : 'On-Site (WFH Monitor Off)'}
+                      {`Live: ${myWfhRow.status}`}
                     </Badge>
                   </div>
                   <p className="text-xs text-slate-500 flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    {myWfhRow.isWfh
-                      ? 'Measures active vs idle time via mouse & keyboard activity pulses inside PeopleOS (keystrokes & passwords are never recorded).'
-                      : 'Activates automatically when Management assigns Remote or Hybrid WFH.'}
+                    Measures active vs idle time via mouse & keyboard activity pulses across On-Site, Hybrid, and WFH (keystrokes & passwords are never recorded).
                   </p>
                 </div>
 
@@ -546,12 +534,12 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
         <div className="space-y-6">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <Card className="p-4 border-t-4 border-t-cyan-500">
-              <p className="text-xs text-slate-500">WFH / Hybrid Employees</p>
+              <p className="text-xs text-slate-500">Tracked Team Members</p>
               <p className="text-2xl font-bold mt-1">{wfhAssignedList.length}</p>
-              <p className="text-[11px] text-slate-400 mt-1">Out of {wfhRows.length} visible team members</p>
+              <p className="text-[11px] text-slate-400 mt-1">All On-Site, Hybrid & Remote staff</p>
             </Card>
             <Card className="p-4 border-t-4 border-t-emerald-500">
-              <p className="text-xs text-slate-500">Total Active WFH Time</p>
+              <p className="text-xs text-slate-500">Total Active Screen Time</p>
               <p className="text-2xl font-bold mt-1 text-emerald-500">
                 {formatScreenDuration(totalWfhActiveSec)}
               </p>
@@ -565,7 +553,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
               <p className="text-[11px] text-slate-400 mt-1">Event counts only (zero keylogging)</p>
             </Card>
             <Card className="p-4 border-t-4 border-t-fuchsia-500">
-              <p className="text-xs text-slate-500">WFH Focus Engagement</p>
+              <p className="text-xs text-slate-500">Team Focus Engagement</p>
               <p className="text-2xl font-bold mt-1 text-fuchsia-500">{avgWfhFocus}%</p>
               <p className="text-[11px] text-slate-400 mt-1">45s idle threshold detection</p>
             </Card>
@@ -574,7 +562,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <Card className="lg:col-span-5 p-6 space-y-3">
               <h3 className="text-sm font-semibold">Team Active vs Idle Screen Time</h3>
-              <p className="text-xs text-slate-500">Real-time WFH mouse/keyboard engagement ratio</p>
+              <p className="text-xs text-slate-500">Real-time mouse/keyboard engagement ratio</p>
               <DonutChart
                 size={156}
                 centerLabel="Focus"
@@ -587,8 +575,8 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
               />
             </Card>
             <Card className="lg:col-span-7 p-6 space-y-3">
-              <h3 className="text-sm font-semibold">WFH Active Minutes by Employee</h3>
-              <p className="text-xs text-slate-500">Employees with Remote or Hybrid WFH assigned</p>
+              <h3 className="text-sm font-semibold">Active Screen Minutes by Employee</h3>
+              <p className="text-xs text-slate-500">Tracked across On-Site, Hybrid, and Remote staff</p>
               <BarChart
                 height={156}
                 formatValue={(v) => `${v}m`}
@@ -607,9 +595,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
           <Card className="overflow-x-auto">
             <div className="px-6 py-4 border-b border-slate-200/60 dark:border-slate-800/60 flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-base font-semibold">Employee WFH Access & Screen Time Telemetry</h3>
+                <h3 className="text-base font-semibold">Work Mode & Live Screen Time Telemetry</h3>
                 <p className="text-xs text-slate-500">
-                  Switch any employee to Remote or Hybrid to enable live browser mouse/keyboard screen monitoring
+                  Live mouse & keyboard screen activity monitoring runs across On-Site, Hybrid, and Remote work modes
                 </p>
               </div>
               <Badge tone="sky">Live Turso Telemetry</Badge>

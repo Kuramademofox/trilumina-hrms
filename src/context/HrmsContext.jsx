@@ -366,8 +366,8 @@ export function HrmsProvider({ children }) {
     [refreshData, notify]
   );
 
-  // Global privacy-safe WFH screen activity tracker (active only for Remote / Hybrid employees)
-  const wfhEligible = Boolean(currentUser && ['Remote', 'Hybrid'].includes(currentUser.workMode));
+  // Global privacy-safe screen & activity tracker (active for all employees: On-Site, Hybrid & Remote)
+  const wfhEligible = Boolean(currentUser);
   const pendingRef = useRef({
     activeSecondsDelta: 0,
     idleSecondsDelta: 0,
