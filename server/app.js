@@ -1659,15 +1659,59 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
 });
 
 app.post('/api/attendance/regularize', authMiddleware, async (req, res) => {
-  const { date, clockIn, clockOut, note } = req.body || {};
-  const id = `ATT-${Date.now().toString().slice(-4)}`;
-  const worked = computeWorkedDuration(clockIn, clockOut);
-  await execSql(
-    'INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, req.user.id, date, clockIn, clockOut, worked, 'Studio', 'Regularized', note || 'Regularized punch']
+  const isOwner = req.user.rbacRole === 'Owner';
+  const defaultDate = getActiveShiftDateIst();
+  const defaultIn = '09:00';
+  const defaultOut = '18:00';
+  const b = req.body || {};
+
+  if (!isOwner) {
+    if (
+      (b.date && String(b.date) !== defaultDate) ||
+      (b.clockIn && String(b.clockIn) !== defaultIn) ||
+      (b.clockOut && String(b.clockOut) !== defaultOut)
+    ) {
+      return res.status(403).json({
+        error: 'Only Owner can change the date or clock-in/clock-out time on Regularize Attendance Punch',
+      });
+    }
+    if (b.employeeId && String(b.employeeId) !== req.user.id) {
+      return res.status(403).json({ error: 'Only Owner can regularize another employee’s punch' });
+    }
+  }
+
+  const targetEmpId = isOwner && b.employeeId ? String(b.employeeId) : req.user.id;
+  const date = isOwner ? String(b.date || defaultDate) : defaultDate;
+  const clockIn = isOwner ? String(b.clockIn || defaultIn) : defaultIn;
+  const clockOut = isOwner ? String(b.clockOut || defaultOut) : defaultOut;
+  const note = String(b.note || '').trim() || 'Regularized punch';
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(clockIn) || !/^\d{2}:\d{2}$/.test(clockOut)) {
+    return res.status(400).json({ error: 'Valid YYYY-MM-DD date and HH:MM clock times are required' });
+  }
+
+  const worked = computeWorkedDuration(clockIn, clockOut, true, 0);
+  const existing = await queryOne(
+    'SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? ORDER BY id DESC LIMIT 1',
+    [targetEmpId, date]
   );
-  await addAudit(`${req.user.name} (${req.user.id})`, `Regularized Attendance ${date}`, req.user.id, 'Info', req.ip);
-  return res.status(201).json({ id });
+
+  if (existing) {
+    await execSql(
+      "UPDATE attendance_logs SET clock_in = ?, clock_out = ?, hours = ?, mode = 'Studio', status = 'Regularized', note = ?, break_started_at = '', break_minutes = 0 WHERE id = ?",
+      [clockIn, clockOut, worked, note, existing.id]
+    );
+    await addAudit(`${req.user.name} (${req.user.id})`, `Regularized Attendance ${date} (${clockIn}-${clockOut}) for ${targetEmpId}`, targetEmpId, 'Info', req.ip);
+    return res.json({ id: existing.id, updated: true, hours: worked });
+  }
+
+  const id = `ATT-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
+  await execSql(
+    "INSERT INTO attendance_logs (id, employee_id, date, clock_in, clock_out, hours, mode, status, note, break_started_at, break_minutes) VALUES (?, ?, ?, ?, ?, ?, 'Studio', 'Regularized', ?, '', 0)",
+    [id, targetEmpId, date, clockIn, clockOut, worked, note]
+  );
+  await addAudit(`${req.user.name} (${req.user.id})`, `Regularized Attendance ${date} (${clockIn}-${clockOut}) for ${targetEmpId}`, targetEmpId, 'Info', req.ip);
+  return res.status(201).json({ id, updated: false, hours: worked });
 });
 
 app.post('/api/attendance/mark', authMiddleware, async (req, res) => {

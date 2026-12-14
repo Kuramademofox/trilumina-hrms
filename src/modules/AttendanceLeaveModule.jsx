@@ -89,7 +89,8 @@ export default function AttendanceLeaveModule() {
   });
 
   const [regForm, setRegForm] = useState({
-    date: addDaysIso(todayIst, -1),
+    employeeId: visibleEmployees[0]?.id || currentUser.id,
+    date: todayIst,
     clockIn: '09:00',
     clockOut: '18:00',
     note: '',
@@ -173,15 +174,34 @@ export default function AttendanceLeaveModule() {
     }
   };
 
+  const openRegularizeModal = () => {
+    setRegForm({
+      employeeId: isOwner ? visibleEmployees[0]?.id || currentUser.id : currentUser.id,
+      date: todayIst,
+      clockIn: '09:00',
+      clockOut: '18:00',
+      note: '',
+    });
+    setRegModal(true);
+  };
+
   const handleRegularize = async (e) => {
     e.preventDefault();
     try {
+      const payload = isOwner
+        ? regForm
+        : {
+            date: todayIst,
+            clockIn: '09:00',
+            clockOut: '18:00',
+            note: regForm.note,
+          };
       await api('/api/attendance/regularize', {
         method: 'POST',
-        body: JSON.stringify(regForm),
+        body: JSON.stringify(payload),
       });
       await refreshData();
-      notify(`Attendance regularized for ${regForm.date}`);
+      notify(`Attendance regularized for ${payload.date}`);
       setRegModal(false);
     } catch (err) {
       notify(err.message, 'error');
@@ -318,7 +338,7 @@ export default function AttendanceLeaveModule() {
                 <UserX className="w-4 h-4" /> Mark Absent / Status
               </Button>
             )}
-            <Button variant="secondary" onClick={() => setRegModal(true)}>
+            <Button variant="secondary" onClick={openRegularizeModal}>
               <AlertTriangle className="w-4 h-4" /> Regularize Punch
             </Button>
             <Button onClick={() => setLeaveModal(true)}>
@@ -983,36 +1003,58 @@ export default function AttendanceLeaveModule() {
         open={regModal}
         onClose={() => setRegModal(false)}
         title="Regularize Attendance Punch"
-        subtitle="Submit missed or early-call shift timestamps for approval"
+        subtitle={
+          isOwner
+            ? 'Owner controls: adjust employee, date, and shift punch timestamps'
+            : 'Submit standard shift regularization (only Owner can change date or time)'
+        }
       >
         <form onSubmit={handleRegularize} className="space-y-4">
+          {isOwner ? (
+            <SelectField
+              label="Employee"
+              value={regForm.employeeId}
+              onChange={(e) => setRegForm({ ...regForm, employeeId: e.target.value })}
+              options={staffEmployees.map((e) => ({ value: e.id, label: `${e.name} (${e.id})` }))}
+            />
+          ) : (
+            <div className="px-3 py-2 rounded-xl text-xs border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300">
+              Date, Clock In, and Clock Out are locked to today’s shift (<strong>{todayIst}</strong> • <strong>09:00 – 18:00 EST</strong>). Only an <strong>Owner</strong> can change date or time.
+            </div>
+          )}
           <InputField
-            label="Date"
+            label={isOwner ? 'Date' : 'Date (Owner Only)'}
             type="date"
             required
-            value={regForm.date}
-            onChange={(e) => setRegForm({ ...regForm, date: e.target.value })}
+            disabled={!isOwner}
+            readOnly={!isOwner}
+            value={isOwner ? regForm.date : todayIst}
+            onChange={(e) => isOwner && setRegForm({ ...regForm, date: e.target.value })}
           />
           <div className="grid grid-cols-2 gap-4">
             <InputField
-              label="Clock In"
+              label={isOwner ? 'Clock In' : 'Clock In (Owner Only)'}
               type="time"
               required
-              value={regForm.clockIn}
-              onChange={(e) => setRegForm({ ...regForm, clockIn: e.target.value })}
+              disabled={!isOwner}
+              readOnly={!isOwner}
+              value={isOwner ? regForm.clockIn : '09:00'}
+              onChange={(e) => isOwner && setRegForm({ ...regForm, clockIn: e.target.value })}
             />
             <InputField
-              label="Clock Out"
+              label={isOwner ? 'Clock Out' : 'Clock Out (Owner Only)'}
               type="time"
               required
-              value={regForm.clockOut}
-              onChange={(e) => setRegForm({ ...regForm, clockOut: e.target.value })}
+              disabled={!isOwner}
+              readOnly={!isOwner}
+              value={isOwner ? regForm.clockOut : '18:00'}
+              onChange={(e) => isOwner && setRegForm({ ...regForm, clockOut: e.target.value })}
             />
           </div>
           <InputField
             label="Reason"
             required
-            placeholder="e.g., Client deployment call from home before commute"
+            placeholder="e.g., Missed punch / system issue during shift"
             value={regForm.note}
             onChange={(e) => setRegForm({ ...regForm, note: e.target.value })}
           />

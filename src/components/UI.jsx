@@ -287,7 +287,7 @@ export function InputField({ label, className = '', ...props }) {
         </span>
       )}
       <input
-        className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 ${
+        className={`w-full px-3.5 py-2 rounded-xl border text-sm outline-none transition-all focus:ring-2 focus:ring-blue-500/25 focus:border-blue-600 disabled:opacity-60 disabled:cursor-not-allowed ${
           isDark
             ? 'bg-[#071324] border-[#1c3963] text-white placeholder:text-blue-300/45'
             : 'bg-blue-50/40 border-blue-200 text-[#0b2342] placeholder:text-slate-400 focus:bg-white'
