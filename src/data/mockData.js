@@ -738,7 +738,6 @@ export const INITIAL_PAYSLIPS = [
     },
     deductions: {
       professionalTax: 200,
-      tdsIncomeTax: 0,
     },
   },
   {
@@ -757,7 +756,6 @@ export const INITIAL_PAYSLIPS = [
     },
     deductions: {
       professionalTax: 200,
-      tdsIncomeTax: 0,
     },
   },
   {
@@ -776,7 +774,6 @@ export const INITIAL_PAYSLIPS = [
     },
     deductions: {
       professionalTax: 200,
-      tdsIncomeTax: 9625,
     },
   },
   {
@@ -795,7 +792,6 @@ export const INITIAL_PAYSLIPS = [
     },
     deductions: {
       professionalTax: 200,
-      tdsIncomeTax: 76500,
     },
   },
   {
@@ -814,7 +810,6 @@ export const INITIAL_PAYSLIPS = [
     },
     deductions: {
       professionalTax: 200,
-      tdsIncomeTax: 1850,
     },
   },
 ];

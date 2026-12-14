@@ -1870,16 +1870,8 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
       conveyanceAndLta: Math.round(monthlyGross * 0.05),
     };
 
-    const isOld = emp.statutory?.taxRegime === 'Old';
-    const decl = emp.statutory?.taxDeclaration || { sec80c: 150000, sec80d: 25000, hraExempt: 180000 };
-    const taxable = isOld
-      ? Math.max(0, annualGross - 50000 - Math.min(150000, Number(decl.sec80c || 0)) - Math.min(75000, Number(decl.sec80d || 0)) - Number(decl.hraExempt || 0))
-      : Math.max(0, annualGross - 75000);
-    const estAnnualTax = taxable > 700000 ? Math.round(taxable * 0.14) : 0;
-
     const deductions = {
       professionalTax: 200,
-      tdsIncomeTax: Math.round(estAnnualTax / 12),
       ...(lossOfPay > 0 ? { lossOfPay } : {}),
     };
 

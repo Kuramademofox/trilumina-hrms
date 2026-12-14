@@ -189,7 +189,6 @@ export default function PayrollTaxModule() {
           },
           deductions: {
             professionalTax: 200,
-            tdsIncomeTax: Math.round((effectiveCtc / 12) * 0.11),
           },
         },
       ];
@@ -315,7 +314,7 @@ export default function PayrollTaxModule() {
                 Monthly Payroll Generator
               </h2>
               <p className={`text-xs mt-1 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-                Generates itemized Basic/HRA/Allowances, Telangana PT, TDS, and <strong>4.55%/day LOP</strong> for{' '}
+                Generates itemized Basic/HRA/Allowances, Telangana Professional Tax (₹200 only), and <strong>4.55%/day LOP</strong> for{' '}
                 <strong>{staffEmployees.length} active employees</strong> across{' '}
                 <strong>{totalLopDays} LOP day(s)</strong> (AB &amp; L; weekends, US holidays &amp; 1 Paid Leave incur 0%).
               </p>
@@ -582,7 +581,6 @@ export default function PayrollTaxModule() {
                   formatValue={(v) => formatINR(v)}
                   data={[
                     { label: 'Net Take-Home', value: latestNet, color: '#10b981' },
-                    { label: 'TDS Income Tax', value: latestSlip.deductions.tdsIncomeTax, color: '#f59e0b' },
                     {
                       label: 'Professional Tax',
                       value: latestSlip.deductions.professionalTax || 0,
@@ -775,10 +773,6 @@ export default function PayrollTaxModule() {
                 <span>Annual Tax + Cess (4%)</span>
                 <span className="text-indigo-500">{formatINR(newSim.totalTax)}</span>
               </div>
-              <div className="flex justify-between text-zinc-400">
-                <span>Est. Monthly TDS</span>
-                <span>{formatINR(newSim.totalTax / 12)}/mo</span>
-              </div>
             </div>
           </div>
 
@@ -801,10 +795,6 @@ export default function PayrollTaxModule() {
               <div className="flex justify-between pt-2 border-t border-zinc-800/40 font-bold text-sm">
                 <span>Annual Tax + Cess (4%)</span>
                 <span className="text-violet-500">{formatINR(oldSim.totalTax)}</span>
-              </div>
-              <div className="flex justify-between text-zinc-400">
-                <span>Est. Monthly TDS</span>
-                <span>{formatINR(oldSim.totalTax / 12)}/mo</span>
               </div>
             </div>
           </div>
@@ -855,7 +845,6 @@ export default function PayrollTaxModule() {
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-rose-400 mb-3">Deductions</h4>
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between"><span>Telangana Professional Tax</span><span>{formatINR(activeSlip.deductions.professionalTax)}</span></div>
-                  <div className="flex justify-between"><span>Income Tax (TDS)</span><span>{formatINR(activeSlip.deductions.tdsIncomeTax)}</span></div>
                   {Number(activeSlip.deductions.lossOfPay || 0) > 0 && (
                     <div className="flex justify-between text-rose-500 font-medium">
                       <span>Loss of Pay (LOP {activeSlip.lopDays}d @ 4.55%/d)</span>
@@ -902,7 +891,7 @@ export default function PayrollTaxModule() {
         open={runModal}
         onClose={() => setRunModal(false)}
         title="Run Monthly Payroll Batch"
-        subtitle="Calculates Basic/HRA/Allowances, Telangana PT, TDS and deducts 4.55% per LOP day for unexcused absences (0% deduction for weekends & late logins)"
+        subtitle="Calculates Basic/HRA/Allowances, Telangana Professional Tax (₹200 only) and deducts 4.55% per LOP day for unexcused absences (0% deduction for weekends & late logins)"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleRunPayroll} className="space-y-4">
