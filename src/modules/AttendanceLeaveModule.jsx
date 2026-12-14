@@ -123,6 +123,8 @@ export default function AttendanceLeaveModule() {
 
   const filteredSummary = useMemo(() => summarizeLogs(filteredLogs), [filteredLogs]);
 
+  const holidaySet = useMemo(() => new Set((holidays || []).map((h) => h.date)), [holidays]);
+
   const employeeSummary = useMemo(() => {
     return visibleEmployees.map((emp) => {
       const logs = visibleLogs.filter((l) => l.employeeId === emp.id);
@@ -130,18 +132,18 @@ export default function AttendanceLeaveModule() {
       const grace = logs.filter((l) => l.status === 'Present (Grace)').length;
       const late = logs.filter((l) => l.status === 'Late').length;
       const onLeave = logs.filter((l) => ['On Leave', 'Paid Leave', 'Leave', 'Normal Leave'].includes(l.status)).length;
-      const absent = logs.filter((l) => l.status === 'Absent' && !isWeekendIso(l.date)).length;
+      const absent = logs.filter((l) => l.status === 'Absent' && !isWeekendIso(l.date) && !holidaySet.has(l.date)).length;
       return { emp, present, grace, late, onLeave, absent, total: logs.length };
     });
-  }, [visibleEmployees, visibleLogs]);
+  }, [visibleEmployees, visibleLogs, holidaySet]);
 
-  const totalAbsentCount = visibleLogs.filter((l) => l.status === 'Absent' && !isWeekendIso(l.date)).length;
+  const totalAbsentCount = visibleLogs.filter((l) => l.status === 'Absent' && !isWeekendIso(l.date) && !holidaySet.has(l.date)).length;
 
   const handleApplyLeave = async (e) => {
     e.preventDefault();
-    const diffDays = countWorkingDaysIso(leaveForm.from, leaveForm.to);
+    const diffDays = countWorkingDaysIso(leaveForm.from, leaveForm.to, holidaySet);
     if (diffDays <= 0) {
-      notify('Selected dates fall only on exempted weekends (Sat/Sun)', 'error');
+      notify('Selected dates fall only on exempted weekends (Sat/Sun) or public holidays', 'error');
       return;
     }
     try {
@@ -150,7 +152,7 @@ export default function AttendanceLeaveModule() {
         body: JSON.stringify({ ...leaveForm, days: diffDays }),
       });
       await refreshData();
-      notify(`Leave request ${res.id} submitted (${diffDays} working day(s), weekends exempted)`);
+      notify(`Leave request ${res.id} submitted (${diffDays} working day(s), weekends & holidays exempted)`);
       setLeaveModal(false);
       setLeaveForm({ type: 'Casual Leave', from: '2026-12-16', to: '2026-12-17', reason: '' });
     } catch (err) {
@@ -308,7 +310,7 @@ export default function AttendanceLeaveModule() {
       <SectionHeader
         eyebrow="Time, Absence & Holidays"
         title="Attendance, Absenteeism & Holidays"
-        subtitle="Evening Shift: 07:30 PM – 04:30 AM IST • 15m grace (≤ 07:45 PM), 1h lunch & weekends exempted • Early logout needs Manager/Owner approval"
+        subtitle="Evening Shift: 07:30 PM – 04:30 AM IST • 15m grace (≤ 07:45 PM), 1h lunch, weekends & holidays exempted • Early logout needs Manager/Owner approval"
         actions={
           <>
             {isPrivileged && (

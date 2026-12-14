@@ -300,6 +300,26 @@ function isWeekendIso(dateStr) {
   return dow === 0 || dow === 6;
 }
 
+async function getHolidaySet() {
+  const holidayRows = await queryAll('SELECT date FROM holidays');
+  return new Set(holidayRows.map((h) => h.date));
+}
+
+function getWorkingDatesBetween(fromStr, toStr, holidaySet) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromStr || '') || !/^\d{4}-\d{2}-\d{2}$/.test(toStr || '')) {
+    return [];
+  }
+  const start = new Date(`${fromStr}T00:00:00Z`);
+  const end = new Date(`${toStr}T00:00:00Z`);
+  if (end < start) return [];
+  const dates = [];
+  for (const cur = new Date(start); cur <= end; cur.setUTCDate(cur.getUTCDate() + 1)) {
+    const iso = cur.toISOString().slice(0, 10);
+    if (!isWeekendIso(iso) && !holidaySet.has(iso)) dates.push(iso);
+  }
+  return dates;
+}
+
 function toMins(hhmm) {
   if (!hhmm || !hhmm.includes(':')) return null;
   const [h, m] = hhmm.split(':').map(Number);
@@ -341,8 +361,7 @@ async function syncMissedCheckinsAsLeave(force = false, customEndIso = null) {
   const activeStaff = await queryAll(
     "SELECT id, join_date FROM employees WHERE is_active = 1 AND rbac_role != 'Owner'"
   );
-  const holidayRows = await queryAll('SELECT date FROM holidays');
-  const holidaySet = new Set(holidayRows.map((h) => h.date));
+  const holidaySet = await getHolidaySet();
   const attRows = await queryAll(
     'SELECT employee_id, date FROM attendance_logs WHERE date >= ? AND date <= ?',
     [AUTO_LEAVE_POLICY_START, endIso]
@@ -449,10 +468,18 @@ async function upsertAttendanceEntry({
   actorId,
   ip,
 }) {
-  if (['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave', 'Paid Leave', 'On Leave'].includes(status) && isWeekendIso(date)) {
-    const err = new Error('Weekends (Saturday & Sunday) are exempted and cannot be marked Absent or Leave');
-    err.status = 400;
-    throw err;
+  if (['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave', 'Paid Leave', 'On Leave'].includes(status)) {
+    if (isWeekendIso(date)) {
+      const err = new Error('Weekends (Saturday & Sunday) are exempted and cannot be marked Absent or Leave');
+      err.status = 400;
+      throw err;
+    }
+    const holidaySet = await getHolidaySet();
+    if (holidaySet.has(date)) {
+      const err = new Error('Public & declared holidays are exempted and cannot be marked Absent or Leave');
+      err.status = 400;
+      throw err;
+    }
   }
   if (status === 'Paid Leave') {
     await assertPaidLeaveQuota(employeeId, date);
@@ -1636,14 +1663,19 @@ app.delete('/api/holidays/:id', authMiddleware, async (req, res) => {
 });
 
 app.post('/api/leaves', authMiddleware, async (req, res) => {
-  const { type, from, to, days, reason } = req.body || {};
+  const { type, from, to, reason } = req.body || {};
+  const holidaySet = await getHolidaySet();
+  const workingDates = getWorkingDatesBetween(from, to || from, holidaySet);
+  if (workingDates.length === 0) {
+    return res.status(400).json({ error: 'Selected dates fall only on exempted weekends (Sat/Sun) or public holidays' });
+  }
   const id = `LR-${Math.floor(500 + Math.random() * 499)}`;
   await execSql(
     'INSERT INTO leave_requests (id, employee_id, type, from_date, to_date, days, reason, status, applied_on, approver_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [id, req.user.id, type, from, to, Number(days) || 1, reason || 'Time off', 'Pending', getIstDate(), req.user.managerId || 'TRI-001']
+    [id, req.user.id, type, from, to || from, workingDates.length, reason || 'Time off', 'Pending', getIstDate(), req.user.managerId || 'TRI-001']
   );
-  await addAudit(`${req.user.name} (${req.user.id})`, `Applied ${type} (${days}d)`, id, 'Info', req.ip);
-  return res.status(201).json({ id });
+  await addAudit(`${req.user.name} (${req.user.id})`, `Applied ${type} (${workingDates.length}d)`, id, 'Info', req.ip);
+  return res.status(201).json({ id, days: workingDates.length });
 });
 
 app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
@@ -1664,16 +1696,10 @@ app.patch('/api/leaves/:id', authMiddleware, async (req, res) => {
   const leaveCategory = req.body.leaveCategory === 'Paid Leave' ? 'Paid Leave' : 'Leave';
 
   if (nextAction === 'Approved' && !String(existing.status || '').startsWith('Approved')) {
-    // Gather working weekdays from from_date to to_date (weekends exempted)
-    const workingDates = [];
-    const start = new Date(`${existing.from_date}T00:00:00Z`);
-    const end = new Date(`${existing.to_date}T00:00:00Z`);
-    for (const cur = new Date(start); cur <= end; cur.setUTCDate(cur.getUTCDate() + 1)) {
-      const iso = cur.toISOString().slice(0, 10);
-      if (!isWeekendIso(iso)) workingDates.push(iso);
-    }
+    const holidaySet = await getHolidaySet();
+    const workingDates = getWorkingDatesBetween(existing.from_date, existing.to_date, holidaySet);
     if (workingDates.length === 0) {
-      return res.status(400).json({ error: 'Leave range only spans exempted weekends' });
+      return res.status(400).json({ error: 'Leave range only spans exempted weekends or public holidays' });
     }
 
     if (leaveCategory === 'Paid Leave') {
@@ -1832,16 +1858,29 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
   let generatedCount = 0;
 
   const LOP_PCT_PER_DAY = 4.55;
-  const WORKING_DAYS_PER_MONTH = 22;
+  const holidaySet = await getHolidaySet();
+  let WORKING_DAYS_PER_MONTH = 22;
+  if (/^\d{4}-\d{2}$/.test(monthPrefix)) {
+    const [yr, mo] = monthPrefix.split('-').map(Number);
+    const totalDays = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+    let count = 0;
+    for (let day = 1; day <= totalDays; day++) {
+      const iso = `${monthPrefix}-${String(day).padStart(2, '0')}`;
+      if (!isWeekendIso(iso) && !holidaySet.has(iso)) count += 1;
+    }
+    if (count > 0) WORKING_DAYS_PER_MONTH = count;
+  }
 
   for (const row of activeEmps) {
     const emp = mapEmployee(row);
-    // Paid Leave (PL, max 1/mo), Weekends, Holidays & Late logins incur 0% deduction; Absent (AB), Normal Leave (L) & Approved Early Logouts deduct LOP
+    // Paid Leave (PL, max 1/mo), Weekends, Holidays & Late logins incur 0% deduction; Absent (AB), Normal Leave (L) & Approved Early Logouts on working days deduct LOP
     const absRows = await queryAll(
       "SELECT date FROM attendance_logs WHERE employee_id = ? AND status IN ('Absent', 'Leave', 'Normal Leave', 'Unpaid Leave') AND date LIKE ?",
       [emp.id, `${monthPrefix}%`]
     );
-    const absWorkingDates = new Set(absRows.map((r) => r.date).filter((d) => !isWeekendIso(d)));
+    const absWorkingDates = new Set(
+      absRows.map((r) => r.date).filter((d) => !isWeekendIso(d) && !holidaySet.has(d))
+    );
     const earlyRows = await queryAll(
       "SELECT shift_date, deduction_pct FROM early_logout_requests WHERE employee_id = ? AND status = 'Approved' AND shift_date LIKE ?",
       [emp.id, `${monthPrefix}%`]
@@ -1849,7 +1888,12 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
     let earlyLopPct = 0;
     let earlyCountedDays = 0;
     for (const er of earlyRows) {
-      if (!absWorkingDates.has(er.shift_date) && Number(er.deduction_pct || 0) > 0) {
+      if (
+        !absWorkingDates.has(er.shift_date) &&
+        !isWeekendIso(er.shift_date) &&
+        !holidaySet.has(er.shift_date) &&
+        Number(er.deduction_pct || 0) > 0
+      ) {
         earlyLopPct += Number(er.deduction_pct || 0);
         earlyCountedDays += 1;
       }

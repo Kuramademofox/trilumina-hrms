@@ -57,6 +57,7 @@ export default function PayrollTaxModule() {
     staffEmployees,
     attendanceLogs,
     earlyLogoutRequests,
+    holidays,
     isOwner,
     canViewSalaries,
     canEditPayroll,
@@ -94,12 +95,15 @@ export default function PayrollTaxModule() {
     ? runForm.payDate.slice(0, 7)
     : getMonthEndIsoIst().slice(0, 7);
 
+  const holidaySet = useMemo(() => new Set((holidays || []).map((h) => h.date)), [holidays]);
+
   const getEmpLopSummary = (empId) => {
     const absDates = new Set(
       attendanceLogs
         .filter((a) => {
           if (a.employeeId !== empId || !String(a.date).startsWith(payMonthPrefix)) return false;
           if (!['Absent', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(a.status)) return false;
+          if (holidaySet.has(a.date)) return false;
           const dow = new Date(`${a.date}T00:00:00Z`).getUTCDay();
           return dow !== 0 && dow !== 6;
         })
@@ -108,11 +112,17 @@ export default function PayrollTaxModule() {
     let earlyPct = 0;
     let earlyDays = 0;
     (earlyLogoutRequests || []).forEach((er) => {
+      const erDow = /^\d{4}-\d{2}-\d{2}$/.test(er.shiftDate || '')
+        ? new Date(`${er.shiftDate}T00:00:00Z`).getUTCDay()
+        : -1;
       if (
         er.employeeId === empId &&
         er.status === 'Approved' &&
         String(er.shiftDate).startsWith(payMonthPrefix) &&
         !absDates.has(er.shiftDate) &&
+        erDow !== 0 &&
+        erDow !== 6 &&
+        !holidaySet.has(er.shiftDate) &&
         Number(er.deductionPct || 0) > 0
       ) {
         earlyPct += Number(er.deductionPct || 0);

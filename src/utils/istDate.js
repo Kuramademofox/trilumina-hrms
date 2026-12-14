@@ -40,10 +40,14 @@ export function isWeekendIso(dateStr) {
   return dow === 0 || dow === 6; // Sunday or Saturday
 }
 
-export function countWorkingDaysIso(fromStr, toStr) {
+export function countWorkingDaysIso(fromStr, toStr, holidays = []) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(fromStr || '') || !/^\d{4}-\d{2}-\d{2}$/.test(toStr || '')) {
     return 1;
   }
+  const holidaySet =
+    holidays instanceof Set
+      ? holidays
+      : new Set((holidays || []).map((h) => (typeof h === 'string' ? h : h?.date)).filter(Boolean));
   const start = new Date(`${fromStr}T00:00:00Z`);
   const end = new Date(`${toStr}T00:00:00Z`);
   if (end < start) return 0;
@@ -51,7 +55,8 @@ export function countWorkingDaysIso(fromStr, toStr) {
   const cur = new Date(start);
   while (cur <= end) {
     const dow = cur.getUTCDay();
-    if (dow !== 0 && dow !== 6) working += 1;
+    const iso = cur.toISOString().slice(0, 10);
+    if (dow !== 0 && dow !== 6 && !holidaySet.has(iso)) working += 1;
     cur.setUTCDate(cur.getUTCDate() + 1);
   }
   return working;
