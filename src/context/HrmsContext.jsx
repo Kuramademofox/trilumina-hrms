@@ -140,7 +140,7 @@ export function HrmsProvider({ children }) {
     setAuditLogs(data.auditLogs || []);
     setLastSyncedAt(
       new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Kolkata',
+        timeZone: 'Etc/GMT+5',
         hour: '2-digit',
         minute: '2-digit',
         second: '2-digit',
@@ -332,7 +332,7 @@ export function HrmsProvider({ children }) {
   const todayLogs = attendanceLogs.filter(
     (a) => a.employeeId === currentUser?.id && a.date === todayIst
   );
-  // Also preserve active overnight shifts (19:30 PM -> 04:30 AM) across midnight
+  // Open shift tracking (09:00 AM - 06:00 PM EST / 7:30 PM - 4:30 AM IST)
   const openShiftLog = attendanceLogs.find((a) => a.employeeId === currentUser?.id && a.clockOut === '—') || null;
   const todayShiftLog = openShiftLog || todayLogs[0] || null;
   const clockedInToday = Boolean(openShiftLog);
@@ -349,14 +349,14 @@ export function HrmsProvider({ children }) {
       });
       await refreshData();
       if (action === 'in') {
-        notify(`Clocked in at ${res.clockInTime} IST (${res.status})`);
+        notify(`Clocked in at ${res.clockInTime} EST (${res.status})`);
       } else if (action === 'break_start') {
-        notify(`Break started at ${res.breakStartedAt} IST (shift paused)`);
+        notify(`Break started at ${res.breakStartedAt} EST (shift paused)`);
       } else if (action === 'break_end') {
-        notify(`Resumed work at ${res.resumedAt} IST • Total break: ${res.totalBreakMinutes}m`);
+        notify(`Resumed work at ${res.resumedAt} EST • Total break: ${res.totalBreakMinutes}m`);
       } else {
         notify(
-          `Shift ended at ${res.clockOutTime} IST • Net worked: ${res.worked}${
+          `Shift ended at ${res.clockOutTime} EST • Net worked: ${res.worked}${
             res.lunchExempted ? ' (1h lunch exempted)' : ''
           }`
         );
@@ -366,7 +366,7 @@ export function HrmsProvider({ children }) {
     [refreshData, notify]
   );
 
-  // Global privacy-safe screen & activity tracker (scheduled to start 2026-12-15 IST across On-Site, Hybrid & Remote)
+  // Global privacy-safe screen & activity tracker (scheduled to start 2026-12-15 EST across On-Site, Hybrid & Remote)
   const wfhEligible = Boolean(currentUser && todayIst >= '2026-12-15');
   const pendingRef = useRef({
     activeSecondsDelta: 0,

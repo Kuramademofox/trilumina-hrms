@@ -185,8 +185,8 @@ function downloadDetailedPunchesCsv(monthLabel, detailedLogs) {
     'Department',
     'Sheet Code',
     'Status',
-    'Clock In (IST)',
-    'Clock Out (IST)',
+    'Clock In (EST)',
+    'Clock Out (EST)',
     'Break',
     'Net Hours (ex-1h Lunch)',
     'Work Mode',
@@ -231,7 +231,7 @@ export default function OwnerAttendanceSheet() {
   const [empFilter, setEmpFilter] = useState('ALL');
   const [showCellTimes, setShowCellTimes] = useState(true);
   const [comments, setComments] = useState(
-    '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), WKD (Weekend), H (US Holiday).\n• No Check-In on a working shift (07:30 PM – 04:30 AM) automatically marks the day as Leave (L — 4.55% LOP).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.'
+    '• Attendance markers: P (Present), AB (Absent), PL (Paid Leave — max 1/month), L (Normal Leave), WKD (Weekend), H (US Holiday).\n• No Check-In on a working shift (09:00 AM – 06:00 PM EST / 7:30 PM – 4:30 AM IST) automatically marks the day as Leave (L — 4.55% LOP).\n• Only Owners decide whether an employee leave is Paid Leave (PL) or Normal Leave (L).\n• Weekends (Sat–Sun) and 1-hour daily lunch break are exempted.'
   );
   const [editModal, setEditModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -240,8 +240,8 @@ export default function OwnerAttendanceSheet() {
     employeeName: '',
     date: '',
     status: 'Present',
-    clockIn: '19:30',
-    clockOut: '04:30',
+    clockIn: '09:00',
+    clockOut: '18:00',
     note: '',
     breakLabel: '—',
     hoursLabel: '—',
@@ -392,8 +392,8 @@ export default function OwnerAttendanceSheet() {
       employeeName: emp.name,
       date: cell.date,
       status: normalizedStatus,
-      clockIn: log?.clockIn && log.clockIn !== '—' ? log.clockIn : '19:30',
-      clockOut: log?.clockOut && log.clockOut !== '—' ? log.clockOut : '04:30',
+      clockIn: log?.clockIn && log.clockIn !== '—' ? log.clockIn : '09:00',
+      clockOut: log?.clockOut && log.clockOut !== '—' ? log.clockOut : '18:00',
       note: log?.note || '',
       breakLabel: formatBreakLabel(log),
       hoursLabel: log?.hours || '—',
@@ -921,13 +921,13 @@ export default function OwnerAttendanceSheet() {
           {cellForm.status === 'Present' && (
             <div className="grid grid-cols-2 gap-3">
               <InputField
-                label="Clock In (IST)"
+                label="Clock In (EST)"
                 type="time"
                 value={cellForm.clockIn}
                 onChange={(e) => setCellForm({ ...cellForm, clockIn: e.target.value })}
               />
               <InputField
-                label="Clock Out (IST)"
+                label="Clock Out (EST)"
                 type="time"
                 value={cellForm.clockOut}
                 onChange={(e) => setCellForm({ ...cellForm, clockOut: e.target.value })}

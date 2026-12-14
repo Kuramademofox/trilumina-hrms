@@ -260,22 +260,24 @@ function redactPrivateInfo(emp, { showPersonal = false, showSalary = false } = {
   };
 }
 
+const EST_OFFSET_MS = 5 * 60 * 60 * 1000; // Fixed US Eastern Standard Time (UTC-5) — matches 7:30 PM – 4:30 AM IST
+
+function toEstDateObj(dt = new Date()) {
+  return new Date(dt.getTime() - EST_OFFSET_MS);
+}
+
 function getIstDate(dt = new Date()) {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(dt);
+  return toEstDateObj(dt).toISOString().slice(0, 10);
 }
 
 function getIstTime(dt = new Date()) {
-  return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Asia/Kolkata',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(dt);
+  const est = toEstDateObj(dt);
+  return `${String(est.getUTCHours()).padStart(2, '0')}:${String(est.getUTCMinutes()).padStart(2, '0')}`;
+}
+
+function getIstSecTime(dt = new Date()) {
+  const est = toEstDateObj(dt);
+  return `${String(est.getUTCHours()).padStart(2, '0')}:${String(est.getUTCMinutes()).padStart(2, '0')}:${String(est.getUTCSeconds()).padStart(2, '0')}`;
 }
 
 function getIstDateTime(dt = new Date()) {
@@ -289,10 +291,10 @@ function addDaysIst(days) {
 
 function getIstMonthLabel(dt = new Date()) {
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: 'UTC',
     month: 'long',
     year: 'numeric',
-  }).format(dt);
+  }).format(toEstDateObj(dt));
 }
 
 function isWeekendIso(dateStr) {
@@ -328,9 +330,9 @@ function toMins(hhmm) {
   return h * 60 + m;
 }
 
-const SHIFT_START_REL_MINS = 19 * 60 + 30; // 19:30 (7:30 PM IST)
-const SHIFT_GRACE_END_REL_MINS = SHIFT_START_REL_MINS + 15; // 19:45 (7:45 PM IST)
-const SHIFT_END_REL_MINS = 28 * 60 + 30; // 04:30 AM IST next day (1440 + 270)
+const SHIFT_START_REL_MINS = 9 * 60; // 09:00 AM EST (= 07:30 PM IST)
+const SHIFT_GRACE_END_REL_MINS = SHIFT_START_REL_MINS + 15; // 09:15 AM EST (= 07:45 PM IST)
+const SHIFT_END_REL_MINS = 18 * 60; // 06:00 PM EST (= 04:30 AM IST next day)
 const SHIFT_SPAN_MINS = 540; // 9h gross (8h net ex-1h lunch)
 const AUTO_LEAVE_POLICY_START = '2026-12-15';
 const SCREEN_TRACKING_START = '2026-12-15';
@@ -338,13 +340,12 @@ let lastMissedSyncAt = 0;
 
 function getLastCompletedShiftDateIst() {
   const nowMins = toMins(getIstTime()) ?? 0;
-  // Overnight shift closes at 04:30 AM (270m) next day
-  return nowMins >= 270 ? addDaysIst(-1) : addDaysIst(-2);
+  // Day shift in EST closes at 06:00 PM EST (1080m)
+  return nowMins >= SHIFT_END_REL_MINS ? getIstDate() : addDaysIst(-1);
 }
 
 function getActiveShiftDateIst() {
-  const nowMins = toMins(getIstTime()) ?? 0;
-  return nowMins < 270 ? addDaysIst(-1) : getIstDate();
+  return getIstDate();
 }
 
 async function syncMissedCheckinsAsLeave(force = false, customEndIso = null) {
@@ -398,10 +399,7 @@ async function syncMissedCheckinsAsLeave(force = false, customEndIso = null) {
 }
 
 function toShiftRelMins(hhmm) {
-  const m = toMins(hhmm);
-  if (m === null) return null;
-  // Morning hours (00:00 - 11:59) belong to the overnight tail of a 7:30 PM shift
-  return m < 720 ? m + 1440 : m;
+  return toMins(hhmm);
 }
 
 function diffOvernightMins(startStr, endStr) {
@@ -489,8 +487,8 @@ async function upsertAttendanceEntry({
   const isNonWorkingStatus = ['Absent', 'On Leave', 'Paid Leave', 'Leave', 'Normal Leave', 'Unpaid Leave'].includes(status);
   const cIn = isNonWorkingStatus
     ? '—'
-    : clockIn || (status === 'Late' ? '20:05' : status === 'Present (Grace)' ? '19:38' : '19:30');
-  const cOut = isNonWorkingStatus ? '—' : clockOut || '04:30';
+    : clockIn || (status === 'Late' ? '09:35' : status === 'Present (Grace)' ? '09:08' : '09:00');
+  const cOut = isNonWorkingStatus ? '—' : clockOut || '18:00';
   const hrs = isNonWorkingStatus ? '0h 00m' : computeWorkedDuration(cIn, cOut, true);
   const modeVal =
     status === 'Absent'
@@ -525,7 +523,7 @@ async function upsertAttendanceEntry({
 }
 
 async function addAudit(actor, action, target, severity = 'Info', ip = '127.0.0.1') {
-  const stamp = `${getIstDateTime()} IST`;
+  const stamp = `${getIstDateTime()} EST`;
   const id = `AUD-${Date.now().toString(36)}-${Math.floor(1000 + Math.random() * 8999)}`;
   await execSql(
     'INSERT INTO audit_logs (id, timestamp, actor, action, target, severity, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
@@ -1452,10 +1450,10 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
     const status = computeAttendanceStatus(nowStr);
     const note =
       status === 'Present (Grace)'
-        ? 'Within 15m grace (≤ 07:45 PM) • 1h lunch exempted'
+        ? 'Within 15m grace (≤ 09:15 AM EST) • 1h lunch exempted'
         : status === 'Late'
-        ? 'Clock-in past 07:45 PM grace (₹0 deduction)'
-        : 'On-time Clock-In (Shift 07:30 PM – 04:30 AM)';
+        ? 'Clock-in past 09:15 AM EST grace (₹0 deduction)'
+        : 'On-time Clock-In (Shift 09:00 AM – 06:00 PM EST)';
     const autoMarked = await queryOne(
       "SELECT id FROM attendance_logs WHERE employee_id = ? AND date = ? AND mode = 'No Check-In' LIMIT 1",
       [req.user.id, today]
@@ -1483,7 +1481,7 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
     );
     if (!openLog) return res.status(400).json({ error: 'Clock in first before starting a break' });
     if (openLog.break_started_at) {
-      return res.status(409).json({ error: `Already on break since ${openLog.break_started_at} IST` });
+      return res.status(409).json({ error: `Already on break since ${openLog.break_started_at} EST` });
     }
     await execSql("UPDATE attendance_logs SET break_started_at = ?, hours = 'On Break' WHERE id = ?", [
       nowStr,
@@ -1527,7 +1525,7 @@ app.post('/api/attendance/clock', authMiddleware, async (req, res) => {
       );
       if (!approvedEarly && req.user.rbacRole !== 'Owner') {
         return res.status(403).json({
-          error: 'Early logout before 04:30 AM IST requires Manager or Owner approval. Submit an Early Logout Request first (with salary deduction upon approval).',
+          error: 'Early logout before 06:00 PM EST (04:30 AM IST) requires Manager or Owner approval. Submit an Early Logout Request first (with salary deduction upon approval).',
           requiresEarlyLogoutApproval: true,
           shiftDate: openLog.date,
           attendanceId: openLog.id,
@@ -1836,7 +1834,7 @@ app.post('/api/early-logout-requests', authMiddleware, async (req, res) => {
   );
   await addAudit(
     `${req.user.name} (${req.user.id})`,
-    `Requested Early Logout for ${shiftDate} at ${requestedTime} IST`,
+    `Requested Early Logout for ${shiftDate} at ${requestedTime} EST`,
     id,
     'Info',
     req.ip
@@ -2269,13 +2267,7 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
   const today = getActiveShiftDateIst();
   const now = new Date();
   const nowMs = Date.now();
-  const timeIst = now.toLocaleTimeString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    hour12: false,
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
+  const timeIst = getIstSecTime(now);
   const rowId = `WFH-${today}-${req.user.id}`;
   const activeApp = String(b.activeApp || (trackerSource === 'PC Agent' ? 'Desktop' : 'Chrome Tab')).slice(0, 60);
   const windowTitle = String(b.windowTitle || '').slice(0, 140);

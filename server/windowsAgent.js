@@ -187,7 +187,7 @@ $miClockIn = $menu.Items.Add('Clock In')
 $miClockIn.Add_Click({
   try {
     $r = Invoke-Api 'POST' '/api/attendance/clock' @{ action = 'in' } $token
-    $notifyIcon.ShowBalloonTip(3000, 'Trilumina Clock-In', "Clocked in at $($r.clockInTime) IST", [System.Windows.Forms.ToolTipIcon]::Info)
+    $notifyIcon.ShowBalloonTip(3000, 'Trilumina Clock-In', "Clocked in at $($r.clockInTime) EST", [System.Windows.Forms.ToolTipIcon]::Info)
   } catch {
     $notifyIcon.ShowBalloonTip(3000, 'Trilumina', $_.Exception.Message, [System.Windows.Forms.ToolTipIcon]::Warning)
   }

@@ -90,8 +90,8 @@ export default function AttendanceLeaveModule() {
 
   const [regForm, setRegForm] = useState({
     date: addDaysIso(todayIst, -1),
-    clockIn: '19:30',
-    clockOut: '04:30',
+    clockIn: '09:00',
+    clockOut: '18:00',
     note: '',
   });
 
@@ -310,7 +310,7 @@ export default function AttendanceLeaveModule() {
       <SectionHeader
         eyebrow="Time, Absence & Holidays"
         title="Attendance, Absenteeism & Holidays"
-        subtitle="Evening Shift: 07:30 PM – 04:30 AM IST • 15m grace (≤ 07:45 PM), 1h lunch, weekends & holidays exempted • Early logout needs Manager/Owner approval"
+        subtitle="Shift: 09:00 AM – 06:00 PM EST (7:30 PM – 4:30 AM IST) • 15m grace (≤ 09:15 AM EST), 1h lunch, weekends & holidays exempted • Early logout needs Manager/Owner approval"
         actions={
           <>
             {isPrivileged && (
@@ -338,15 +338,15 @@ export default function AttendanceLeaveModule() {
               </p>
               <h3 className="text-xl font-bold mt-1">
                 {onBreakToday
-                  ? `On Break since ${breakStartedAt} IST`
+                  ? `On Break since ${breakStartedAt} EST`
                   : clockedInToday
-                  ? `Active since ${clockInTime} IST`
+                  ? `Active since ${clockInTime} EST`
                   : shiftCompletedToday
-                  ? `${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} IST`
+                  ? `${todayShiftLog.clockIn} – ${todayShiftLog.clockOut} EST`
                   : 'Not Clocked In'}
               </h3>
               <p className="text-xs text-zinc-400 mt-1">
-                Shift: 07:30 PM – 04:30 AM IST • <strong>15m Grace (≤ 07:45 PM)</strong> • <strong>No Check-In = Leave (L)</strong>
+                Shift: 09:00 AM – 06:00 PM EST (7:30 PM – 4:30 AM IST) • <strong>15m Grace (≤ 09:15 AM EST)</strong> • <strong>No Check-In = Leave (L)</strong>
               </p>
             </div>
             <Clock className="w-6 h-6 text-indigo-500" />
@@ -795,14 +795,14 @@ export default function AttendanceLeaveModule() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-slate-500">
-              Regular shift runs <strong>07:30 PM – 04:30 AM IST</strong>. Logging out before 04:30 AM requires Manager or Owner approval and applies a salary deduction.
+              Regular shift runs <strong>09:00 AM – 06:00 PM EST (7:30 PM – 4:30 AM IST)</strong>. Logging out before 06:00 PM EST requires Manager or Owner approval and applies a salary deduction.
             </p>
             {clockedInToday && (
               <Button
                 size="sm"
                 onClick={() => {
                   setEarlyForm({
-                    requestedTime: '02:00',
+                    requestedTime: '15:30',
                     shiftDate: todayShiftLog?.date || todayIst,
                     reason: '',
                   });
@@ -828,7 +828,7 @@ export default function AttendanceLeaveModule() {
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-semibold text-sm">{emp?.name || req.employeeId}</span>
-                        <Badge tone="sky">Shift {req.shiftDate} • Logout {req.requestedTime} IST</Badge>
+                        <Badge tone="sky">Shift {req.shiftDate} • Logout {req.requestedTime} EST</Badge>
                         <Badge
                           tone={
                             req.status === 'Approved'
@@ -1124,7 +1124,7 @@ export default function AttendanceLeaveModule() {
         open={earlyModal}
         onClose={() => setEarlyModal(false)}
         title="Request Early Logout"
-        subtitle="Evening shift is 07:30 PM – 04:30 AM IST • Manager or Owner approval required & triggers salary deduction"
+        subtitle="Shift is 09:00 AM – 06:00 PM EST (7:30 PM – 4:30 AM IST) • Manager or Owner approval required & triggers salary deduction"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleEarlyLogoutSubmit} className="space-y-4">
@@ -1139,7 +1139,7 @@ export default function AttendanceLeaveModule() {
             onChange={(e) => setEarlyForm({ ...earlyForm, shiftDate: e.target.value })}
           />
           <InputField
-            label="Requested Logout Time (IST)"
+            label="Requested Logout Time (EST)"
             type="time"
             required
             value={earlyForm.requestedTime}
@@ -1148,7 +1148,7 @@ export default function AttendanceLeaveModule() {
           <InputField
             label="Reason"
             required
-            placeholder="Reason for leaving before 04:30 AM IST..."
+            placeholder="Reason for leaving before 06:00 PM EST..."
             value={earlyForm.reason}
             onChange={(e) => setEarlyForm({ ...earlyForm, reason: e.target.value })}
           />

@@ -1,12 +1,17 @@
-// Real-time Asia/Kolkata (IST) calendar utilities so attendance, leaves, payroll, and logs always run on live dates
+// Real-time US Eastern Standard Time (EST, UTC-05:00 — matches 7:30 PM – 4:30 AM IST) calendar utilities
+const EST_OFFSET_MS = 5 * 60 * 60 * 1000;
+
+function toEstDateObj(dt = new Date()) {
+  return new Date(dt.getTime() - EST_OFFSET_MS);
+}
 
 export function getTodayIst() {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+  return toEstDateObj().toISOString().slice(0, 10);
+}
+
+export function getCurrentEstMinutes() {
+  const est = toEstDateObj();
+  return est.getUTCHours() * 60 + est.getUTCMinutes();
 }
 
 export function getCurrentMonthIsoIst() {
@@ -15,10 +20,10 @@ export function getCurrentMonthIsoIst() {
 
 export function getCurrentMonthLabelIst() {
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Kolkata',
+    timeZone: 'UTC',
     month: 'long',
     year: 'numeric',
-  }).format(new Date());
+  }).format(toEstDateObj());
 }
 
 export function addDaysIso(dateStr, offsetDays) {

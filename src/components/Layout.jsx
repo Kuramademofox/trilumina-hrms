@@ -468,7 +468,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
           <div className="flex items-center gap-2">
             <button
               onClick={() => refreshData().catch(() => {})}
-              title={`Refresh data${lastSyncedAt ? ` (synced ${lastSyncedAt} IST)` : ''}`}
+              title={`Refresh data${lastSyncedAt ? ` (synced ${lastSyncedAt} EST)` : ''}`}
               className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold border cursor-pointer transition-all hover:-translate-y-[1px] ${
                 isDark
                   ? 'bg-[#122847] border-[#244675] text-white hover:bg-[#19355c]'
@@ -517,7 +517,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
                 ) : (
                   <button
                     onClick={() => runClockAction('break_start')}
-                    title={`Clocked in ${clockInTime} IST — Click to pause for break`}
+                    title={`Clocked in ${clockInTime} EST — Click to pause for break`}
                     className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border cursor-pointer transition-all ${
                       isDark
                         ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25'
@@ -655,7 +655,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
         open={earlyModal}
         onClose={() => setEarlyModal(false)}
         title="Early Logout Request Required"
-        subtitle="Shift runs 07:30 PM – 04:30 AM IST • Early logout requires Manager or Owner approval & deducts salary (4.55% default)"
+        subtitle="Shift runs 09:00 AM – 06:00 PM EST (7:30 PM – 4:30 AM IST) • Early logout requires Manager or Owner approval & deducts salary (4.55% default)"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleSubmitEarlyLogout} className="space-y-4">
@@ -663,7 +663,7 @@ export default function Layout({ children, globalSearch, setGlobalSearch }) {
             Once your Manager or Owner approves this request, click <strong>Clock Out</strong> again to end your shift cleanly. Approved early logouts trigger a salary LOP deduction.
           </div>
           <InputField
-            label="Requested Logout Time (IST)"
+            label="Requested Logout Time (EST)"
             type="time"
             required
             value={earlyForm.requestedTime}

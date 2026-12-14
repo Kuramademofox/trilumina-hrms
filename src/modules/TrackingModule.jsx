@@ -25,7 +25,7 @@ import {
   Avatar,
 } from '../components/UI';
 import { DonutChart, BarChart } from '../components/Charts';
-import { getTodayIst } from '../utils/istDate';
+import { getTodayIst, getCurrentEstMinutes } from '../utils/istDate';
 
 function formatScreenDuration(totalSecs) {
   const s = Math.max(0, Math.round(totalSecs || 0));
@@ -155,8 +155,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     if (!myTodayLog || myTodayLog.clockIn === '—') return '0h 00m';
     if (myTodayLog.clockOut !== '—') return myTodayLog.hours;
     const [sh, sm] = myTodayLog.clockIn.split(':').map(Number);
-    const now = new Date();
-    const nowMins = now.getHours() * 60 + now.getMinutes();
+    const nowMins = getCurrentEstMinutes();
     const startMins = sh * 60 + sm;
     let diff = Math.max(0, nowMins - startMins);
     if (diff > 300) diff = Math.max(0, diff - 60); // 1h lunch break exempted

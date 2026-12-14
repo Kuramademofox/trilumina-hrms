@@ -178,7 +178,7 @@ export default function OverviewModule() {
             <span className="px-2 py-0.5 rounded-full bg-white/15 border border-white/20">{activeRole}</span>
             <span>{getTodayIst()}</span>
             <span>•</span>
-            <span>Shift 19:30 – 04:30 IST</span>
+            <span>Shift 09:00 AM – 06:00 PM EST (7:30 PM – 4:30 AM IST)</span>
             <span className={`px-2 py-0.5 rounded-full ${clockedInToday ? 'bg-emerald-500/25 text-emerald-200 border border-emerald-400/30' : 'bg-white/10 text-sky-100'}`}>
               {clockedInToday ? `Clocked In (${clockInTime})` : 'Not Clocked In'}
             </span>
@@ -253,7 +253,7 @@ export default function OverviewModule() {
         <StatCard
           label={isEmployeeOnly ? 'My Shift Today' : 'Present Today'}
           value={isEmployeeOnly ? (clockedInToday ? 'Clocked In' : 'Off Duty') : `${presentToday}/${visibleEmployees.length}`}
-          hint={clockedInToday ? `Active since ${clockInTime} IST` : 'Currently clocked out'}
+          hint={clockedInToday ? `Active since ${clockInTime} EST` : 'Currently clocked out'}
           icon={CalendarCheck}
           tone="emerald"
           onClick={() => navigateTo('time', 'attendance')}

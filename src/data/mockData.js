@@ -396,10 +396,10 @@ export const INITIAL_EMPLOYEES = [
 ];
 
 export const SHIFT_POLICY = {
-  startTime: '19:30',
+  startTime: '09:00',
   graceMinutes: 15,
-  graceEndTime: '19:45',
-  endTime: '04:30',
+  graceEndTime: '09:15',
+  endTime: '18:00',
 };
 
 export const INITIAL_ATTENDANCE_LOGS = [
@@ -784,11 +784,11 @@ export const ROLE_DEFINITIONS = {
 };
 
 export const INITIAL_AUDIT_LOGS = [
-  { id: 'AUD-881', timestamp: '2026-12-11 02:15 IST', actor: 'Lahari (TRI-007)', action: 'Updated TDS Projection Sheet', target: 'TRI-004 • Shalini', severity: 'Info', ip: '103.21.58.14' },
-  { id: 'AUD-880', timestamp: '2026-12-10 18:42 IST', actor: 'Ayesha (TRI-003)', action: 'Updated Attendance Records', target: '9 Team Members', severity: 'Info', ip: '103.21.58.14' },
-  { id: 'AUD-879', timestamp: '2026-12-10 16:10 IST', actor: 'Ravi (TRI-001)', action: 'Unmasked Bank & PAN Field View', target: 'TRI-010 • Kavya', severity: 'Sensitive', ip: '103.21.58.14' },
-  { id: 'AUD-878', timestamp: '2026-12-08 14:05 IST', actor: 'Ashwin (TRI-011)', action: 'Enforced 2FA Hardware Key Policy', target: 'Infrastructure Group', severity: 'Security', ip: 'Internal' },
-  { id: 'AUD-877', timestamp: '2026-12-08 09:50 IST', actor: 'Naveen (TRI-002)', action: 'Submitted H2 Appraisal Review', target: 'TRI-004 • Shalini', severity: 'Info', ip: '49.37.211.90' },
+  { id: 'AUD-881', timestamp: '2026-12-11 02:15 EST', actor: 'Lahari (TRI-007)', action: 'Updated Payroll Projection Sheet', target: 'TRI-004 • Shalini', severity: 'Info', ip: '103.21.58.14' },
+  { id: 'AUD-880', timestamp: '2026-12-10 18:42 EST', actor: 'Ayesha (TRI-003)', action: 'Updated Attendance Records', target: '6 Team Members', severity: 'Info', ip: '103.21.58.14' },
+  { id: 'AUD-879', timestamp: '2026-12-10 16:10 EST', actor: 'Ravi (TRI-001)', action: 'Unmasked Bank & PAN Field View', target: 'TRI-004 • Shalini', severity: 'Sensitive', ip: '103.21.58.14' },
+  { id: 'AUD-878', timestamp: '2026-12-08 14:05 EST', actor: 'Ashwin (TRI-011)', action: 'Enforced 2FA Hardware Key Policy', target: 'Infrastructure Group', severity: 'Security', ip: 'Internal' },
+  { id: 'AUD-877', timestamp: '2026-12-08 09:50 EST', actor: 'Naveen (TRI-002)', action: 'Updated Department Schedule', target: 'TRI-004 • Shalini', severity: 'Info', ip: '49.37.211.90' },
 ];
 
 export const INITIAL_SECURITY_SETTINGS = {
