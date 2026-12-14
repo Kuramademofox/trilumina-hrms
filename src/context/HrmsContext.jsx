@@ -54,9 +54,26 @@ export const SPACE_PERM_MAP = {
   security: 'rbac',
 };
 
+const CACHED_USER_KEY = 'trilumina_cached_user';
+function readCachedUser() {
+  try {
+    if (!getToken()) return null;
+    const raw = localStorage.getItem(CACHED_USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+function writeCachedUser(user) {
+  try {
+    if (user) localStorage.setItem(CACHED_USER_KEY, JSON.stringify(user));
+    else localStorage.removeItem(CACHED_USER_KEY);
+  } catch {}
+}
+
 export function HrmsProvider({ children }) {
-  const [authLoading, setAuthLoading] = useState(true);
-  const [currentUser, setCurrentUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(() => Boolean(getToken() && !readCachedUser()));
+  const [currentUser, setCurrentUser] = useState(() => readCachedUser());
   const [activeSpace, setActiveSpace] = useState('overview');
   const [subTabs, setSubTabs] = useState({
     time: 'attendance',
@@ -118,6 +135,7 @@ export function HrmsProvider({ children }) {
 
   const applyBootstrap = useCallback((data) => {
     setCurrentUser(data.user);
+    writeCachedUser(data.user);
     setEmployees(data.employees || []);
     setAttendanceLogs(data.attendanceLogs || []);
     setLeaveRequests(data.leaveRequests || []);
@@ -168,51 +186,116 @@ export function HrmsProvider({ children }) {
   useEffect(() => {
     const token = getToken();
     if (!token) {
+      writeCachedUser(null);
+      setCurrentUser(null);
       setAuthLoading(false);
       return;
     }
+    let cancelled = false;
     refreshData()
-      .catch(() => {
-        setToken(null);
-        setCurrentUser(null);
+      .catch(async (err) => {
+        if (cancelled) return;
+        if (err?.status === 401 || err?.status === 403) {
+          setToken(null);
+          writeCachedUser(null);
+          setCurrentUser(null);
+          return;
+        }
+        // Transient cold-start / network error: retry once before giving up, never wipe valid JWT
+        await new Promise((r) => setTimeout(r, 900));
+        if (cancelled) return;
+        try {
+          await refreshData();
+        } catch (retryErr) {
+          if (!cancelled && (retryErr?.status === 401 || retryErr?.status === 403)) {
+            setToken(null);
+            writeCachedUser(null);
+            setCurrentUser(null);
+          }
+        }
       })
-      .finally(() => setAuthLoading(false));
+      .finally(() => {
+        if (!cancelled) setAuthLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [refreshData]);
+
+  const clearPendingTelemetry = useCallback((ownerId = null) => {
+    pendingRef.current = {
+      ownerId,
+      activeSecondsDelta: 0,
+      idleSecondsDelta: 0,
+      mouseEventsDelta: 0,
+      keyEventsDelta: 0,
+      lastInputAt: Date.now(),
+      lastMousePulseAt: 0,
+      status: 'Active',
+    };
+  }, []);
 
   const login = useCallback(
     async (email, password) => {
+      clearPendingTelemetry(null);
       const res = await api('/api/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email, password }),
       });
       setToken(res.token);
+      writeCachedUser(res.user);
+      setCurrentUser(res.user);
+      clearPendingTelemetry(res.user?.id || null);
       setActiveSpace('overview');
       await refreshData();
       notify(`Welcome back, ${res.user.name}`);
       return res.user;
     },
-    [refreshData, notify]
+    [refreshData, notify, clearPendingTelemetry]
   );
 
   const logout = useCallback(() => {
+    clearPendingTelemetry(null);
     setToken(null);
+    writeCachedUser(null);
     setCurrentUser(null);
     setEmployees([]);
+    setWfhActivity([]);
     setActiveSpace('overview');
     notify('Signed out safely');
-  }, [notify]);
+  }, [notify, clearPendingTelemetry]);
 
   useEffect(() => {
     const handler = (e) => {
+      clearPendingTelemetry(null);
       setToken(null);
+      writeCachedUser(null);
       setCurrentUser(null);
       setEmployees([]);
+      setWfhActivity([]);
       setActiveSpace('overview');
       notify(e.detail || 'Session ended. Please sign in again.', 'error');
     };
+    const storageHandler = (e) => {
+      if (e.key === 'trilumina_auth_token') {
+        clearPendingTelemetry(null);
+        if (!e.newValue) {
+          writeCachedUser(null);
+          setCurrentUser(null);
+          setEmployees([]);
+          setWfhActivity([]);
+        } else {
+          refreshData().catch(() => {});
+        }
+      }
+    };
     window.addEventListener('trilumina:unauthorized', handler);
-    return () => window.removeEventListener('trilumina:unauthorized', handler);
-  }, [notify]);
+    window.addEventListener('storage', storageHandler);
+    return () => {
+      window.removeEventListener('trilumina:unauthorized', handler);
+      window.removeEventListener('storage', storageHandler);
+    };
+  }, [notify, refreshData, clearPendingTelemetry]);
 
   const activeRole = currentUser?.rbacRole || 'Employee';
   const currentRoleDef = rolesConfig[activeRole] || { badge: activeRole, permissions: {} };
@@ -369,6 +452,7 @@ export function HrmsProvider({ children }) {
   // Global privacy-safe screen & activity tracker (live across On-Site, Hybrid & Remote)
   const wfhEligible = Boolean(currentUser);
   const pendingRef = useRef({
+    ownerId: null,
     activeSecondsDelta: 0,
     idleSecondsDelta: 0,
     mouseEventsDelta: 0,
@@ -379,10 +463,11 @@ export function HrmsProvider({ children }) {
   });
 
   useEffect(() => {
-    if (!wfhEligible) {
+    if (!wfhEligible || !currentUser?.id) {
+      clearPendingTelemetry(null);
       setWfhLive({
         isWfhEligible: false,
-        status: todayIst < '2026-12-15' ? 'Starts Dec 15' : currentUser?.workMode || 'On-Site',
+        status: currentUser?.workMode || 'On-Site',
         activeDelta: 0,
         idleDelta: 0,
         mouseDelta: 0,
@@ -391,9 +476,9 @@ export function HrmsProvider({ children }) {
       return;
     }
 
+    const activeUid = currentUser.id;
+    clearPendingTelemetry(activeUid);
     const IDLE_THRESHOLD_MS = 45000;
-    pendingRef.current.lastInputAt = Date.now();
-    pendingRef.current.status = 'Active';
 
     const onMouseActivity = (throttled) => {
       const now = Date.now();
@@ -407,8 +492,9 @@ export function HrmsProvider({ children }) {
 
     const handleMouseMove = () => onMouseActivity(true);
     const handleMouseClick = () => onMouseActivity(false);
-    // Count keypress activity presence only — never read event.key or typed characters
-    const handleKeyActivity = () => {
+    // Count distinct keypress presence only — never read event.key or held-key repeats
+    const handleKeyActivity = (e) => {
+      if (e?.repeat) return;
       pendingRef.current.lastInputAt = Date.now();
       pendingRef.current.keyEventsDelta += 1;
       pendingRef.current.status = 'Active';
@@ -421,6 +507,7 @@ export function HrmsProvider({ children }) {
     window.addEventListener('keydown', handleKeyActivity, { passive: true });
 
     const tickId = setInterval(() => {
+      if (pendingRef.current.ownerId !== activeUid) return;
       const now = Date.now();
       const hidden = document.visibilityState === 'hidden';
       const isIdle = hidden || now - pendingRef.current.lastInputAt > IDLE_THRESHOLD_MS;
@@ -442,6 +529,7 @@ export function HrmsProvider({ children }) {
     }, 1000);
 
     const flushHeartbeat = async () => {
+      if (pendingRef.current.ownerId !== activeUid) return;
       const snap = { ...pendingRef.current };
       if (
         snap.activeSecondsDelta === 0 &&
@@ -460,6 +548,7 @@ export function HrmsProvider({ children }) {
         const res = await api('/api/wfh/heartbeat', {
           method: 'POST',
           body: JSON.stringify({
+            employeeId: activeUid,
             activeSecondsDelta: snap.activeSecondsDelta,
             idleSecondsDelta: snap.idleSecondsDelta,
             mouseEventsDelta: snap.mouseEventsDelta,
@@ -474,7 +563,7 @@ export function HrmsProvider({ children }) {
             trackerSource: 'Web Tab',
           }),
         });
-        if (res?.tracked && res.activity) {
+        if (res?.tracked && res.activity && res.activity.employeeId === activeUid) {
           setWfhActivity((prev) => {
             const idx = prev.findIndex((item) => item.id === res.activity.id);
             if (idx >= 0) {
@@ -493,12 +582,14 @@ export function HrmsProvider({ children }) {
             keyDelta: pendingRef.current.keyEventsDelta,
           });
         }
-      } catch {
-        // restore unsent deltas on transient error
-        pendingRef.current.activeSecondsDelta += snap.activeSecondsDelta;
-        pendingRef.current.idleSecondsDelta += snap.idleSecondsDelta;
-        pendingRef.current.mouseEventsDelta += snap.mouseEventsDelta;
-        pendingRef.current.keyEventsDelta += snap.keyEventsDelta;
+      } catch (err) {
+        if (err?.status !== 409 && pendingRef.current.ownerId === activeUid) {
+          // restore unsent deltas only if same user session and not account-switch conflict
+          pendingRef.current.activeSecondsDelta += snap.activeSecondsDelta;
+          pendingRef.current.idleSecondsDelta += snap.idleSecondsDelta;
+          pendingRef.current.mouseEventsDelta += snap.mouseEventsDelta;
+          pendingRef.current.keyEventsDelta += snap.keyEventsDelta;
+        }
       }
     };
 
@@ -511,6 +602,7 @@ export function HrmsProvider({ children }) {
     return () => {
       clearInterval(tickId);
       clearInterval(syncId);
+      clearPendingTelemetry(null);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mousedown', handleMouseClick);
       window.removeEventListener('wheel', handleMouseMove);
@@ -518,7 +610,7 @@ export function HrmsProvider({ children }) {
       window.removeEventListener('keydown', handleKeyActivity);
       document.removeEventListener('visibilitychange', onHide);
     };
-  }, [wfhEligible, currentUser?.id]);
+  }, [wfhEligible, currentUser?.id, currentUser?.workMode, clearPendingTelemetry]);
 
   // Live background cross-user sync for Vercel + Turso Cloud (12s interval + focus/visibility re-sync)
   useEffect(() => {

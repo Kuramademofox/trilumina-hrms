@@ -350,7 +350,7 @@ function getActiveShiftDateIst() {
 
 async function syncMissedCheckinsAsLeave(force = false, customEndIso = null) {
   const now = Date.now();
-  if (!force && !customEndIso && now - lastMissedSyncAt < 60000) return { added: 0 };
+  if (!force && !customEndIso && now - lastMissedSyncAt < 600000) return { added: 0 };
   if (!customEndIso) lastMissedSyncAt = now;
 
   const defaultEnd = getLastCompletedShiftDateIst();
@@ -608,16 +608,64 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   const isOwnerHr = ADMIN_HR_ROLES.has(user.rbacRole);
   const isTeamLead = PRIVILEGED_ROLES.has(user.rbacRole);
 
-  const secRow = await queryOne('SELECT settings_json FROM security_settings WHERE id = 1');
-  const rawSettings = JSON.parse(secRow?.settings_json || '{}');
-  const mgrPolicy = normalizeManagerPolicy(rawSettings.managerPolicy);
-  const securitySettings = { ...rawSettings, managerPolicy: mgrPolicy };
-
   const empCols = `id, name, email, rbac_role, job_role, department, practice, phone, location, work_mode, employment_type, status, join_date, manager_id, avatar_color, profile_image,
     CASE WHEN pan_image IS NOT NULL AND length(pan_image) > 0 THEN 1 ELSE 0 END AS has_pan_image,
     CASE WHEN aadhaar_image IS NOT NULL AND length(aadhaar_image) > 0 THEN 1 ELSE 0 END AS has_aadhaar_image,
     skills_json, bio, emergency_contact_json, ctc_annual, leave_balance_json, statutory_json, is_active, token_version`;
-  const allEmployees = (await queryAll(`SELECT ${empCols} FROM employees ORDER BY id ASC`)).map(mapEmployee);
+
+  const [
+    secRow,
+    allEmployeesRows,
+    rawAttRows,
+    rawLeaveRows,
+    rawTicketRows,
+    rawObjRows,
+    rawReviewRows,
+    rawTsRows,
+    rolesRows,
+    auditLogs,
+    rawHolidayRows,
+    rawTodoRows,
+    rawEarlyRows,
+  ] = await Promise.all([
+    queryOne('SELECT settings_json FROM security_settings WHERE id = 1'),
+    queryAll(`SELECT ${empCols} FROM employees ORDER BY id ASC`),
+    isTeamLead
+      ? queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, id DESC')
+      : queryAll('SELECT * FROM attendance_logs WHERE employee_id = ? ORDER BY date DESC, id DESC', [user.id]),
+    isTeamLead
+      ? queryAll('SELECT * FROM leave_requests ORDER BY applied_on DESC, id DESC')
+      : queryAll('SELECT * FROM leave_requests WHERE employee_id = ? ORDER BY applied_on DESC, id DESC', [user.id]),
+    isOwnerHr
+      ? queryAll('SELECT * FROM tickets ORDER BY created_at DESC')
+      : queryAll('SELECT * FROM tickets WHERE requester_id = ? ORDER BY created_at DESC', [user.id]),
+    isTeamLead
+      ? queryAll('SELECT * FROM objectives')
+      : queryAll('SELECT * FROM objectives WHERE owner_id = ? OR department = ?', [user.id, user.department]),
+    isTeamLead
+      ? queryAll('SELECT * FROM reviews')
+      : queryAll('SELECT * FROM reviews WHERE employee_id = ?', [user.id]),
+    isTeamLead
+      ? queryAll('SELECT * FROM timesheets ORDER BY date DESC')
+      : queryAll('SELECT * FROM timesheets WHERE employee_id = ? ORDER BY date DESC', [user.id]),
+    queryAll('SELECT * FROM rbac_roles'),
+    user.rbacRole === 'Owner'
+      ? queryAll('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 50')
+      : Promise.resolve([]),
+    queryAll('SELECT * FROM holidays ORDER BY date ASC'),
+    user.rbacRole === 'Owner'
+      ? Promise.resolve([])
+      : queryAll('SELECT * FROM todos WHERE employee_id = ? ORDER BY done ASC, created_at DESC', [user.id]),
+    isTeamLead
+      ? queryAll('SELECT * FROM early_logout_requests ORDER BY created_at DESC, id DESC')
+      : queryAll('SELECT * FROM early_logout_requests WHERE employee_id = ? ORDER BY created_at DESC, id DESC', [user.id]),
+  ]);
+
+  const rawSettings = JSON.parse(secRow?.settings_json || '{}');
+  const mgrPolicy = normalizeManagerPolicy(rawSettings.managerPolicy);
+  const securitySettings = { ...rawSettings, managerPolicy: mgrPolicy };
+
+  const allEmployees = allEmployeesRows.map(mapEmployee);
   const employees =
     user.rbacRole === 'Owner'
       ? allEmployees
@@ -640,12 +688,52 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   const filterTeamRows = (rows, idField = 'employeeId') =>
     user.rbacRole === 'Manager' ? rows.filter((r) => visibleEmpIds.has(r[idField])) : rows;
 
+  const docCols = `id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary, file_name, mime_type,
+    CASE WHEN file_data IS NOT NULL AND length(file_data) > 0 THEN 1 ELSE 0 END AS has_file`;
+
+  const [
+    rawDocRows,
+    rawPayslipRows,
+    rawOnboardingRows,
+    rawAssetRows,
+    rawWfhRows,
+    rawLeadRows,
+    rawTaskSheetRows,
+  ] = await Promise.all([
+    user.rbacRole === 'Owner' || (user.rbacRole === 'Manager' && mgrPolicy.canViewPersonalDetails) || isOwnerHr
+      ? queryAll(`SELECT ${docCols} FROM documents ORDER BY uploaded_at DESC`)
+      : queryAll(`SELECT ${docCols} FROM documents WHERE owner_id = ? OR owner_id = 'All Employees' ORDER BY uploaded_at DESC`, [user.id]),
+    user.rbacRole === 'Owner' || (user.rbacRole === 'Manager' && mgrPolicy.canViewSalaries)
+      ? queryAll('SELECT * FROM payslips ORDER BY pay_date DESC')
+      : queryAll('SELECT * FROM payslips WHERE employee_id = ? ORDER BY pay_date DESC', [user.id]),
+    isOwnerHr || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.itadmin)
+      ? queryAll('SELECT * FROM onboarding')
+      : queryAll('SELECT * FROM onboarding WHERE employee_id = ?', [user.id]),
+    isOwnerHr || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.itadmin)
+      ? queryAll('SELECT * FROM assets')
+      : queryAll('SELECT * FROM assets WHERE assigned_to = ?', [user.id]),
+    user.rbacRole === 'Owner' || user.rbacRole === 'HR' || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.screentime)
+      ? queryAll('SELECT * FROM wfh_activity ORDER BY date DESC, active_seconds DESC')
+      : queryAll('SELECT * FROM wfh_activity WHERE employee_id = ? ORDER BY date DESC', [user.id]),
+    user.rbacRole === 'Manager' && !mgrPolicy.allowedSpaces.leads
+      ? Promise.resolve([])
+      : isTeamLead
+      ? queryAll('SELECT * FROM leads ORDER BY created_at DESC, id DESC')
+      : queryAll('SELECT * FROM leads WHERE owner_id = ? ORDER BY created_at DESC', [user.id]),
+    user.rbacRole === 'Manager' && !mgrPolicy.allowedSpaces.tasksheet
+      ? Promise.resolve([])
+      : isTeamLead
+      ? queryAll('SELECT * FROM task_sheet ORDER BY due_date ASC, created_at DESC, id DESC')
+      : queryAll(
+          `SELECT * FROM task_sheet
+           WHERE assignee_id = ? OR created_by = ? OR lead_id IN (SELECT id FROM leads WHERE owner_id = ?)
+           ORDER BY due_date ASC, created_at DESC, id DESC`,
+          [user.id, user.id, user.id]
+        ),
+  ]);
+
   const attendanceLogs = filterTeamRows(
-    (
-      isTeamLead
-        ? await queryAll('SELECT * FROM attendance_logs ORDER BY date DESC, id DESC')
-        : await queryAll('SELECT * FROM attendance_logs WHERE employee_id = ? ORDER BY date DESC, id DESC', [user.id])
-    ).map((a) => ({
+    rawAttRows.map((a) => ({
       id: a.id,
       employeeId: a.employee_id,
       date: a.date,
@@ -661,11 +749,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   );
 
   const leaveRequests = filterTeamRows(
-    (
-      isTeamLead
-        ? await queryAll('SELECT * FROM leave_requests ORDER BY applied_on DESC, id DESC')
-        : await queryAll('SELECT * FROM leave_requests WHERE employee_id = ? ORDER BY applied_on DESC, id DESC', [user.id])
-    ).map((l) => ({
+    rawLeaveRows.map((l) => ({
       id: l.id,
       employeeId: l.employee_id,
       type: l.type,
@@ -679,15 +763,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     }))
   );
 
-  const docCols = `id, title, category, owner_id, uploaded_by, uploaded_at, size, format, status, access_level, expiry_date, summary, file_name, mime_type,
-    CASE WHEN file_data IS NOT NULL AND length(file_data) > 0 THEN 1 ELSE 0 END AS has_file`;
-  const rawDocs = (
-    user.rbacRole === 'Owner' || (user.rbacRole === 'Manager' && mgrPolicy.canViewPersonalDetails)
-      ? await queryAll(`SELECT ${docCols} FROM documents ORDER BY uploaded_at DESC`)
-      : isOwnerHr
-      ? await queryAll(`SELECT ${docCols} FROM documents ORDER BY uploaded_at DESC`)
-      : await queryAll(`SELECT ${docCols} FROM documents WHERE owner_id = ? OR owner_id = 'All Employees' ORDER BY uploaded_at DESC`, [user.id])
-  ).map((d) => ({
+  const rawDocs = rawDocRows.map((d) => ({
     id: d.id,
     title: d.title,
     category: d.category,
@@ -710,11 +786,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
       : rawDocs;
 
   const payslips = filterTeamRows(
-    (
-      user.rbacRole === 'Owner' || (user.rbacRole === 'Manager' && mgrPolicy.canViewSalaries)
-        ? await queryAll('SELECT * FROM payslips ORDER BY pay_date DESC')
-        : await queryAll('SELECT * FROM payslips WHERE employee_id = ? ORDER BY pay_date DESC', [user.id])
-    ).map((p) => ({
+    rawPayslipRows.map((p) => ({
       id: p.id,
       employeeId: p.employee_id,
       month: p.month,
@@ -727,11 +799,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     }))
   );
 
-  const tickets = (
-    isOwnerHr
-      ? await queryAll('SELECT * FROM tickets ORDER BY created_at DESC')
-      : await queryAll('SELECT * FROM tickets WHERE requester_id = ? ORDER BY created_at DESC', [user.id])
-  ).map((t) => ({
+  const tickets = rawTicketRows.map((t) => ({
     id: t.id,
     title: t.title,
     category: t.category,
@@ -745,11 +813,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     comments: JSON.parse(t.comments_json || '[]'),
   }));
 
-  const objectives = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM objectives')
-      : await queryAll('SELECT * FROM objectives WHERE owner_id = ? OR department = ?', [user.id, user.department])
-  ).map((o) => ({
+  const objectives = rawObjRows.map((o) => ({
     id: o.id,
     title: o.title,
     ownerId: o.owner_id,
@@ -760,11 +824,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     keyResults: JSON.parse(o.key_results_json || '[]'),
   }));
 
-  const reviews = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM reviews')
-      : await queryAll('SELECT * FROM reviews WHERE employee_id = ?', [user.id])
-  ).map((r) => ({
+  const reviews = rawReviewRows.map((r) => ({
     id: r.id,
     employeeId: r.employee_id,
     reviewerId: r.reviewer_id,
@@ -776,11 +836,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     managerNotes: r.manager_notes,
   }));
 
-  const timesheets = (
-    isTeamLead
-      ? await queryAll('SELECT * FROM timesheets ORDER BY date DESC')
-      : await queryAll('SELECT * FROM timesheets WHERE employee_id = ? ORDER BY date DESC', [user.id])
-  ).map((ts) => ({
+  const timesheets = rawTsRows.map((ts) => ({
     id: ts.id,
     employeeId: ts.employee_id,
     date: ts.date,
@@ -792,11 +848,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   }));
 
   const onboarding = filterTeamRows(
-    (
-      isOwnerHr || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.itadmin)
-        ? await queryAll('SELECT * FROM onboarding')
-        : await queryAll('SELECT * FROM onboarding WHERE employee_id = ?', [user.id])
-    ).map((ob) => ({
+    rawOnboardingRows.map((ob) => ({
       id: ob.id,
       employeeId: ob.employee_id,
       trackName: ob.track_name,
@@ -806,11 +858,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   );
 
   const assets = filterTeamRows(
-    (
-      isOwnerHr || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.itadmin)
-        ? await queryAll('SELECT * FROM assets')
-        : await queryAll('SELECT * FROM assets WHERE assigned_to = ?', [user.id])
-    ).map((a) => ({
+    rawAssetRows.map((a) => ({
       id: a.id,
       name: a.name,
       category: a.category,
@@ -823,7 +871,6 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     'assignedTo'
   );
 
-  const rolesRows = await queryAll('SELECT * FROM rbac_roles');
   const rolesConfig = {};
   for (const r of rolesRows) {
     rolesConfig[r.role_name] = {
@@ -834,11 +881,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     };
   }
 
-  const auditLogs = user.rbacRole === 'Owner'
-    ? await queryAll('SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT 50')
-    : [];
-
-  const holidays = (await queryAll('SELECT * FROM holidays ORDER BY date ASC')).map((h) => ({
+  const holidays = rawHolidayRows.map((h) => ({
     id: h.id,
     date: h.date,
     name: h.name,
@@ -848,11 +891,7 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   }));
 
   const wfhActivity = filterTeamRows(
-    (
-      user.rbacRole === 'Owner' || user.rbacRole === 'HR' || (user.rbacRole === 'Manager' && mgrPolicy.allowedSpaces.screentime)
-        ? await queryAll('SELECT * FROM wfh_activity ORDER BY date DESC, active_seconds DESC')
-        : await queryAll('SELECT * FROM wfh_activity WHERE employee_id = ? ORDER BY date DESC', [user.id])
-    ).map((w) => ({
+    rawWfhRows.map((w) => ({
       id: w.id,
       employeeId: w.employee_id,
       date: w.date,
@@ -872,79 +911,48 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
     }))
   );
 
-  const todos =
-    user.rbacRole === 'Owner'
-      ? []
-      : (
-          await queryAll(
-            'SELECT * FROM todos WHERE employee_id = ? ORDER BY done ASC, created_at DESC',
-            [user.id]
-          )
-        ).map((td) => ({
-          id: td.id,
-          employeeId: td.employee_id,
-          title: td.title,
-          priority: td.priority,
-          dueDate: td.due_date || '',
-          done: Boolean(td.done),
-          createdAt: td.created_at,
-        }));
+  const todos = rawTodoRows.map((td) => ({
+    id: td.id,
+    employeeId: td.employee_id,
+    title: td.title,
+    priority: td.priority,
+    dueDate: td.due_date || '',
+    done: Boolean(td.done),
+    createdAt: td.created_at,
+  }));
 
-  const leads =
-    user.rbacRole === 'Manager' && !mgrPolicy.allowedSpaces.leads
-      ? []
-      : (
-          isTeamLead
-            ? await queryAll('SELECT * FROM leads ORDER BY created_at DESC, id DESC')
-            : await queryAll('SELECT * FROM leads WHERE owner_id = ? ORDER BY created_at DESC', [user.id])
-        ).map((ld) => ({
-          id: ld.id,
-          name: ld.name,
-          company: ld.company,
-          email: ld.email || '',
-          phone: ld.phone || '',
-          source: ld.source,
-          stage: ld.stage,
-          valueInr: Number(ld.value_inr || 0),
-          ownerId: ld.owner_id,
-          followUp: ld.follow_up || '',
-          notes: ld.notes || '',
-          createdAt: ld.created_at,
-        }));
+  const leads = rawLeadRows.map((ld) => ({
+    id: ld.id,
+    name: ld.name,
+    company: ld.company,
+    email: ld.email || '',
+    phone: ld.phone || '',
+    source: ld.source,
+    stage: ld.stage,
+    valueInr: Number(ld.value_inr || 0),
+    ownerId: ld.owner_id,
+    followUp: ld.follow_up || '',
+    notes: ld.notes || '',
+    createdAt: ld.created_at,
+  }));
 
-  const taskSheet =
-    user.rbacRole === 'Manager' && !mgrPolicy.allowedSpaces.tasksheet
-      ? []
-      : (
-          isTeamLead
-            ? await queryAll('SELECT * FROM task_sheet ORDER BY due_date ASC, created_at DESC, id DESC')
-            : await queryAll(
-                `SELECT * FROM task_sheet
-                 WHERE assignee_id = ? OR created_by = ? OR lead_id IN (SELECT id FROM leads WHERE owner_id = ?)
-                 ORDER BY due_date ASC, created_at DESC, id DESC`,
-                [user.id, user.id, user.id]
-              )
-        ).map((ts) => ({
-          id: ts.id,
-          title: ts.title,
-          leadId: ts.lead_id || '',
-          assigneeId: ts.assignee_id || '',
-          category: ts.category || 'CRM Follow-Up',
-          priority: ts.priority || 'Medium',
-          status: ts.status || 'Pending',
-          dueDate: ts.due_date || '',
-          hoursSpent: Number(ts.hours_spent || 0),
-          notes: ts.notes || '',
-          createdBy: ts.created_by || '',
-          createdAt: ts.created_at,
-        }));
+  const taskSheet = rawTaskSheetRows.map((ts) => ({
+    id: ts.id,
+    title: ts.title,
+    leadId: ts.lead_id || '',
+    assigneeId: ts.assignee_id || '',
+    category: ts.category || 'CRM Follow-Up',
+    priority: ts.priority || 'Medium',
+    status: ts.status || 'Pending',
+    dueDate: ts.due_date || '',
+    hoursSpent: Number(ts.hours_spent || 0),
+    notes: ts.notes || '',
+    createdBy: ts.created_by || '',
+    createdAt: ts.created_at,
+  }));
 
   const earlyLogoutRequests = filterTeamRows(
-    (
-      isTeamLead
-        ? await queryAll('SELECT * FROM early_logout_requests ORDER BY created_at DESC, id DESC')
-        : await queryAll('SELECT * FROM early_logout_requests WHERE employee_id = ? ORDER BY created_at DESC, id DESC', [user.id])
-    ).map((er) => ({
+    rawEarlyRows.map((er) => ({
       id: er.id,
       employeeId: er.employee_id,
       attendanceId: er.attendance_id || '',
@@ -2278,6 +2286,12 @@ app.get(['/api/agent/tracker.ps1', '/api/agent/windows-tracker'], (req, res) => 
 
 app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
   const b = req.body || {};
+  if (b.employeeId && String(b.employeeId) !== req.user.id) {
+    return res.status(409).json({
+      tracked: false,
+      error: 'Session account mismatch; ignoring cross-account heartbeat',
+    });
+  }
   const trackerSource = b.trackerSource === 'PC Agent' ? 'PC Agent' : 'Web Tab';
   const emp = await queryOne('SELECT id, work_mode FROM employees WHERE id = ?', [req.user.id]);
   if (!emp) return res.status(404).json({ error: 'Employee not found' });
@@ -2323,8 +2337,28 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
     // Prevent double-counting or overwriting Whole-PC telemetry when PC Agent reported within last 45s
     const pcAgentFresh = cur.tracker_source === 'PC Agent' && nowMs - Number(cur.updated_at_ms || 0) < 45000;
     if (trackerSource === 'Web Tab' && pcAgentFresh) {
-      const nextKey = Number(cur.key_events || 0) + keyDelta;
-      await execSql('UPDATE wfh_activity SET key_events = ? WHERE id = ?', [nextKey, rowId]);
+      return res.json({
+        tracked: true,
+        deduplicated: 'pc_agent_active',
+        activity: {
+          id: cur.id,
+          employeeId: cur.employee_id,
+          date: cur.date,
+          workMode: cur.work_mode,
+          activeSeconds: Number(cur.active_seconds || 0),
+          idleSeconds: Number(cur.idle_seconds || 0),
+          mouseEvents: Number(cur.mouse_events || 0),
+          keyEvents: Number(cur.key_events || 0),
+          lastActiveAt: cur.last_active_at,
+          status: cur.status,
+          activeApp: cur.active_app || '',
+          windowTitle: cur.window_title || '',
+          screenInfo: cur.screen_info || '',
+          deviceHost: cur.device_host || '',
+          trackerSource: cur.tracker_source || 'PC Agent',
+          updatedAtMs: Number(cur.updated_at_ms || 0),
+        },
+      });
     } else {
       const nextActive = Number(cur.active_seconds || 0) + activeDelta;
       const nextIdle = Number(cur.idle_seconds || 0) + idleDelta;

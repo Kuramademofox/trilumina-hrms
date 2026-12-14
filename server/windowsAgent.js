@@ -73,6 +73,26 @@ namespace TriluminaNative {
     [DllImport("user32.dll")]
     public static extern bool GetCursorPos(out POINT lpPoint);
 
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
+
+    private static readonly bool[] _prevKeys = new bool[256];
+    private static bool _keysInit = false;
+
+    public static int CountNewKeyPresses() {
+      int presses = 0;
+      for (int vk = 8; vk <= 254; vk++) {
+        if (vk == 0x10 || vk == 0x11 || vk == 0x12) continue;
+        bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
+        if (_keysInit && down && !_prevKeys[vk]) {
+          presses++;
+        }
+        _prevKeys[vk] = down;
+      }
+      _keysInit = true;
+      return presses;
+    }
+
     public static uint GetIdleMs() {
       LASTINPUTINFO lii = new LASTINPUTINFO();
       lii.cbSize = (uint)Marshal.SizeOf(typeof(LASTINPUTINFO));
@@ -178,6 +198,11 @@ $user = if ($session) { $session.user } else { $null }
 if ($session -and $session.serverUrl -and $session.serverUrl -ne $ServerUrl) {
   $token = $null
 }
+if ($DefaultEmail -and $user -and $user.email -and ($user.email.ToLower() -ne $DefaultEmail.ToLower())) {
+  Write-TrackerLog "Account mismatch ($($user.email) != $DefaultEmail); prompting sign-in for $DefaultEmail"
+  $token = $null
+  $user = $null
+}
 
 $valid = $false
 if ($token) {
@@ -215,6 +240,7 @@ while (-not $valid) {
 $script:activeDelta = 0
 $script:idleDelta = 0
 $script:mouseDelta = 0
+$script:keyDelta = 0
 $script:lastCursorX = [System.Windows.Forms.Cursor]::Position.X
 $script:lastCursorY = [System.Windows.Forms.Cursor]::Position.Y
 $script:lastMoveAt = [DateTime]::UtcNow
@@ -251,10 +277,12 @@ $miClockOut.Add_Click({
     $notifyIcon.ShowBalloonTip(3000, 'Trilumina', $_.Exception.Message, [System.Windows.Forms.ToolTipIcon]::Warning)
   }
 })
-$miSignOut = $menu.Items.Add('Sign Out & Exit')
+$miSignOut = $menu.Items.Add('Switch Account / Sign Out')
 $miSignOut.Add_Click({
   if (Test-Path $sessionPath) { Remove-Item $sessionPath -Force }
   $notifyIcon.Visible = $false
+  $launchArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-WindowStyle', 'Hidden', '-File', $PSCommandPath)
+  Start-Process -FilePath 'powershell.exe' -ArgumentList $launchArgs -WorkingDirectory $dataDir
   [System.Windows.Forms.Application]::Exit()
 })
 $miExit = $menu.Items.Add('Exit Tracker')
@@ -264,6 +292,18 @@ $miExit.Add_Click({
 })
 $notifyIcon.ContextMenuStrip = $menu
 $notifyIcon.ShowBalloonTip(3500, 'Trilumina PC Tracker Active', "Tracking whole-PC screen & activity for $($user.name)", [System.Windows.Forms.ToolTipIcon]::Info)
+
+$keyTimer = New-Object System.Windows.Forms.Timer
+$keyTimer.Interval = 180
+$keyTimer.Add_Tick({
+  if ($script:nativeOk) {
+    try {
+      $kp = [TriluminaNative.Win32]::CountNewKeyPresses()
+      if ($kp -gt 0) { $script:keyDelta += $kp }
+    } catch {}
+  }
+})
+$keyTimer.Start()
 
 $timer = New-Object System.Windows.Forms.Timer
 $timer.Interval = 2000
@@ -341,10 +381,11 @@ $timer.Add_Tick({
   if ($script:tickCount -ge 7) {
     $script:tickCount = 0
     $payload = @{
+      employeeId = $user.id
       activeSecondsDelta = $script:activeDelta
       idleSecondsDelta = $script:idleDelta
       mouseEventsDelta = $script:mouseDelta
-      keyEventsDelta = 0
+      keyEventsDelta = $script:keyDelta
       status = $curStatus
       activeApp = $script:lastApp
       windowTitle = $script:lastTitle
@@ -357,6 +398,7 @@ $timer.Add_Tick({
       $script:activeDelta = 0
       $script:idleDelta = 0
       $script:mouseDelta = 0
+      $script:keyDelta = 0
       if ($res -and $res.reason) {
         $miStatus.Text = "$($user.name) | $($res.reason)"
       } else {

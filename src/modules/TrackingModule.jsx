@@ -89,9 +89,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     return staffEmployees
       .filter((e) => canViewTeamRecord(e.id))
       .map((emp) => {
-        const dbRec =
-          wfhActivity.find((w) => w.employeeId === emp.id && w.date === todayDate) ||
-          wfhActivity.find((w) => w.employeeId === emp.id);
+        const dbRec = wfhActivity.find(
+          (w) => w.employeeId === emp.id && w.date === todayDate
+        );
         const pcFresh = dbRec?.trackerSource === 'PC Agent' && nowMs - Number(dbRec?.updatedAtMs || 0) < 60000;
         const isSelf = emp.id === currentUser.id && wfhLive?.isWfhEligible && !pcFresh;
         const activeSec = (dbRec?.activeSeconds || 0) + (isSelf ? wfhLive.activeDelta || 0 : 0);

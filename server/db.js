@@ -34,18 +34,25 @@ export async function execSql(sql, args = []) {
 }
 
 export async function initSchema() {
-  // Fast path: if latest tables already exist and are populated, skip 20+ cold-start DDL round-trips
+  // Fast path: 1 batched read round-trip instead of 10 sequential checks
+  const fastProbes = [
+    'SELECT 1 FROM wfh_activity LIMIT 1',
+    'SELECT 1 FROM todos LIMIT 1',
+    'SELECT 1 FROM leads LIMIT 1',
+    'SELECT 1 FROM task_sheet LIMIT 1',
+    'SELECT 1 FROM app_config LIMIT 1',
+    'SELECT 1 FROM early_logout_requests LIMIT 1',
+    'SELECT is_active, token_version FROM employees LIMIT 1',
+    'SELECT break_started_at, break_minutes FROM attendance_logs LIMIT 1',
+    'SELECT file_name, mime_type, file_data FROM documents LIMIT 1',
+    'SELECT active_app, window_title, screen_info, device_host, tracker_source, updated_at_ms FROM wfh_activity LIMIT 1',
+  ];
   try {
-    await db.execute('SELECT 1 FROM wfh_activity LIMIT 1');
-    await db.execute('SELECT 1 FROM todos LIMIT 1');
-    await db.execute('SELECT 1 FROM leads LIMIT 1');
-    await db.execute('SELECT 1 FROM task_sheet LIMIT 1');
-    await db.execute('SELECT 1 FROM app_config LIMIT 1');
-    await db.execute('SELECT 1 FROM early_logout_requests LIMIT 1');
-    await db.execute('SELECT is_active, token_version FROM employees LIMIT 1');
-    await db.execute('SELECT break_started_at, break_minutes FROM attendance_logs LIMIT 1');
-    await db.execute('SELECT file_name, mime_type, file_data FROM documents LIMIT 1');
-    await db.execute('SELECT active_app, window_title, screen_info, device_host, tracker_source, updated_at_ms FROM wfh_activity LIMIT 1');
+    if (typeof db.batch === 'function') {
+      await db.batch(fastProbes, 'read');
+    } else {
+      await Promise.all(fastProbes.map((q) => db.execute(q)));
+    }
     return;
   } catch {
     // Table or migrated column missing — run full schema & safe migrations below
