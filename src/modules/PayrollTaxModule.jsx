@@ -188,10 +188,8 @@ export default function PayrollTaxModule() {
             conveyanceAndLta: Math.round((effectiveCtc / 12) * 0.05),
           },
           deductions: {
-            epfEmployee: Math.round((effectiveCtc / 12) * 0.06),
             professionalTax: 200,
             tdsIncomeTax: Math.round((effectiveCtc / 12) * 0.11),
-            healthInsurance: 1000,
           },
         },
       ];
@@ -317,7 +315,7 @@ export default function PayrollTaxModule() {
                 Monthly Payroll Generator
               </h2>
               <p className={`text-xs mt-1 ${isLight ? 'text-slate-600' : 'text-slate-300'}`}>
-                Generates itemized Basic/HRA/Allowances, EPF, Telangana PT, TDS, and <strong>4.55%/day LOP</strong> for{' '}
+                Generates itemized Basic/HRA/Allowances, Telangana PT, TDS, and <strong>4.55%/day LOP</strong> for{' '}
                 <strong>{staffEmployees.length} active employees</strong> across{' '}
                 <strong>{totalLopDays} LOP day(s)</strong> (AB &amp; L; weekends, US holidays &amp; 1 Paid Leave incur 0%).
               </p>
@@ -584,11 +582,10 @@ export default function PayrollTaxModule() {
                   formatValue={(v) => formatINR(v)}
                   data={[
                     { label: 'Net Take-Home', value: latestNet, color: '#10b981' },
-                    { label: 'EPF Contribution', value: latestSlip.deductions.epfEmployee, color: '#6366f1' },
                     { label: 'TDS Income Tax', value: latestSlip.deductions.tdsIncomeTax, color: '#f59e0b' },
                     {
-                      label: 'PT & Health Ins.',
-                      value: (latestSlip.deductions.professionalTax || 0) + (latestSlip.deductions.healthInsurance || 0),
+                      label: 'Professional Tax',
+                      value: latestSlip.deductions.professionalTax || 0,
                       color: '#ec4899',
                     },
                     ...(Number(latestSlip.deductions.lossOfPay || 0) > 0
@@ -857,10 +854,8 @@ export default function PayrollTaxModule() {
               <div className={`p-4 rounded-xl border ${isLight ? 'border-zinc-200' : 'border-[#25272e]'}`}>
                 <h4 className="text-xs font-semibold uppercase tracking-wider text-rose-400 mb-3">Deductions</h4>
                 <div className="space-y-2 text-xs">
-                  <div className="flex justify-between"><span>EPF (Employee Contribution)</span><span>{formatINR(activeSlip.deductions.epfEmployee)}</span></div>
                   <div className="flex justify-between"><span>Telangana Professional Tax</span><span>{formatINR(activeSlip.deductions.professionalTax)}</span></div>
                   <div className="flex justify-between"><span>Income Tax (TDS)</span><span>{formatINR(activeSlip.deductions.tdsIncomeTax)}</span></div>
-                  <div className="flex justify-between"><span>Group Health Insurance</span><span>{formatINR(activeSlip.deductions.healthInsurance)}</span></div>
                   {Number(activeSlip.deductions.lossOfPay || 0) > 0 && (
                     <div className="flex justify-between text-rose-500 font-medium">
                       <span>Loss of Pay (LOP {activeSlip.lopDays}d @ 4.55%/d)</span>
@@ -907,7 +902,7 @@ export default function PayrollTaxModule() {
         open={runModal}
         onClose={() => setRunModal(false)}
         title="Run Monthly Payroll Batch"
-        subtitle="Calculates Basic/HRA/Allowances, EPF, TDS and deducts 4.55% per LOP day for unexcused absences (0% deduction for weekends & late logins)"
+        subtitle="Calculates Basic/HRA/Allowances, Telangana PT, TDS and deducts 4.55% per LOP day for unexcused absences (0% deduction for weekends & late logins)"
         maxWidth="max-w-md"
       >
         <form onSubmit={handleRunPayroll} className="space-y-4">

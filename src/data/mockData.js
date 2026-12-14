@@ -737,10 +737,8 @@ export const INITIAL_PAYSLIPS = [
       conveyanceAndLta: 1850,
     },
     deductions: {
-      epfEmployee: 2220,
       professionalTax: 200,
       tdsIncomeTax: 0,
-      healthInsurance: 1200,
     },
   },
   {
@@ -758,10 +756,8 @@ export const INITIAL_PAYSLIPS = [
       conveyanceAndLta: 1850,
     },
     deductions: {
-      epfEmployee: 2220,
       professionalTax: 200,
       tdsIncomeTax: 0,
-      healthInsurance: 1200,
     },
   },
   {
@@ -779,10 +775,8 @@ export const INITIAL_PAYSLIPS = [
       conveyanceAndLta: 3750,
     },
     deductions: {
-      epfEmployee: 4500,
       professionalTax: 200,
       tdsIncomeTax: 9625,
-      healthInsurance: 1200,
     },
   },
   {
@@ -800,10 +794,8 @@ export const INITIAL_PAYSLIPS = [
       conveyanceAndLta: 15000,
     },
     deductions: {
-      epfEmployee: 21000,
       professionalTax: 200,
       tdsIncomeTax: 76500,
-      healthInsurance: 2000,
     },
   },
   {
@@ -821,10 +813,8 @@ export const INITIAL_PAYSLIPS = [
       conveyanceAndLta: 3000,
     },
     deductions: {
-      epfEmployee: 4200,
       professionalTax: 200,
       tdsIncomeTax: 1850,
-      healthInsurance: 750,
     },
   },
 ];

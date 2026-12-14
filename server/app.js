@@ -1878,10 +1878,8 @@ app.post('/api/payroll/run', authMiddleware, async (req, res) => {
     const estAnnualTax = taxable > 700000 ? Math.round(taxable * 0.14) : 0;
 
     const deductions = {
-      epfEmployee: Math.round(earnings.basic * 0.12),
       professionalTax: 200,
       tdsIncomeTax: Math.round(estAnnualTax / 12),
-      healthInsurance: 1200,
       ...(lossOfPay > 0 ? { lossOfPay } : {}),
     };
 
