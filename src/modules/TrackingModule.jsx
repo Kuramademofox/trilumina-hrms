@@ -154,16 +154,33 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
   };
   const myAttLogs = attendanceLogs.filter((a) => a.employeeId === currentUser.id);
   const myTotalAttHours = myAttLogs.reduce((acc, l) => acc + parseHoursString(l.hours), 0);
-  const myTodayLog = myAttLogs.find((l) => l.date === todayDate);
+  const myOpenLog = myAttLogs.find((l) => l.clockOut === '—' && l.clockIn !== '—');
+  const myTodayLog = myOpenLog || myAttLogs.find((l) => l.date === todayDate);
+  const computeLiveHoursNumber = (log) => {
+    if (!log || !log.clockIn || log.clockIn === '—') return 0;
+    if (log.clockOut && log.clockOut !== '—') return parseHoursString(log.hours);
+    const [sh, sm] = log.clockIn.split(':').map(Number);
+    if (Number.isNaN(sh) || Number.isNaN(sm)) return 0;
+    let endMins = getCurrentEstMinutes();
+    if (log.breakStartedAt && log.breakStartedAt.includes(':')) {
+      const [bh, bm] = log.breakStartedAt.split(':').map(Number);
+      if (!Number.isNaN(bh) && !Number.isNaN(bm)) endMins = bh * 60 + bm;
+    }
+    let gross = endMins - (sh * 60 + sm);
+    if (gross < 0) gross += 1440;
+    const manualBreak = Number(log.breakMinutes || 0);
+    const netMins = manualBreak > 0
+      ? Math.max(0, gross - manualBreak)
+      : gross > 300
+      ? Math.max(0, gross - 60)
+      : Math.max(0, gross);
+    return netMins / 60;
+  };
   const activeShiftElapsed = (() => {
     if (!myTodayLog || myTodayLog.clockIn === '—') return '0h 00m';
     if (myTodayLog.clockOut !== '—') return myTodayLog.hours;
-    const [sh, sm] = myTodayLog.clockIn.split(':').map(Number);
-    const nowMins = getCurrentEstMinutes();
-    const startMins = sh * 60 + sm;
-    let diff = Math.max(0, nowMins - startMins);
-    if (diff > 300) diff = Math.max(0, diff - 60); // 1h lunch break exempted
-    return `${Math.floor(diff / 60)}h ${String(diff % 60).padStart(2, '0')}m (live net)`;
+    const mins = Math.round(computeLiveHoursNumber(myTodayLog) * 60);
+    return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m (live net)`;
   })();
   const [logModal, setLogModal] = useState(false);
   const [assetModal, setAssetModal] = useState(false);
@@ -201,32 +218,43 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
     .reduce((a, b) => a + Number(b.hours || 0), 0);
   const totalHours = visibleTimesheets.reduce((a, b) => a + Number(b.hours || 0), 0);
 
-  // Per-employee Working Hours Summary (Attendance hours + Timesheet hours + WFH Screen Hours)
+  // Per-employee Today Live Working Hours Summary (Live shift + remaining of 8h shift + Screen Time)
   const teamHoursSummary = useMemo(() => {
     return staffEmployees
       .filter((e) => canViewTeamRecord(e.id))
       .map((emp) => {
         const logs = attendanceLogs.filter((a) => a.employeeId === emp.id);
-        const attHours = logs.reduce((acc, l) => acc + parseHoursString(l.hours), 0);
+        const monthlyAttHours = logs.reduce((acc, l) => acc + parseHoursString(l.hours), 0);
         const tsList = timesheets.filter((t) => t.employeeId === emp.id);
         const tsHours = tsList.reduce((acc, t) => acc + Number(t.hours || 0), 0);
         const billHours = tsList.filter((t) => t.billable).reduce((acc, t) => acc + Number(t.hours || 0), 0);
         const wfhRow = wfhRows.find((w) => w.emp.id === emp.id);
         const wfhHrs = wfhRow?.isWfh ? wfhRow.activeSec / 3600 : 0;
-        const todayLog = logs.find((l) => l.date === todayDate);
-        const shiftLive = todayLog && todayLog.clockIn !== '—' && todayLog.clockOut === '—';
+        const openLog =
+          logs.find((l) => l.date === todayDate && l.clockOut === '—' && l.clockIn !== '—') ||
+          logs.find((l) => l.clockOut === '—' && l.clockIn !== '—');
+        const todayLog = openLog || logs.find((l) => l.date === todayDate);
+        const todayAttHours = computeLiveHoursNumber(todayLog);
+        const rest8h = Math.max(0, 8 - todayAttHours);
+        const shiftLive = Boolean(openLog);
+        const onBreak = Boolean(openLog?.breakStartedAt);
+        const shiftDone = !openLog && todayAttHours > 0;
         return {
           emp,
-          attHours,
+          attHours: todayAttHours,
+          rest8h,
+          monthlyAttHours,
           tsHours,
           billHours,
           wfhHrs,
-          totalCombined: Number((attHours || tsHours).toFixed(1)),
+          totalCombined: Number(todayAttHours.toFixed(1)),
           shiftLive,
+          onBreak,
+          shiftDone,
           todayClockIn: todayLog?.clockIn || '—',
         };
       });
-  }, [staffEmployees, attendanceLogs, timesheets, wfhRows, canViewTeamRecord]);
+  }, [staffEmployees, attendanceLogs, timesheets, wfhRows, canViewTeamRecord, todayDate]);
 
   const handleAddTimesheet = async (e) => {
     e.preventDefault();
@@ -456,8 +484,8 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
           {isPrivileged && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               <Card className="lg:col-span-5 p-6 space-y-3">
-                <h3 className="text-sm font-semibold">Working Hours by Employee</h3>
-                <p className="text-xs text-slate-500">Logged attendance shift hours across staff</p>
+                <h3 className="text-sm font-semibold">Today’s Live Hours by Employee</h3>
+                <p className="text-xs text-slate-500">Live today shift hours worked toward 8.0h daily target</p>
                 <BarChart
                   height={165}
                   formatValue={(v) => `${v}h`}
@@ -466,7 +494,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                     value: r.totalCombined,
                     gradient: r.shiftLive
                       ? 'linear-gradient(135deg, #10b981, #14b8a6)'
-                      : 'linear-gradient(135deg, #6366f1, #8b5cf6)',
+                      : r.shiftDone
+                      ? 'linear-gradient(135deg, #0ea5e9, #6366f1)'
+                      : 'linear-gradient(135deg, #64748b, #475569)',
                   }))}
                 />
               </Card>
@@ -474,8 +504,8 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
               <Card className="lg:col-span-7 overflow-x-auto">
                 <div className="px-5 py-4 border-b border-slate-200/70 dark:border-slate-800/70 flex items-center justify-between">
                   <div>
-                    <h3 className="text-sm font-semibold">Employee Working Hours Summary</h3>
-                    <p className="text-xs text-slate-500">Attendance duration, project tasks, and WFH active screen time</p>
+                    <h3 className="text-sm font-semibold">Today’s Live Working Hours (8h Shift)</h3>
+                    <p className="text-xs text-slate-500">Live today attendance active hours, remaining of 8h shift, and active screen time</p>
                   </div>
                   <Badge tone="terracotta">{teamHoursSummary.length} Employees</Badge>
                 </div>
@@ -484,9 +514,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                     <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
                       <th className="px-4 py-2.5">Employee</th>
                       <th className="px-4 py-2.5">Work Mode</th>
-                      <th className="px-4 py-2.5">Attendance Hrs</th>
-                      <th className="px-4 py-2.5">Project Hrs</th>
-                      <th className="px-4 py-2.5">WFH Screen</th>
+                      <th className="px-4 py-2.5">Today Active</th>
+                      <th className="px-4 py-2.5">Rest of 8h</th>
+                      <th className="px-4 py-2.5">Screen Active</th>
                       <th className="px-4 py-2.5">Shift</th>
                     </tr>
                   </thead>
@@ -499,14 +529,29 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                             {r.emp.workMode === 'Remote' ? 'WFH' : r.emp.workMode}
                           </Badge>
                         </td>
-                        <td className="px-4 py-2.5 font-bold text-emerald-600">{r.attHours.toFixed(1)}h</td>
-                        <td className="px-4 py-2.5 font-semibold text-indigo-600">{r.tsHours.toFixed(1)}h</td>
+                        <td className="px-4 py-2.5">
+                          <span className="font-bold text-emerald-600">{r.attHours.toFixed(1)}h</span>
+                          <span className="block text-[10px] text-slate-400">Month: {r.monthlyAttHours.toFixed(1)}h</span>
+                        </td>
+                        <td className="px-4 py-2.5 font-semibold">
+                          {r.rest8h <= 0.05 ? (
+                            <span className="text-emerald-600">8h Complete</span>
+                          ) : (
+                            <span className="text-amber-600">{r.rest8h.toFixed(1)}h left</span>
+                          )}
+                        </td>
                         <td className="px-4 py-2.5 font-mono">
                           {r.wfhHrs > 0 ? `${r.wfhHrs.toFixed(1)}h` : '—'}
                         </td>
                         <td className="px-4 py-2.5">
-                          <Badge tone={r.shiftLive ? 'emerald' : 'neutral'}>
-                            {r.shiftLive ? `In (${r.todayClockIn})` : 'Off Duty'}
+                          <Badge tone={r.onBreak ? 'amber' : r.shiftLive ? 'emerald' : r.shiftDone ? 'sky' : 'neutral'}>
+                            {r.onBreak
+                              ? `Break (${r.todayClockIn})`
+                              : r.shiftLive
+                              ? `In (${r.todayClockIn})`
+                              : r.shiftDone
+                              ? 'Completed'
+                              : 'Off Duty'}
                           </Badge>
                         </td>
                       </tr>
