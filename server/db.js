@@ -45,6 +45,7 @@ export async function initSchema() {
     await db.execute('SELECT is_active, token_version FROM employees LIMIT 1');
     await db.execute('SELECT break_started_at, break_minutes FROM attendance_logs LIMIT 1');
     await db.execute('SELECT file_name, mime_type, file_data FROM documents LIMIT 1');
+    await db.execute('SELECT active_app, window_title, screen_info, device_host, tracker_source, updated_at_ms FROM wfh_activity LIMIT 1');
     return;
   } catch {
     // Table or migrated column missing — run full schema & safe migrations below
@@ -92,5 +93,14 @@ export async function initSchema() {
     ['file_name', 'ALTER TABLE documents ADD COLUMN file_name TEXT'],
     ['mime_type', 'ALTER TABLE documents ADD COLUMN mime_type TEXT'],
     ['file_data', 'ALTER TABLE documents ADD COLUMN file_data TEXT'],
+  ]);
+
+  await ensureColumns('wfh_activity', [
+    ['active_app', "ALTER TABLE wfh_activity ADD COLUMN active_app TEXT DEFAULT ''"],
+    ['window_title', "ALTER TABLE wfh_activity ADD COLUMN window_title TEXT DEFAULT ''"],
+    ['screen_info', "ALTER TABLE wfh_activity ADD COLUMN screen_info TEXT DEFAULT ''"],
+    ['device_host', "ALTER TABLE wfh_activity ADD COLUMN device_host TEXT DEFAULT ''"],
+    ['tracker_source', "ALTER TABLE wfh_activity ADD COLUMN tracker_source TEXT DEFAULT 'Web Tab'"],
+    ['updated_at_ms', 'ALTER TABLE wfh_activity ADD COLUMN updated_at_ms INTEGER NOT NULL DEFAULT 0'],
   ]);
 }

@@ -6,6 +6,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'node:crypto';
 import { DB_TARGET, db, initSchema, queryAll, queryOne, execSql } from './db.js';
 import { seedDatabase, backfillMissingAttendance } from './seed.js';
+import { buildWindowsTrackerBat } from './windowsAgent.js';
 
 export { DB_TARGET };
 
@@ -864,6 +865,12 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
       keyEvents: Number(w.key_events || 0),
       lastActiveAt: w.last_active_at || '—',
       status: w.status || 'Active',
+      activeApp: w.active_app || '',
+      windowTitle: w.window_title || '',
+      screenInfo: w.screen_info || '',
+      deviceHost: w.device_host || '',
+      trackerSource: w.tracker_source || 'Web Tab',
+      updatedAtMs: Number(w.updated_at_ms || 0),
     }))
   );
 
@@ -2240,23 +2247,28 @@ app.patch('/api/timesheets/:id/approve', authMiddleware, async (req, res) => {
   return res.json({ ok: true });
 });
 
-// --- WFH SCREEN TIME & ACTIVITY TELEMETRY ---
+// --- WHOLE-PC SCREEN TIME & ACTIVITY TELEMETRY ---
+app.get('/api/agent/windows-tracker', (req, res) => {
+  const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
+  const host = req.headers['x-forwarded-host'] || req.get('host') || 'localhost:4000';
+  const defaultOrigin = `${proto}://${host}`;
+  const rawOrigin = String(req.query.server || defaultOrigin).trim();
+  const safeOrigin = /^https?:\/\/[^/\s]+$/i.test(rawOrigin) ? rawOrigin : defaultOrigin;
+  const bat = buildWindowsTrackerBat(safeOrigin);
+  res.setHeader('Content-Type', 'application/x-bat; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="Trilumina-PC-Tracker.bat"');
+  return res.send(bat);
+});
+
 app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
-  if (getIstDate() < SCREEN_TRACKING_START) {
-    return res.json({ tracked: false, reason: `Screen & activity tracking starts ${SCREEN_TRACKING_START}` });
-  }
+  const b = req.body || {};
+  const trackerSource = b.trackerSource === 'PC Agent' ? 'PC Agent' : 'Web Tab';
   const emp = await queryOne('SELECT id, work_mode FROM employees WHERE id = ?', [req.user.id]);
   if (!emp) return res.status(404).json({ error: 'Employee not found' });
 
-  const b = req.body || {};
-  const activeDelta = Math.min(120, Math.max(0, Math.round(Number(b.activeSecondsDelta) || 0)));
-  const idleDelta = Math.min(120, Math.max(0, Math.round(Number(b.idleSecondsDelta) || 0)));
-  const mouseDelta = Math.min(500, Math.max(0, Math.round(Number(b.mouseEventsDelta) || 0)));
-  const keyDelta = Math.min(500, Math.max(0, Math.round(Number(b.keyEventsDelta) || 0)));
-  const status = b.status === 'Idle' ? 'Idle' : 'Active';
-
-  const now = new Date();
   const today = getActiveShiftDateIst();
+  const now = new Date();
+  const nowMs = Date.now();
   const timeIst = now.toLocaleTimeString('en-IN', {
     timeZone: 'Asia/Kolkata',
     hour12: false,
@@ -2265,22 +2277,74 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
     second: '2-digit',
   });
   const rowId = `WFH-${today}-${req.user.id}`;
+  const activeApp = String(b.activeApp || (trackerSource === 'PC Agent' ? 'Desktop' : 'Chrome Tab')).slice(0, 60);
+  const windowTitle = String(b.windowTitle || '').slice(0, 140);
+  const screenInfo = String(b.screenInfo || '').slice(0, 100);
+  const deviceHost = String(b.deviceHost || '').slice(0, 80);
+
+  if (getIstDate() < SCREEN_TRACKING_START) {
+    // Allow PC Agent device/screen presence registration before 2026-12-15 with 0s counted
+    if (trackerSource === 'PC Agent') {
+      const curStandby = await queryOne('SELECT * FROM wfh_activity WHERE id = ?', [rowId]);
+      if (curStandby) {
+        await execSql(
+          'UPDATE wfh_activity SET work_mode = ?, last_active_at = ?, status = ?, active_app = ?, window_title = ?, screen_info = ?, device_host = ?, tracker_source = ?, updated_at_ms = ? WHERE id = ?',
+          [emp.work_mode, timeIst, 'Standby (Starts Dec 15)', activeApp, windowTitle, screenInfo, deviceHost, 'PC Agent', nowMs, rowId]
+        );
+      } else {
+        await execSql(
+          'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status, active_app, window_title, screen_info, device_host, tracker_source, updated_at_ms) VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [rowId, req.user.id, today, emp.work_mode, timeIst, 'Standby (Starts Dec 15)', activeApp, windowTitle, screenInfo, deviceHost, 'PC Agent', nowMs]
+        );
+      }
+    }
+    return res.json({ tracked: false, reason: `Tracking starts ${SCREEN_TRACKING_START}` });
+  }
+
+  const activeDelta = Math.min(120, Math.max(0, Math.round(Number(b.activeSecondsDelta) || 0)));
+  const idleDelta = Math.min(120, Math.max(0, Math.round(Number(b.idleSecondsDelta) || 0)));
+  const mouseDelta = Math.min(500, Math.max(0, Math.round(Number(b.mouseEventsDelta) || 0)));
+  const keyDelta = Math.min(500, Math.max(0, Math.round(Number(b.keyEventsDelta) || 0)));
+  const status = b.status === 'Idle' ? 'Idle' : 'Active';
+
   const cur = await queryOne('SELECT * FROM wfh_activity WHERE id = ?', [rowId]);
 
   if (cur) {
-    const nextActive = Number(cur.active_seconds || 0) + activeDelta;
-    const nextIdle = Number(cur.idle_seconds || 0) + idleDelta;
-    const nextMouse = Number(cur.mouse_events || 0) + mouseDelta;
-    const nextKey = Number(cur.key_events || 0) + keyDelta;
-    const nextLast = activeDelta > 0 || mouseDelta > 0 || keyDelta > 0 ? timeIst : cur.last_active_at || timeIst;
-    await execSql(
-      'UPDATE wfh_activity SET work_mode = ?, active_seconds = ?, idle_seconds = ?, mouse_events = ?, key_events = ?, last_active_at = ?, status = ? WHERE id = ?',
-      [emp.work_mode, nextActive, nextIdle, nextMouse, nextKey, nextLast, status, rowId]
-    );
+    // Prevent double-counting or overwriting Whole-PC telemetry when PC Agent reported within last 45s
+    const pcAgentFresh = cur.tracker_source === 'PC Agent' && nowMs - Number(cur.updated_at_ms || 0) < 45000;
+    if (trackerSource === 'Web Tab' && pcAgentFresh) {
+      const nextKey = Number(cur.key_events || 0) + keyDelta;
+      await execSql('UPDATE wfh_activity SET key_events = ? WHERE id = ?', [nextKey, rowId]);
+    } else {
+      const nextActive = Number(cur.active_seconds || 0) + activeDelta;
+      const nextIdle = Number(cur.idle_seconds || 0) + idleDelta;
+      const nextMouse = Number(cur.mouse_events || 0) + mouseDelta;
+      const nextKey = Number(cur.key_events || 0) + keyDelta;
+      const nextLast = activeDelta > 0 || mouseDelta > 0 || keyDelta > 0 ? timeIst : cur.last_active_at || timeIst;
+      await execSql(
+        'UPDATE wfh_activity SET work_mode = ?, active_seconds = ?, idle_seconds = ?, mouse_events = ?, key_events = ?, last_active_at = ?, status = ?, active_app = ?, window_title = ?, screen_info = ?, device_host = ?, tracker_source = ?, updated_at_ms = ? WHERE id = ?',
+        [
+          emp.work_mode,
+          nextActive,
+          nextIdle,
+          nextMouse,
+          nextKey,
+          nextLast,
+          status,
+          activeApp || cur.active_app || '',
+          windowTitle || cur.window_title || '',
+          screenInfo || cur.screen_info || '',
+          deviceHost || cur.device_host || '',
+          trackerSource,
+          nowMs,
+          rowId,
+        ]
+      );
+    }
   } else {
     await execSql(
-      'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [rowId, req.user.id, today, emp.work_mode, activeDelta, idleDelta, mouseDelta, keyDelta, timeIst, status]
+      'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status, active_app, window_title, screen_info, device_host, tracker_source, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [rowId, req.user.id, today, emp.work_mode, activeDelta, idleDelta, mouseDelta, keyDelta, timeIst, status, activeApp, windowTitle, screenInfo, deviceHost, trackerSource, nowMs]
     );
   }
 
@@ -2298,6 +2362,12 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
       keyEvents: Number(updated.key_events || 0),
       lastActiveAt: updated.last_active_at,
       status: updated.status,
+      activeApp: updated.active_app || '',
+      windowTitle: updated.window_title || '',
+      screenInfo: updated.screen_info || '',
+      deviceHost: updated.device_host || '',
+      trackerSource: updated.tracker_source || 'Web Tab',
+      updatedAtMs: Number(updated.updated_at_ms || 0),
     },
   });
 });

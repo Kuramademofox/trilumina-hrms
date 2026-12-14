@@ -10,6 +10,7 @@ import {
   MousePointerClick,
   Keyboard,
   ShieldCheck,
+  Download,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useHrms } from '../context/HrmsContext';
@@ -69,16 +70,26 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
   }, [initialTab]);
 
   const todayDate = getTodayIst();
+  const trackerDownloadUrl =
+    typeof window !== 'undefined'
+      ? `/api/agent/windows-tracker?server=${encodeURIComponent(
+          window.location.port === '5173'
+            ? `${window.location.protocol}//${window.location.hostname}:4000`
+            : window.location.origin
+        )}`
+      : '/api/agent/windows-tracker';
 
-  // Merge DB screen telemetry with live unsent local browser deltas for currentUser (all work modes: On-Site, Hybrid & Remote)
+  // Merge DB screen telemetry with live unsent local deltas (whole-PC agent + browser fallback)
   const wfhRows = useMemo(() => {
+    const nowMs = Date.now();
     return staffEmployees
       .filter((e) => canViewTeamRecord(e.id))
       .map((emp) => {
         const dbRec =
           wfhActivity.find((w) => w.employeeId === emp.id && w.date === todayDate) ||
           wfhActivity.find((w) => w.employeeId === emp.id);
-        const isSelf = emp.id === currentUser.id && wfhLive?.isWfhEligible;
+        const pcFresh = dbRec?.trackerSource === 'PC Agent' && nowMs - Number(dbRec?.updatedAtMs || 0) < 60000;
+        const isSelf = emp.id === currentUser.id && wfhLive?.isWfhEligible && !pcFresh;
         const activeSec = (dbRec?.activeSeconds || 0) + (isSelf ? wfhLive.activeDelta || 0 : 0);
         const idleSec = (dbRec?.idleSeconds || 0) + (isSelf ? wfhLive.idleDelta || 0 : 0);
         const mouseCnt = (dbRec?.mouseEvents || 0) + (isSelf ? wfhLive.mouseDelta || 0 : 0);
@@ -86,9 +97,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
         const isWfh = true;
         const total = activeSec + idleSec;
         const focusPct = total > 0 ? Math.round((activeSec / total) * 100) : 100;
-        const liveStatus = isSelf
-          ? wfhLive.status
-          : dbRec?.status || 'Waiting';
+        const liveStatus = isSelf ? wfhLive.status : dbRec?.status || 'Waiting';
         return {
           emp,
           isWfh,
@@ -99,6 +108,11 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
           focusPct,
           lastActiveAt: dbRec?.lastActiveAt || (isSelf ? 'Live now' : '—'),
           status: liveStatus,
+          activeApp: dbRec?.activeApp || (isSelf ? 'Chrome Tab' : ''),
+          windowTitle: dbRec?.windowTitle || '',
+          screenInfo: dbRec?.screenInfo || '',
+          deviceHost: dbRec?.deviceHost || '',
+          trackerSource: dbRec?.trackerSource || (isSelf ? 'Web Tab' : ''),
         };
       });
   }, [staffEmployees, wfhActivity, wfhLive, currentUser.id, canViewTeamRecord, todayDate]);
@@ -278,7 +292,14 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
             : 'Track your daily tasks, hours worked, and live screen activity'
         }
         actions={
-          <>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={trackerDownloadUrl}
+              download="Trilumina-PC-Tracker.bat"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-gradient-to-r from-[#0a2342] via-[#134074] to-[#1d5fa7] text-white shadow-sm hover:-translate-y-[1px] transition-all"
+            >
+              <Download className="w-3.5 h-3.5" /> Download Windows PC Tracker
+            </a>
             {tab === 'timesheets' && can('tracking', 'create') && (
               <Button onClick={() => setLogModal(true)}>
                 <Plus className="w-4 h-4" /> Log Daily Work
@@ -289,7 +310,7 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                 <Plus className="w-4 h-4" /> Assign Asset
               </Button>
             )}
-          </>
+          </div>
         }
       />
 
@@ -352,7 +373,9 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                   </div>
                   <p className="text-xs text-slate-500 flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                    Measures active vs idle time via mouse & keyboard activity pulses across On-Site, Hybrid, and WFH (keystrokes & passwords are never recorded).
+                    {myWfhRow.trackerSource === 'PC Agent'
+                      ? `Whole-PC Background Tracker active on ${myWfhRow.deviceHost || 'Windows PC'} (${myWfhRow.screenInfo || 'Primary Screen'}) • App: ${myWfhRow.activeApp || 'Desktop'}.`
+                      : 'Browser-tab tracking runs while open; click "Download Windows PC Tracker" above to track the entire PC screen & background apps.'}
                   </p>
                 </div>
 
@@ -606,11 +629,12 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
               <thead className={`border-b ${isLight ? 'bg-slate-50 border-slate-200' : 'bg-[#101115] border-[#25272e]'}`}>
                 <tr className="text-slate-500 uppercase tracking-wider text-[10px]">
                   <th className="px-4 py-3">Employee</th>
-                  <th className="px-4 py-3">Work Mode (Give WFH)</th>
+                  <th className="px-4 py-3">Work Mode</th>
+                  <th className="px-4 py-3">PC &amp; Logged-In Screen</th>
+                  <th className="px-4 py-3">Active App / Window</th>
                   <th className="px-4 py-3">Active Screen</th>
                   <th className="px-4 py-3">Idle Time</th>
-                  <th className="px-4 py-3">Mouse Events</th>
-                  <th className="px-4 py-3">Key Events</th>
+                  <th className="px-4 py-3">Mouse / Keys</th>
                   <th className="px-4 py-3">Focus %</th>
                   <th className="px-4 py-3">Status</th>
                 </tr>
@@ -664,17 +688,43 @@ export default function TrackingModule({ initialTab = 'timesheets' }) {
                         </Badge>
                       )}
                     </td>
+                    <td className="px-4 py-3 max-w-[200px]">
+                      {row.screenInfo || row.deviceHost ? (
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <Badge tone={row.trackerSource === 'PC Agent' ? 'sky' : 'neutral'}>
+                              {row.trackerSource || 'Web Tab'}
+                            </Badge>
+                            {row.deviceHost && <span className="font-mono text-[10px] truncate">{row.deviceHost}</span>}
+                          </div>
+                          {row.screenInfo && <p className="text-[11px] text-slate-500 truncate" title={row.screenInfo}>{row.screenInfo}</p>}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">Not connected</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 max-w-[220px]">
+                      {row.activeApp ? (
+                        <div>
+                          <p className="font-semibold truncate">{row.activeApp}</p>
+                          {row.windowTitle && (
+                            <p className="text-[11px] text-slate-500 truncate" title={row.windowTitle}>
+                              {row.windowTitle}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-400">—</span>
+                      )}
+                    </td>
                     <td className="px-4 py-3 font-semibold text-emerald-500">
                       {row.isWfh ? formatScreenDuration(row.activeSec) : '—'}
                     </td>
                     <td className="px-4 py-3 font-medium text-amber-500">
                       {row.isWfh ? formatScreenDuration(row.idleSec) : '—'}
                     </td>
-                    <td className="px-4 py-3 font-mono">
-                      {row.isWfh ? row.mouseCnt.toLocaleString() : '—'}
-                    </td>
-                    <td className="px-4 py-3 font-mono">
-                      {row.isWfh ? row.keyCnt.toLocaleString() : '—'}
+                    <td className="px-4 py-3 font-mono whitespace-nowrap">
+                      {row.mouseCnt.toLocaleString()} / {row.keyCnt.toLocaleString()}
                     </td>
                     <td className="px-4 py-3 font-bold text-indigo-500">
                       {row.isWfh ? `${row.focusPct}%` : '—'}

@@ -467,6 +467,13 @@ export function HrmsProvider({ children }) {
             mouseEventsDelta: snap.mouseEventsDelta,
             keyEventsDelta: snap.keyEventsDelta,
             status: snap.status,
+            activeApp: 'Chrome Tab',
+            windowTitle: typeof document !== 'undefined' ? document.title : 'Trilumina HRMS',
+            screenInfo:
+              typeof window !== 'undefined'
+                ? `Browser (${window.screen?.width || 0}x${window.screen?.height || 0})`
+                : 'Browser',
+            trackerSource: 'Web Tab',
           }),
         });
         if (res?.tracked && res.activity) {

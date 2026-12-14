@@ -195,7 +195,13 @@ CREATE TABLE IF NOT EXISTS wfh_activity (
   mouse_events INTEGER NOT NULL DEFAULT 0,
   key_events INTEGER NOT NULL DEFAULT 0,
   last_active_at TEXT,
-  status TEXT NOT NULL DEFAULT 'Active'
+  status TEXT NOT NULL DEFAULT 'Active',
+  active_app TEXT DEFAULT '',
+  window_title TEXT DEFAULT '',
+  screen_info TEXT DEFAULT '',
+  device_host TEXT DEFAULT '',
+  tracker_source TEXT DEFAULT 'Web Tab',
+  updated_at_ms INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS todos (
