@@ -83,8 +83,10 @@ namespace TriluminaNative {
       int presses = 0;
       for (int vk = 8; vk <= 254; vk++) {
         if (vk == 0x10 || vk == 0x11 || vk == 0x12) continue;
-        bool down = (GetAsyncKeyState(vk) & 0x8000) != 0;
-        if (_keysInit && down && !_prevKeys[vk]) {
+        short state = GetAsyncKeyState(vk);
+        bool down = (state & 0x8000) != 0;
+        bool pressedSince = (state & 0x0001) != 0;
+        if (_keysInit && ((down && !_prevKeys[vk]) || (!down && !_prevKeys[vk] && pressedSince))) {
           presses++;
         }
         _prevKeys[vk] = down;
@@ -294,7 +296,7 @@ $notifyIcon.ContextMenuStrip = $menu
 $notifyIcon.ShowBalloonTip(3500, 'Trilumina PC Tracker Active', "Tracking whole-PC screen & activity for $($user.name)", [System.Windows.Forms.ToolTipIcon]::Info)
 
 $keyTimer = New-Object System.Windows.Forms.Timer
-$keyTimer.Interval = 180
+$keyTimer.Interval = 60
 $keyTimer.Add_Tick({
   if ($script:nativeOk) {
     try {
@@ -378,7 +380,7 @@ $timer.Add_Tick({
   $notifyIcon.Text = $trayStr.Substring(0, [Math]::Min(62, $trayStr.Length))
 
   $script:tickCount += 1
-  if ($script:tickCount -ge 7) {
+  if ($script:tickCount -ge 2) {
     $script:tickCount = 0
     $payload = @{
       employeeId = $user.id

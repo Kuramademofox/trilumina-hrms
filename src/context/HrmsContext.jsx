@@ -593,7 +593,7 @@ export function HrmsProvider({ children }) {
       }
     };
 
-    const syncId = setInterval(flushHeartbeat, 15000);
+    const syncId = setInterval(flushHeartbeat, 4000);
     const onHide = () => {
       if (document.visibilityState === 'hidden') flushHeartbeat();
     };
@@ -612,21 +612,59 @@ export function HrmsProvider({ children }) {
     };
   }, [wfhEligible, currentUser?.id, currentUser?.workMode, clearPendingTelemetry]);
 
-  // Live background cross-user sync for Vercel + Turso Cloud (12s interval + focus/visibility re-sync)
+  // High-frequency live pulse (3s screen time / mouse / keys / clock-in) + 30s full bootstrap sync
   useEffect(() => {
     if (!currentUser?.id) return;
-    const poll = () => {
+    let pulseInFlight = false;
+    const pollPulse = async () => {
+      if (document.visibilityState !== 'visible' || pulseInFlight || syncInFlightRef.current) return;
+      pulseInFlight = true;
+      try {
+        const res = await api('/api/live-pulse');
+        if (Array.isArray(res?.wfhActivity)) {
+          setWfhActivity((prev) => {
+            const byId = new Map(prev.map((w) => [w.id, w]));
+            for (const row of res.wfhActivity) byId.set(row.id, row);
+            return Array.from(byId.values());
+          });
+        }
+        if (Array.isArray(res?.attendanceLogs)) {
+          setAttendanceLogs((prev) => {
+            const byId = new Map(prev.map((a) => [a.id, a]));
+            for (const row of res.attendanceLogs) byId.set(row.id, row);
+            return Array.from(byId.values());
+          });
+        }
+        setLastSyncedAt(
+          new Intl.DateTimeFormat('en-GB', {
+            timeZone: 'Etc/GMT+5',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false,
+          }).format(new Date())
+        );
+      } catch {
+        // non-fatal transient poll error
+      } finally {
+        pulseInFlight = false;
+      }
+    };
+
+    const pollFull = () => {
       if (document.visibilityState === 'visible') {
         refreshData().catch(() => {});
       }
     };
-    const intervalId = setInterval(poll, 12000);
-    window.addEventListener('focus', poll);
-    document.addEventListener('visibilitychange', poll);
+    const pulseId = setInterval(pollPulse, 3000);
+    const fullId = setInterval(pollFull, 30000);
+    window.addEventListener('focus', pollFull);
+    document.addEventListener('visibilitychange', pollFull);
     return () => {
-      clearInterval(intervalId);
-      window.removeEventListener('focus', poll);
-      document.removeEventListener('visibilitychange', poll);
+      clearInterval(pulseId);
+      clearInterval(fullId);
+      window.removeEventListener('focus', pollFull);
+      document.removeEventListener('visibilitychange', pollFull);
     };
   }, [currentUser?.id, refreshData]);
 

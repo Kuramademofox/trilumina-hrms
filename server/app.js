@@ -993,6 +993,82 @@ app.get('/api/bootstrap', authMiddleware, async (req, res) => {
   });
 });
 
+// Lightweight high-frequency live sync endpoint (screen time, mouse/keys, clock-in state)
+app.get('/api/live-pulse', authMiddleware, async (req, res) => {
+  const user = req.user;
+  const isTeamLead = PRIVILEGED_ROLES.has(user.rbacRole);
+  const today = getActiveShiftDateIst();
+
+  const [secRow, empScopeRows, rawWfhRows, rawAttRows] = await Promise.all([
+    user.rbacRole === 'Manager'
+      ? queryOne('SELECT settings_json FROM security_settings WHERE id = 1')
+      : Promise.resolve(null),
+    user.rbacRole === 'Manager'
+      ? queryAll('SELECT id, rbac_role, department FROM employees')
+      : Promise.resolve([]),
+    user.rbacRole === 'Owner' || user.rbacRole === 'HR' || user.rbacRole === 'Manager'
+      ? queryAll('SELECT * FROM wfh_activity WHERE date = ? ORDER BY active_seconds DESC', [today])
+      : queryAll('SELECT * FROM wfh_activity WHERE employee_id = ? AND date = ?', [user.id, today]),
+    isTeamLead
+      ? queryAll('SELECT * FROM attendance_logs WHERE date = ? OR clock_out = ? ORDER BY date DESC, id DESC', [today, '—'])
+      : queryAll('SELECT * FROM attendance_logs WHERE employee_id = ? AND (date = ? OR clock_out = ?) ORDER BY date DESC, id DESC', [user.id, today, '—']),
+  ]);
+
+  let visibleIds = null;
+  if (user.rbacRole === 'Manager') {
+    const rawSettings = JSON.parse(secRow?.settings_json || '{}');
+    const mgrPolicy = normalizeManagerPolicy(rawSettings.managerPolicy);
+    if (!mgrPolicy.allowedSpaces.screentime) {
+      return res.json({ wfhActivity: [], attendanceLogs: [] });
+    }
+    visibleIds = new Set(
+      empScopeRows
+        .map((e) => ({ id: e.id, rbacRole: e.rbac_role, department: e.department }))
+        .filter((e) => managerCanSeeEmployee(user, e, mgrPolicy))
+        .map((e) => e.id)
+    );
+  }
+
+  const wfhActivity = rawWfhRows
+    .filter((w) => !visibleIds || visibleIds.has(w.employee_id))
+    .map((w) => ({
+      id: w.id,
+      employeeId: w.employee_id,
+      date: w.date,
+      workMode: w.work_mode,
+      activeSeconds: Number(w.active_seconds || 0),
+      idleSeconds: Number(w.idle_seconds || 0),
+      mouseEvents: Number(w.mouse_events || 0),
+      keyEvents: Number(w.key_events || 0),
+      lastActiveAt: w.last_active_at || '—',
+      status: w.status || 'Active',
+      activeApp: w.active_app || '',
+      windowTitle: w.window_title || '',
+      screenInfo: w.screen_info || '',
+      deviceHost: w.device_host || '',
+      trackerSource: w.tracker_source || 'Web Tab',
+      updatedAtMs: Number(w.updated_at_ms || 0),
+    }));
+
+  const attendanceLogs = rawAttRows
+    .filter((a) => !visibleIds || visibleIds.has(a.employee_id))
+    .map((a) => ({
+      id: a.id,
+      employeeId: a.employee_id,
+      date: a.date,
+      clockIn: a.clock_in,
+      clockOut: a.clock_out,
+      hours: a.hours,
+      mode: a.mode,
+      status: a.status,
+      note: a.note,
+      breakStartedAt: a.break_started_at || '',
+      breakMinutes: Number(a.break_minutes || 0),
+    }));
+
+  return res.json({ wfhActivity, attendanceLogs, today });
+});
+
 // --- EMPLOYEES CRUD + IMAGES + PASSWORD/KICKOUT ---
 app.post('/api/employees', authMiddleware, async (req, res) => {
   if (req.user.rbacRole !== 'Owner') {
@@ -2293,8 +2369,7 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
     });
   }
   const trackerSource = b.trackerSource === 'PC Agent' ? 'PC Agent' : 'Web Tab';
-  const emp = await queryOne('SELECT id, work_mode FROM employees WHERE id = ?', [req.user.id]);
-  if (!emp) return res.status(404).json({ error: 'Employee not found' });
+  const empWorkMode = req.user.workMode || 'On-Site';
 
   const today = getActiveShiftDateIst();
   const now = new Date();
@@ -2307,18 +2382,17 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
   const deviceHost = String(b.deviceHost || '').slice(0, 80);
 
   if (getIstDate() < SCREEN_TRACKING_START) {
-    // Allow PC Agent device/screen presence registration before 2026-12-15 with 0s counted
     if (trackerSource === 'PC Agent') {
       const curStandby = await queryOne('SELECT * FROM wfh_activity WHERE id = ?', [rowId]);
       if (curStandby) {
         await execSql(
           'UPDATE wfh_activity SET work_mode = ?, last_active_at = ?, status = ?, active_app = ?, window_title = ?, screen_info = ?, device_host = ?, tracker_source = ?, updated_at_ms = ? WHERE id = ?',
-          [emp.work_mode, timeIst, 'Standby (Starts Dec 15)', activeApp, windowTitle, screenInfo, deviceHost, 'PC Agent', nowMs, rowId]
+          [empWorkMode, timeIst, 'Standby (Starts Dec 15)', activeApp, windowTitle, screenInfo, deviceHost, 'PC Agent', nowMs, rowId]
         );
       } else {
         await execSql(
           'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status, active_app, window_title, screen_info, device_host, tracker_source, updated_at_ms) VALUES (?, ?, ?, ?, 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?)',
-          [rowId, req.user.id, today, emp.work_mode, timeIst, 'Standby (Starts Dec 15)', activeApp, windowTitle, screenInfo, deviceHost, 'PC Agent', nowMs]
+          [rowId, req.user.id, today, empWorkMode, timeIst, 'Standby (Starts Dec 15)', activeApp, windowTitle, screenInfo, deviceHost, 'PC Agent', nowMs]
         );
       }
     }
@@ -2327,11 +2401,12 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
 
   const activeDelta = Math.min(120, Math.max(0, Math.round(Number(b.activeSecondsDelta) || 0)));
   const idleDelta = Math.min(120, Math.max(0, Math.round(Number(b.idleSecondsDelta) || 0)));
-  const mouseDelta = Math.min(500, Math.max(0, Math.round(Number(b.mouseEventsDelta) || 0)));
-  const keyDelta = Math.min(500, Math.max(0, Math.round(Number(b.keyEventsDelta) || 0)));
+  const mouseDelta = Math.min(1000, Math.max(0, Math.round(Number(b.mouseEventsDelta) || 0)));
+  const keyDelta = Math.min(1000, Math.max(0, Math.round(Number(b.keyEventsDelta) || 0)));
   const status = b.status === 'Idle' ? 'Idle' : 'Active';
 
   const cur = await queryOne('SELECT * FROM wfh_activity WHERE id = ?', [rowId]);
+  let activityObj;
 
   if (cur) {
     // Prevent double-counting or overwriting Whole-PC telemetry when PC Agent reported within last 45s
@@ -2359,61 +2434,65 @@ app.post('/api/wfh/heartbeat', authMiddleware, async (req, res) => {
           updatedAtMs: Number(cur.updated_at_ms || 0),
         },
       });
-    } else {
-      const nextActive = Number(cur.active_seconds || 0) + activeDelta;
-      const nextIdle = Number(cur.idle_seconds || 0) + idleDelta;
-      const nextMouse = Number(cur.mouse_events || 0) + mouseDelta;
-      const nextKey = Number(cur.key_events || 0) + keyDelta;
-      const nextLast = activeDelta > 0 || mouseDelta > 0 || keyDelta > 0 ? timeIst : cur.last_active_at || timeIst;
-      await execSql(
-        'UPDATE wfh_activity SET work_mode = ?, active_seconds = ?, idle_seconds = ?, mouse_events = ?, key_events = ?, last_active_at = ?, status = ?, active_app = ?, window_title = ?, screen_info = ?, device_host = ?, tracker_source = ?, updated_at_ms = ? WHERE id = ?',
-        [
-          emp.work_mode,
-          nextActive,
-          nextIdle,
-          nextMouse,
-          nextKey,
-          nextLast,
-          status,
-          activeApp || cur.active_app || '',
-          windowTitle || cur.window_title || '',
-          screenInfo || cur.screen_info || '',
-          deviceHost || cur.device_host || '',
-          trackerSource,
-          nowMs,
-          rowId,
-        ]
-      );
     }
+    const nextActive = Number(cur.active_seconds || 0) + activeDelta;
+    const nextIdle = Number(cur.idle_seconds || 0) + idleDelta;
+    const nextMouse = Number(cur.mouse_events || 0) + mouseDelta;
+    const nextKey = Number(cur.key_events || 0) + keyDelta;
+    const nextLast = activeDelta > 0 || mouseDelta > 0 || keyDelta > 0 ? timeIst : cur.last_active_at || timeIst;
+    const nextApp = activeApp || cur.active_app || '';
+    const nextTitle = windowTitle || cur.window_title || '';
+    const nextScreen = screenInfo || cur.screen_info || '';
+    const nextHost = deviceHost || cur.device_host || '';
+
+    await execSql(
+      'UPDATE wfh_activity SET work_mode = ?, active_seconds = ?, idle_seconds = ?, mouse_events = ?, key_events = ?, last_active_at = ?, status = ?, active_app = ?, window_title = ?, screen_info = ?, device_host = ?, tracker_source = ?, updated_at_ms = ? WHERE id = ?',
+      [empWorkMode, nextActive, nextIdle, nextMouse, nextKey, nextLast, status, nextApp, nextTitle, nextScreen, nextHost, trackerSource, nowMs, rowId]
+    );
+    activityObj = {
+      id: rowId,
+      employeeId: req.user.id,
+      date: today,
+      workMode: empWorkMode,
+      activeSeconds: nextActive,
+      idleSeconds: nextIdle,
+      mouseEvents: nextMouse,
+      keyEvents: nextKey,
+      lastActiveAt: nextLast,
+      status,
+      activeApp: nextApp,
+      windowTitle: nextTitle,
+      screenInfo: nextScreen,
+      deviceHost: nextHost,
+      trackerSource,
+      updatedAtMs: nowMs,
+    };
   } else {
     await execSql(
       'INSERT INTO wfh_activity (id, employee_id, date, work_mode, active_seconds, idle_seconds, mouse_events, key_events, last_active_at, status, active_app, window_title, screen_info, device_host, tracker_source, updated_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [rowId, req.user.id, today, emp.work_mode, activeDelta, idleDelta, mouseDelta, keyDelta, timeIst, status, activeApp, windowTitle, screenInfo, deviceHost, trackerSource, nowMs]
+      [rowId, req.user.id, today, empWorkMode, activeDelta, idleDelta, mouseDelta, keyDelta, timeIst, status, activeApp, windowTitle, screenInfo, deviceHost, trackerSource, nowMs]
     );
+    activityObj = {
+      id: rowId,
+      employeeId: req.user.id,
+      date: today,
+      workMode: empWorkMode,
+      activeSeconds: activeDelta,
+      idleSeconds: idleDelta,
+      mouseEvents: mouseDelta,
+      keyEvents: keyDelta,
+      lastActiveAt: timeIst,
+      status,
+      activeApp,
+      windowTitle,
+      screenInfo,
+      deviceHost,
+      trackerSource,
+      updatedAtMs: nowMs,
+    };
   }
 
-  const updated = await queryOne('SELECT * FROM wfh_activity WHERE id = ?', [rowId]);
-  return res.json({
-    tracked: true,
-    activity: {
-      id: updated.id,
-      employeeId: updated.employee_id,
-      date: updated.date,
-      workMode: updated.work_mode,
-      activeSeconds: Number(updated.active_seconds || 0),
-      idleSeconds: Number(updated.idle_seconds || 0),
-      mouseEvents: Number(updated.mouse_events || 0),
-      keyEvents: Number(updated.key_events || 0),
-      lastActiveAt: updated.last_active_at,
-      status: updated.status,
-      activeApp: updated.active_app || '',
-      windowTitle: updated.window_title || '',
-      screenInfo: updated.screen_info || '',
-      deviceHost: updated.device_host || '',
-      trackerSource: updated.tracker_source || 'Web Tab',
-      updatedAtMs: Number(updated.updated_at_ms || 0),
-    },
-  });
+  return res.json({ tracked: true, activity: activityObj });
 });
 
 app.patch('/api/onboarding/:trackId/steps/:stepId', authMiddleware, async (req, res) => {
